@@ -1,0 +1,19 @@
+Raven TAK Server installer and packaging (c4raven-server-setup)
+Copyright (C) 2026 C4 Raven
+
+This repository is C4 Raven's own work, licensed under GPL-3.0-or-later
+(see LICENSE), with the exception of the configuration templates below.
+
+The following files were derived from OpenTAKServer-Installer
+  Copyright (C) 2023-2026 Brian Wallen and OpenTAKServer contributors
+  https://github.com/brian7704/OpenTAKServer-Installer
+  Licensed under the GNU General Public License v3.0
+and have been modified by C4 Raven since August 2026:
+
+  nginx_configs/*
+  mediamtx.yml
+  rabbitmq.conf
+
+Everything else -- install.sh, update.sh, build-offline.sh, build-deb.sh,
+debian/, rpm/, offline/, lib/, the seed scripts and tests/ -- was written
+by C4 Raven.

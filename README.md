@@ -1,0 +1,182 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/logo-black.png">
+    <img src="docs/logo.png" alt="CROW Network by C4 Raven" width="480">
+  </picture>
+</p>
+
+<h3 align="center">Install a security-hardened TAK server in one command</h3>
+
+<p align="center">
+  <a href="https://c4raven.net"><img src="https://img.shields.io/badge/website-c4raven.net-1f2937?style=flat-square" alt="Website"></a>
+  <a href="https://discord.gg/CxwzMQChP3"><img src="https://img.shields.io/badge/Discord-join%20the%20chat-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Discord"></a>
+  <a href="https://www.instagram.com/c4ravenofficial/"><img src="https://img.shields.io/badge/Instagram-c4ravenofficial-E4405F?style=flat-square&logo=instagram&logoColor=white" alt="Instagram"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue?style=flat-square" alt="License: GPL-3.0-or-later"></a>
+  <img src="https://img.shields.io/badge/Ubuntu-24.04%20%7C%2025.10-E95420?style=flat-square&logo=ubuntu&logoColor=white" alt="Ubuntu 24.04 | 25.10">
+  <img src="https://img.shields.io/badge/install-online%20%7C%20.deb%20%7C%20.rpm%20%7C%20offline-2ea44f?style=flat-square" alt="Install: online, .deb, .rpm, offline">
+</p>
+
+<p align="center">
+  <a href="#requirements"><strong>Requirements</strong></a> ·
+  <a href="#install"><strong>Install</strong></a> ·
+  <a href="#connect-devices"><strong>Connect devices</strong></a> ·
+  <a href="#update"><strong>Update</strong></a> ·
+  <a href="CHANGELOG.md"><strong>Changelog</strong></a> ·
+  <a href="https://discord.gg/CxwzMQChP3"><strong>Discord</strong></a>
+</p>
+
+---
+
+# C4 Raven server setup
+
+Installers for the C4 Raven TAK server: the
+[c4raven-server](https://github.com/C4-Raven/c4raven-server) backend and the
+[C4 Raven UI](https://github.com/C4-Raven/c4raven-ui) web interface, with
+PostgreSQL, RabbitMQ, nginx and MediaMTX set up for you.
+
+Raven is built on [OpenTAKServer](https://github.com/brian7704/OpenTAKServer)
+by Brian Wallen and contributors, and like it is free software under the
+GPL-3.0. See [License](#license).
+
+> [!TIP]
+> **Looking for the guides and support?** The User Guide, the Technical
+> Documentation, the other supporting documents and help are all in our
+> [Discord server](https://discord.gg/CxwzMQChP3).
+
+> [!TIP]
+> **Want Federation Hub** (to link this server to other TAK servers)? Do this
+> **first**: Federation Hub is licensed software, so the installer can't
+> download it for you. Log in to [TAK.gov](https://tak.gov), download
+> `takserver-fed-hub_<version>_all.deb` (or the Federation Hub Docker `.zip`),
+> and put it in **`~/Downloads`** of the user who will run the installer. The
+> installer finds it there and sets Federation Hub up as its last step. No
+> file? It asks for the path, and you can press Enter to skip it.
+> [More on Federation Hub](#federation-hub)
+
+## Requirements
+
+| | |
+| --- | --- |
+| **System** | A fresh Ubuntu 24.04 or 25.10 server (amd64). Rocky / Alma / RHEL 9 and arm64 are untested. |
+| **Disk** | At least **20 GB free**. The install itself takes about 4–5 GB (about 2–2.5 GB from the offline bundle); the rest is room for video recordings, data packages and the database. Allow more if you record video. |
+| **Memory** | 4 GB recommended. The web UI build alone needs about 2 GB free. |
+| **User** | A normal user with `sudo`, not `root`. |
+
+## Install
+
+### Ubuntu (recommended)
+
+```
+curl -fsSL https://raw.githubusercontent.com/C4-Raven/c4raven-server-setup/master/install.sh | bash
+```
+
+The installer asks a few questions (a domain name for a Let's Encrypt
+certificate, Cloudflare Turnstile, the web map), then prints the address to
+log in at. The first administrator must set a new password at first login.
+
+### Ubuntu, `.deb` package
+
+Download the latest `c4raven-server_*_all.deb` from
+[Releases](https://github.com/C4-Raven/c4raven-server-setup/releases), then:
+
+```
+sudo apt install ./c4raven-server_*_all.deb
+```
+
+On Ubuntu 24.04, install Node.js 22 first
+([how](docs/install-details.md#option-1-deb-package)).
+
+### Rocky / Alma / RHEL 9 (untested)
+
+```
+sudo ./rpm/c4raven-el9-repos.sh
+sudo dnf install ./c4raven-server-*.el9.*.rpm
+```
+
+Read [Rocky / RHEL 9 notes](docs/rocky-el9.md) first.
+
+### No internet on the server
+
+Copy the offline bundle for your Ubuntu release (`noble` = 24.04,
+`questing` = 25.10) to the server, then:
+
+```
+tar -xf c4raven-server-offline_<version>_<release>_amd64.tar
+cd c4raven-server-offline_<version>_<release>_amd64
+sudo ./install.sh
+```
+
+### Docker
+
+Raven needs systemd, so it runs in a systemd container rather than a
+single-process image. See [Running in Docker](docs/install-details.md#running-in-docker).
+
+## Federation Hub
+
+To link this server to other TAK servers, download
+`takserver-fed-hub_<version>_all.deb` (or the Federation Hub Docker `.zip`)
+from your [TAK.gov](https://tak.gov) account and put it in **`~/Downloads`**
+**before** running the installer. The installer finds it and sets Federation
+Hub up as its last step. Then see
+[Connect Raven to a TAK Server](docs/federation-tak-server.md) or
+[Connecting Raven servers](docs/federation.md).
+
+## Connect devices
+
+- **With a domain name:** in ATAK use **Quick Connect** with the domain,
+  username and password.
+- **Over a VPN or by IP address:** log in to the web UI and scan the
+  **Connect over VPN** QR code with ATAK. iTAK and WinTAK import the
+  connection package from the same page.
+
+## Update
+
+Use [c4raven-updater](https://github.com/C4-Raven/c4raven-updater). It
+backs everything up first:
+
+```
+cd ~/c4raven-updater && git pull --ff-only && ./update.sh
+```
+
+(`install.sh` already put a copy in `~/c4raven-updater`.)
+
+## If something goes wrong
+
+Run the same install command again: it picks up where it stopped. If you
+can't log in afterwards, `./diagnose-login.sh` and `./finish-install.sh` in
+`~/c4raven-updater` find and fix the problem. Or ask in
+[Discord](https://discord.gg/CxwzMQChP3).
+
+## More
+
+[Install details](docs/install-details.md) has everything else: the
+support matrix, unattended installs, how each installer works, the
+offline bundle, device enrollment, the file layout and what each file in
+this repo does. What changed in each release is in
+[CHANGELOG.md](CHANGELOG.md).
+
+## Community and support
+
+- **Discord**: questions, help and release news: [discord.gg/CxwzMQChP3](https://discord.gg/CxwzMQChP3)
+- **Website**: [c4raven.net](https://c4raven.net)
+- **Instagram**: [@c4ravenofficial](https://www.instagram.com/c4ravenofficial/)
+- **Email**: [support@c4raven.net](mailto:support@c4raven.net)
+- **Security issues**: please email rather than posting in Discord, so a fix
+  can ship before the details are public
+
+## License
+
+GPL-3.0-or-later (see [LICENSE](LICENSE)).
+
+The Raven server and web UI are built on
+[OpenTAKServer](https://github.com/brian7704/OpenTAKServer) and
+[OpenTAKServer-UI](https://github.com/brian7704/OpenTAKServer-UI)
+(© Brian Wallen and contributors, GPL-3.0), with our thanks, and have been
+substantially extended by C4 Raven since August 2026; see each repo's
+NOTICE for details.
+
+The nginx, mediamtx and RabbitMQ configuration templates are derived from
+[OpenTAKServer-Installer](https://github.com/brian7704/OpenTAKServer-Installer)
+(© Brian Wallen and contributors, GPL-3.0); everything else here is C4 Raven's
+own work. See [NOTICE](NOTICE).

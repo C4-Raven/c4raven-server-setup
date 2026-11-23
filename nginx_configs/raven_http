@@ -1,0 +1,162 @@
+# Plain HTTP on ports 80 and 8080. Port 80 only redirects to HTTPS. Port 8080
+# serves the VPN onboarding package and redirects everything else to HTTPS
+# (see the $raven_plain test below). The locations under it are what certbot
+# clones into a domain's 443 server, which is why they are all still here.
+server {
+        # Port 80 serves nothing itself: every request is sent to HTTPS.
+        if ($server_port = 80) {
+            return 301 https://$host$request_uri;
+        }
+
+        listen 80;
+        listen [::]:80;
+        listen 8080 default_server;
+        listen [::]:8080 default_server;
+
+        root /var/www/html/raven;
+
+        index index.html index.htm index.nginx-debian.html;
+
+        server_name raven_8080;
+
+        # Hardening (web UI): no version banner, HTTPS-only from the first
+        # visit on, no MIME sniffing, no framing by other sites, throttled
+        # sign-in and enrollment (zones: top of raven_https).
+        server_tokens off;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "SAMEORIGIN" always;
+        # Not "same-origin": OpenStreetMap's tile servers refuse requests
+        # with no Referer, so cross-site requests must still send the origin.
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        limit_req zone=raven_login burst=10 nodelay;
+        limit_req zone=raven_enroll burst=60 nodelay;
+
+        # Plain HTTP serves exactly one thing: the "Connect over VPN" onboarding
+        # package ATAK fetches from port 8080 before it trusts the server's CA
+        # (the package holds the public CA certificate, nothing secret).
+        # Everything else asked for over plain HTTP -- the web UI, sign-in, the
+        # Marti API -- is sent to HTTPS, so no password or session cookie ever
+        # crosses the network unencrypted.
+        # Tested on $scheme rather than the port on purpose: certbot builds a
+        # domain's 443 server by cloning this block, and the clone has to keep
+        # serving all of the locations below.
+        set $raven_plain "$scheme:$uri";
+        if ($raven_plain ~ "^http:(?!/api/onboard/)") {
+            return 301 https://$host$request_uri;
+        }
+
+        # /api/onboard/... is where ATAK fetches the "Connect over VPN" data
+        # package from (plain HTTP on 8080, before the device trusts
+        # anything). Port 80 does NOT work for that: the `if` at the top
+        # redirects all of port 80 to HTTPS. Keep 8080 open in the firewall
+        # lists (install.sh, debian postinst, rpm/configure.sh).
+        #
+        # /api/onboard/<token> carries a bearer token in its path, so it gets
+        # its own location with access logging off. ^~ so it wins over the
+        # regex below; the proxying itself is identical.
+        location ^~ /api/onboard/ {
+                 access_log off;
+                 proxy_pass http://127.0.0.1:8081;
+                 proxy_http_version 1.1;
+                 proxy_set_header Host $host;
+                 proxy_set_header X-Forwarded-For $remote_addr;
+                 # Never trust a client-supplied cert header; only 8443/443 set it from a verified cert
+                 proxy_set_header X-Ssl-Cert "";
+                 proxy_set_header X-Forwarded-Proto $scheme;
+        }
+
+        # Marti (device) API only on 8443/8446 with a client cert or enrollment;
+        # never on the web ports, where X-Ssl-Cert is blank (audit 2026-11-15)
+        location ^~ /Marti {
+                return 404;
+        }
+
+        location ~ ^/(api|Marti) {
+                 proxy_pass http://127.0.0.1:8081;
+                 proxy_http_version 1.1;
+                 proxy_set_header Host $host;
+                 proxy_set_header X-Forwarded-For $remote_addr;
+                 # Never trust a client-supplied cert header; only 8443/443 set it from a verified cert
+                 proxy_set_header X-Ssl-Cert "";
+                 proxy_set_header X-Forwarded-Proto $scheme;
+        }
+
+        location /socket.io {
+                include proxy_params;
+                proxy_http_version 1.1;
+                proxy_buffering off;
+                proxy_set_header Upgrade $http_upgrade;
+                proxy_set_header Connection "Upgrade";
+                proxy_set_header Host $host;
+                proxy_set_header X-Forwarded-For $remote_addr;
+                # Never trust a client-supplied cert header; only 8443/443 set it from a verified cert
+                proxy_set_header X-Ssl-Cert "";
+                 proxy_set_header X-Forwarded-Proto $scheme;
+                proxy_pass http://127.0.0.1:8081/socket.io;
+        }
+
+        # Browser WebRTC (WHEP) playback: /webrtc/<path> goes to MediaMTX's
+        # WebRTC listener with the /webrtc prefix stripped.
+        location ~ ^/webrtc(/?)(.*)$ {
+                proxy_pass https://127.0.0.1:8889/$2$is_args$args;
+                proxy_http_version 1.1;
+                proxy_set_header Upgrade $http_upgrade;
+                proxy_set_header Connection "upgrade";
+                proxy_redirect off;
+
+                proxy_set_header Host $host;
+                proxy_set_header X-Real-IP $remote_addr;
+                proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+                proxy_set_header X-Forwarded-Proto $scheme;
+        }
+
+        # WHEP session sub-resources (ICE trickle PATCH, teardown DELETE) --
+        # MediaMTX returns their Location header relative to its own root,
+        # with no /webrtc prefix, since it has no idea it's proxied under
+        # one. Without this, every session's follow-up PATCH/DELETE falls
+        # through to the SPA route instead of reaching MediaMTX, and the
+        # browser can never finish ICE negotiation.
+        # Stream paths can contain slashes (some Android video apps publish to
+        # paths like live/VIDEO_1), so match any prefix, not just one segment.
+        location ~ ^/.+/whep(/.*)?$ {
+                proxy_pass https://127.0.0.1:8889;
+                proxy_http_version 1.1;
+                proxy_set_header Upgrade $http_upgrade;
+                proxy_set_header Connection "upgrade";
+                proxy_redirect off;
+
+                proxy_set_header Host $host;
+                proxy_set_header X-Real-IP $remote_addr;
+                proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        }
+
+        # HLS playback: /hls/<path> goes to MediaMTX's HLS listener, prefix
+        # stripped, for browsers and players without WebRTC.
+        location ~ ^/hls(/?)(.*)$ {
+                proxy_pass https://127.0.0.1:8888/$2$is_args$args;
+                proxy_http_version 1.1;
+                proxy_set_header Upgrade $http_upgrade;
+                proxy_set_header Connection "upgrade";
+                proxy_redirect off;
+
+                proxy_set_header Host $host;
+                proxy_set_header X-Real-IP $remote_addr;
+                proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+                proxy_set_header X-Forwarded-Proto $scheme;
+        }
+
+        # The web UI is a single-page app. index.html has to be fetched fresh
+        # after an update (with no Cache-Control a browser keeps it for days,
+        # so the old UI stays up), while the hashed files under /assets/ never
+        # change once built. `expires` leaves the server's add_header lines alone.
+        location = /index.html {
+                expires -1;
+        }
+        location /assets/ {
+                expires 1y;
+        }
+
+        try_files $uri /index.html;
+        client_max_body_size 100M;
+}

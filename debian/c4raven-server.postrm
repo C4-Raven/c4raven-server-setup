@@ -1,0 +1,50 @@
+#!/bin/bash
+# postrm for the c4raven-server .deb.
+set -e
+
+APP_USER="raven"
+APP_HOME="/opt/raven"
+DB_NAME="raven"
+
+case "$1" in
+  remove)
+    # prerm already stopped + disabled the units (their files are gone by
+    # now); just make systemd forget them. Deliberately leaves /opt/raven,
+    # the database, and nginx configs in place -- `remove` (as opposed to
+    # `purge`) is expected to be reversible by reinstalling.
+    systemctl daemon-reload 2>/dev/null || true
+    ;;
+
+  purge)
+    systemctl daemon-reload 2>/dev/null || true
+
+    # Deliberately NOT done automatically: dropping the Postgres database,
+    # deleting /opt/raven/data (certs, config, mediamtx recordings), or
+    # removing the 'raven' system user. A TAK server's device/user
+    # database is too high-stakes to delete from an unattended `apt
+    # purge` -- print exactly what a full wipe requires instead.
+    cat << EOF
+
+c4raven-server has been removed, but its data was intentionally left in
+place. Note that nginx is still serving the raven_* sites (their files
+under /etc/nginx were written by postinst, not shipped by the package, so
+dpkg does not remove them). To fully wipe it:
+
+    sudo -u postgres psql -c "DROP DATABASE IF EXISTS $DB_NAME;"
+    sudo -u postgres psql -c "DROP ROLE IF EXISTS $DB_NAME;"
+    sudo rm -rf $APP_HOME
+    sudo rm -rf /var/www/html/raven
+    sudo userdel -r $APP_USER
+    sudo rm -f /etc/nginx/sites-available/raven_* /etc/nginx/sites-enabled/raven_*
+    sudo rm -f /etc/nginx/streams-available/{rabbitmq,mediamtx} /etc/nginx/streams-enabled/{rabbitmq,mediamtx}
+    sudo rm -f /etc/letsencrypt/renewal-hooks/deploy/raven-nginx-reload
+    sudo systemctl reload nginx
+
+EOF
+    ;;
+
+  upgrade|failed-upgrade|abort-install|abort-upgrade|disappear)
+    ;;
+esac
+
+exit 0

@@ -1,0 +1,59 @@
+# Port 8446: certificate enrollment (and OAuth sign-in) for devices that do
+# not hold a client certificate yet. Nothing else is served on this port.
+#
+# This block is the DEFAULT server for 8446 and always presents Raven's own
+# internal-CA server certificate. It is what every client that does not ask for
+# the public domain by name lands on: VPN and bare-IP users (an IP-literal TLS
+# client sends no SNI at all), and anyone typing a name we have no block for.
+# Those users onboard from the "Connect over VPN" data package, which ships
+# Raven's CA and enrolls with preconfigured trust -- ATAK then trusts ONLY that
+# CA for this server and skips the hostname check, so a Let's Encrypt cert here
+# would make every one of them fail the handshake.
+#
+# Users who type the public domain ("Quick Connect") need a publicly trusted
+# cert that matches it instead. That is a second, separate block,
+# raven_certificate_enrollment_domain (server_name <domain>, LE cert), which
+# the installers write only once certbot has a certificate for the domain.
+#
+# Deliberately NO `default_server` on the listen line: nginx already uses the
+# first server{} that listens on a port as its default, and this file always
+# sorts ahead of raven_certificate_enrollment_domain (nginx globs its includes
+# in C-locale order on both the Debian and the EL layout). An explicit
+# default_server here would be a second one next to raven_http's on 8080,
+# and `certbot --nginx` -- which, finding no block for a new domain, clones
+# "the" default_server vhost -- then refuses to install the certificate at
+# all ("Could not automatically find a matching server block"). The unit
+# tests pin both halves of that.
+server {
+
+    root /var/www/html/raven;
+    index index.html index.htm index.nginx-debian.html;
+
+    server_name _;
+    # No version banner; throttled enrollment (zone: top of raven_https)
+    server_tokens off;
+    limit_req zone=raven_enroll burst=60 nodelay;
+
+    location /Marti/api/tls {
+        proxy_pass http://127.0.0.1:8081;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        # Never trust a client-supplied cert header; only 8443/443 set it from a verified cert
+        proxy_set_header X-Ssl-Cert "";
+    }
+
+    location /oauth {
+        proxy_pass http://127.0.0.1:8081;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host:443;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Ssl-Cert $ssl_client_escaped_cert;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    listen 8446 ssl;
+    ssl_certificate SERVER_CERT_FILE;
+    ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:DHE-RSA-AES128-GCM-SHA256:DHE-RSA-AES256-GCM-SHA384; # AEAD only (audit 2026-11-15)
+    ssl_certificate_key SERVER_KEY_FILE;
+}

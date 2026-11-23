@@ -1,0 +1,619 @@
+# shellcheck shell=bash
+# Sourced, never executed.
+#
+# C4 Raven TAK Server -- install-time helpers shared by install.sh, the .deb
+# postinst and the RPM's configure.sh. lib/distro.sh answers "which distro
+# is this"; this file answers "can this install work here, and how do we get
+# through the flaky parts of it":
+#
+#   ih_retry          retry a command with exponential backoff (network steps)
+#   ih_container_kind is this a container, and which kind
+#   ih_systemd_booted is systemd PID 1 (sd_booted(3)'s test)
+#   ih_require_systemd  fail early, with the docker/podman flags, if not
+#   ih_uri_password   the password out of a SQLAlchemy/libpq URI
+#   ih_env_value      KEY's value in a KEY=value file (.raven-secrets.env)
+#   ih_git_checkout_ok  is DIR a usable git checkout (not a half-done clone)
+#   ih_clone_repo     clone, or re-clone over a broken partial clone
+#   ih_own_logs       pre-create/own the service log files (error-log API)
+#   ih_heads_match    are the DB's alembic versions exactly the code's heads
+#   ih_heads_py       Python that prints the code's alembic heads
+#   ih_create_db_sql  CREATE DATABASE that is always UTF8
+#   ih_ensure_db      create the database as UTF8; repair an empty non-UTF8 one
+#   ih_print_recovery the "what now" text shown when an install stops
+#   ih_answers_set    set one KEY=value in $APP_HOME/.install-answers
+#   ih_fedhub_step    fetch c4raven-updater and run its install-fedhub.sh
+#   ih_fedhub_guide   the "add Federation Hub later" commands
+#
+# Like lib/distro.sh, nothing here changes the system when sourced, every
+# function is safe under `set -euo pipefail`, and none of them prompt --
+# except that ih_fedhub_step runs install-fedhub.sh, which may.
+#
+# Paths can be re-rooted with IH_ROOT (the unit tests point it at a fixture
+# tree); leave it unset in real use.
+
+# ---------------------------------------------------------------------------
+# ih_retry [-n ATTEMPTS] [-d FIRST_DELAY] [--] CMD...
+#
+# Runs CMD until it succeeds, up to ATTEMPTS times (default 5, or
+# $IH_RETRY_ATTEMPTS), sleeping FIRST_DELAY seconds (default 3, or
+# $IH_RETRY_DELAY) after the first failure and doubling each time, capped at
+# 60s. Returns CMD's last exit status. For network steps only (apt/dnf
+# mirrors, GitHub, PyPI, the npm registry): a deterministic failure just
+# costs a minute of retries before it is reported the same way.
+#
+# CMD may be a shell function. Note that inside it `set -e` is suspended
+# (it runs as the left side of `&&`), so a function wrapped here must check
+# its own steps -- `run_as_app "a && b"` style, not a multi-line body.
+# ---------------------------------------------------------------------------
+ih_retry() {
+  local attempts="${IH_RETRY_ATTEMPTS:-5}" delay="${IH_RETRY_DELAY:-3}"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -n) attempts=$2; shift 2 ;;
+      -d) delay=$2; shift 2 ;;
+      --) shift; break ;;
+      *)  break ;;
+    esac
+  done
+  local i=1 rc=0
+  while :; do
+    "$@" && return 0
+    rc=$?
+    if [ "$i" -ge "$attempts" ]; then
+      echo "retry: giving up after $attempts attempts (exit $rc): $*" >&2
+      return "$rc"
+    fi
+    echo "retry: attempt $i/$attempts failed (exit $rc); trying again in ${delay}s: $*" >&2
+    sleep "$delay"
+    i=$((i + 1))
+    delay=$((delay * 2))
+    [ "$delay" -gt 60 ] && delay=60
+  done
+}
+
+# ---------------------------------------------------------------------------
+# Containers and systemd
+# ---------------------------------------------------------------------------
+
+# Prints the container technology (docker, podman, lxc, wsl, container...)
+# and returns 0 when running inside one; prints nothing and returns 1 on a
+# VM or bare metal.
+ih_container_kind() {
+  local root="${IH_ROOT:-}" kind=""
+  if [ -z "$root" ] && command -v systemd-detect-virt >/dev/null 2>&1; then
+    kind=$(systemd-detect-virt --container 2>/dev/null || true)
+    if [ -n "$kind" ] && [ "$kind" != none ]; then
+      printf '%s\n' "$kind"
+      return 0
+    fi
+  fi
+  if [ -f "$root/.dockerenv" ]; then
+    echo docker; return 0
+  fi
+  if [ -f "$root/run/.containerenv" ]; then
+    echo podman; return 0
+  fi
+  # $container is what systemd itself reads; docker images that run systemd
+  # (ours included) set it, and podman/lxc set it in PID 1's environment.
+  kind="${IH_CONTAINER_ENV-${container:-}}"
+  if [ -n "$kind" ]; then
+    printf '%s\n' "$kind"; return 0
+  fi
+  if [ -r "$root/proc/1/cgroup" ] \
+     && grep -qaE '/(docker|kubepods|containerd|libpod|lxc)[/.-]' "$root/proc/1/cgroup"; then
+    echo container; return 0
+  fi
+  if [ -r "$root/proc/sys/kernel/osrelease" ] \
+     && grep -qiE 'microsoft|wsl' "$root/proc/sys/kernel/osrelease"; then
+    echo wsl; return 0
+  fi
+  return 1
+}
+
+# sd_booted(3): systemd is the running init iff /run/systemd/system exists.
+# Also look at PID 1's name when we can see it, because a container image
+# that ships a stale /run/systemd/system in a layer would otherwise pass.
+# (hidepid can hide /proc/1 from a non-root user; then the directory decides.)
+ih_systemd_booted() {
+  local root="${IH_ROOT:-}" comm=""
+  [ -d "$root/run/systemd/system" ] || return 1
+  if [ -r "$root/proc/1/comm" ]; then
+    comm=$(cat "$root/proc/1/comm" 2>/dev/null || true)
+    case "$comm" in
+      ""|systemd|init) return 0 ;;
+      *) return 1 ;;
+    esac
+  fi
+  return 0
+}
+
+# Fails (returns 1) with an explanation when systemd is not PID 1. Every
+# install path creates and starts systemd units, enables PostgreSQL,
+# RabbitMQ and nginx through systemctl, and waits on them -- without systemd
+# it gets a long way in and then dies, leaving a half-installed box. Say so
+# before anything is touched.
+#
+# Set RAVEN_SKIP_SYSTEMD_CHECK=1 to bypass (you get to keep the pieces).
+ih_require_systemd() {
+  local kind pid1=""
+  [ "${RAVEN_SKIP_SYSTEMD_CHECK:-0}" = 1 ] && return 0
+  ih_systemd_booted && return 0
+  pid1=$(cat "${IH_ROOT:-}/proc/1/comm" 2>/dev/null || echo unknown)
+  echo "This installer needs systemd running as PID 1 (PID 1 here is '$pid1')." >&2
+  echo "It installs PostgreSQL, RabbitMQ, nginx and the Raven services as systemd" >&2
+  echo "units and starts them with systemctl; without systemd it would fail halfway." >&2
+  echo >&2
+  if kind=$(ih_container_kind); then
+    if [ "$kind" = wsl ]; then
+      echo "This looks like WSL. Turn systemd on in /etc/wsl.conf:" >&2
+      echo "    [boot]" >&2
+      echo "    systemd=true" >&2
+      echo "then run 'wsl --shutdown' from Windows, reopen the distro and re-run." >&2
+    else
+      echo "You are inside a container ($kind) that was not started with systemd as" >&2
+      echo "its init. Start one that is -- an image with systemd installed, run as:" >&2
+      echo >&2
+      echo "    docker run -d --name raven --privileged --cgroupns=host \\" >&2
+      echo "      --tmpfs /run --tmpfs /run/lock \\" >&2
+      echo "      -v /sys/fs/cgroup:/sys/fs/cgroup:rw \\" >&2
+      echo "      -p 80:80 -p 443:443 -p 8443:8443 -p 8446:8446 -p 8089:8089 \\" >&2
+      echo "      <image-with-systemd> /sbin/init" >&2
+      echo >&2
+      echo "(podman: add --systemd=always). c4raven-server-setup's" >&2
+      echo "tests/images/Dockerfile.ubuntu-24.04 and Dockerfile.rocky-9 are ready-made" >&2
+      echo "images. Then 'docker exec -it raven bash', create a sudo-capable user, and" >&2
+      echo "run the installer as that user." >&2
+    fi
+  else
+    echo "systemd does not appear to be running on this machine. Boot it with" >&2
+    echo "systemd as init (the default on every supported distro) and re-run." >&2
+  fi
+  echo "(To try anyway: RAVEN_SKIP_SYSTEMD_CHECK=1.)" >&2
+  return 1
+}
+
+# ---------------------------------------------------------------------------
+# Small parsers
+# ---------------------------------------------------------------------------
+
+# ih_uri_password URI -- prints the password of
+# scheme://user:password@host/db and returns 0; returns 1 when there is none.
+# The installers only ever write hex passwords, so no percent-decoding.
+ih_uri_password() {
+  local u="${1:-}" cred
+  case "$u" in *://*@*) ;; *) return 1 ;; esac
+  u=${u#*://}
+  cred=${u%%@*}
+  case "$cred" in
+    *:*) printf '%s' "${cred#*:}" ;;
+    *) return 1 ;;
+  esac
+}
+
+# ih_uri_user URI -- the user part of scheme://user:password@host/db.
+ih_uri_user() {
+  local u="${1:-}" cred
+  case "$u" in *://*@*) ;; *) return 1 ;; esac
+  u=${u#*://}
+  cred=${u%%@*}
+  printf '%s' "${cred%%:*}"
+}
+
+# ih_env_value FILE KEY -- value of the last KEY=... line in FILE (quotes
+# stripped); returns 1 when FILE or KEY is missing. Reads FILE directly:
+# the caller wraps it in sudo when the file is not readable as itself.
+ih_env_value() {
+  local file="$1" key="$2" line
+  [ -r "$file" ] || return 1
+  line=$(grep -E "^[[:space:]]*${key}=" "$file" | tail -n 1) || return 1
+  [ -n "$line" ] || return 1
+  line=${line#*=}
+  line=${line%\"}; line=${line#\"}
+  line=${line%\'}; line=${line#\'}
+  printf '%s' "$line"
+}
+
+# ih_answers_set FILE KEY VALUE -- set KEY=VALUE in the install-answers file
+# ($APP_HOME/.install-answers), replacing any earlier KEY= lines and keeping
+# every other line: install.sh owns RAVEN_DOMAIN there, c4raven-updater's
+# install-fedhub.sh the RAVEN_FEDHUB_* answers, and neither may wipe the
+# other's. The file ends up mode 600 and root-owned (written with sudo
+# install, as root when already root). Under IH_ROOT (the unit tests) it is
+# written as the current user, without sudo. Returns non-zero when it could
+# not be written (e.g. FILE's directory does not exist).
+ih_answers_set() {
+  local file="$1" key="$2" val="$3" tmp rc=0
+  local -a su=()
+  [ -z "${IH_ROOT:-}" ] && [ "$(id -u)" != 0 ] && su=(sudo)
+  tmp=$(mktemp) || return 1
+  {
+    ${su[@]+"${su[@]}"} cat "$file" 2>/dev/null | grep -v "^${key}=" || true
+    printf '%s=%s\n' "$key" "$val"
+  } > "$tmp"
+  ${su[@]+"${su[@]}"} install -m 600 "$tmp" "$file" || rc=$?
+  rm -f "$tmp"
+  return "$rc"
+}
+
+# ---------------------------------------------------------------------------
+# Git checkouts
+# ---------------------------------------------------------------------------
+
+# ih_git_checkout_ok RUNNER DIR -- 0 if DIR is a git checkout with a HEAD.
+# RUNNER runs one shell string as the owner of DIR (install.sh's
+# run_as_app); a clone killed by a network drop leaves a directory with a
+# .git that has no commits, which a plain `test -d` would happily accept.
+ih_git_checkout_ok() {
+  local runner="$1" dir="$2"
+  "$runner" "git -C '$dir' rev-parse --verify --quiet HEAD >/dev/null"
+}
+
+# ih_clone_repo RUNNER URL DIR -- clone URL into DIR unless a usable
+# checkout is already there (kept as-is: never pulled, never reset -- the
+# updater owns updates). A broken partial clone is moved aside to
+# DIR.broken.<epoch>, not deleted, and the clone retried with backoff.
+ih_clone_repo() {
+  local runner="$1" url="$2" dir="$3" aside
+  if "$runner" "test -e '$dir'"; then
+    if ih_git_checkout_ok "$runner" "$dir"; then
+      return 0
+    fi
+    aside="$dir.broken.$(date +%s)"
+    echo "$dir exists but is not a complete git checkout (an interrupted clone?);" >&2
+    echo "moving it aside to $aside and cloning again." >&2
+    "$runner" "mv '$dir' '$aside'" || return 1
+  fi
+  ih_retry "$runner" "rm -rf '$dir.partial' && git clone --quiet '$url' '$dir.partial' && mv '$dir.partial' '$dir'"
+}
+
+# ---------------------------------------------------------------------------
+# Service log files
+# ---------------------------------------------------------------------------
+
+# ih_own_logs LOG_DIR APP_USER -- make sure raven.log exists and every log in
+# LOG_DIR belongs to APP_USER. The units append their stdout/stderr there
+# (StandardOutput=append:), and systemd -- PID 1, i.e. root -- creates a
+# missing file itself, root-owned. Since 2.3.0 the server's error-log API
+# reads these files as the app user, and skips any it cannot read. Run
+# before the services are (re)started. Needs root or sudo.
+ih_own_logs() {
+  local dir="$1" user="$2" s=""
+  [ "$(id -u)" -eq 0 ] || s=sudo
+  $s install -d -o "$user" -g "$user" -m 750 "$dir" || return 1
+  if ! $s test -e "$dir/raven.log"; then
+    $s install -o "$user" -g "$user" -m 640 /dev/null "$dir/raven.log" || return 1
+  fi
+  $s find "$dir" -maxdepth 1 -type f -name '*.log*' ! -user "$user" \
+    -exec chown "$user:$user" {} + || return 1
+}
+
+# ---------------------------------------------------------------------------
+# Migrations
+# ---------------------------------------------------------------------------
+
+# ih_heads_match "DB_VERSIONS" "CODE_HEADS" -- both whitespace-separated
+# alembic revision ids. 0 when they are the same non-empty set (the DB is
+# at head), 1 otherwise. Order and duplicates do not matter.
+ih_heads_match() {
+  local a b
+  a=$(printf '%s\n' "$1" | tr -s ' \t' '\n\n' | sed '/^$/d' | sort -u)
+  b=$(printf '%s\n' "$2" | tr -s ' \t' '\n\n' | sed '/^$/d' | sort -u)
+  [ -n "$a" ] && [ "$a" = "$b" ]
+}
+
+# ih_heads_py -- prints a Python program that prints the alembic head(s) of
+# the raven package it is run with (space-separated). Pipe it into the
+# backend's own interpreter, as the app user:
+#     ih_heads_py | run_as_app "cd .../c4raven-server && .venv/bin/python -"
+# It finds raven/migrations from the installed package (the same directory
+# init_extensions() upgrades from), so it works for the Poetry checkout and
+# the offline .deb's plain venv alike, and it never loads env.py or the app.
+ih_heads_py() {
+  cat <<'PYEOF'
+import os
+import raven
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+cfg = Config()
+cfg.set_main_option("script_location", os.path.join(os.path.dirname(os.path.realpath(raven.__file__)), "migrations"))
+print(" ".join(ScriptDirectory.from_config(cfg).get_heads()))
+PYEOF
+}
+
+# ---------------------------------------------------------------------------
+# What to do when an install stops
+# ---------------------------------------------------------------------------
+
+# ih_create_db_sql DB TEMPLATE1_ENCODING [LOCALE] -- the CREATE DATABASE
+# statement. A PostgreSQL cluster made without a UTF-8 locale (a Proxmox
+# container or Docker image with no LANG set) is SQL_ASCII, and psycopg then
+# returns text as bytes: the server can't even read PostgreSQL's version
+# ("cannot use a string pattern on a bytes-like object"). So the database is
+# always UTF8: from template1 when that already is, otherwise from template0
+# with LOCALE (default C.UTF-8; callers fall back to C, valid with any
+# encoding, if the OS lacks C.UTF-8).
+ih_create_db_sql() {
+  local db="$1" enc="$2" loc="${3:-C.UTF-8}"
+  if [ "$enc" = UTF8 ]; then
+    printf 'CREATE DATABASE %s;' "$db"
+  else
+    printf "CREATE DATABASE %s ENCODING 'UTF8' LC_COLLATE '%s' LC_CTYPE '%s' TEMPLATE template0;" "$db" "$loc" "$loc"
+  fi
+}
+
+# ih_ensure_db PSQL DB -- make sure database DB exists and is UTF8. PSQL is a
+# function or command that runs psql as the PostgreSQL superuser with the
+# arguments it is given. A missing database is created (ih_create_db_sql). An
+# existing one that isn't UTF8 (left by an earlier attempt on a cluster with
+# no UTF-8 locale) is dropped and recreated while it is still empty -- the
+# migrations can never have run against it -- and refused, with a message,
+# when it holds data. Returns non-zero on any failure.
+ih_ensure_db() {
+  local psql="$1" db="$2" exists enc tables tenc
+  exists=$("$psql" -XtAc "SELECT 1 FROM pg_database WHERE datname='$db'") || return 1
+  if [ "$exists" = 1 ]; then
+    enc=$("$psql" -XtAc "SELECT pg_encoding_to_char(encoding) FROM pg_database WHERE datname='$db'") || return 1
+    if [ "$enc" != UTF8 ]; then
+      tables=$("$psql" -d "$db" -XtAc "SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tablename <> 'spatial_ref_sys'") || tables=""
+      if [ "$tables" = 0 ]; then
+        echo "Database '$db' is $enc, not UTF8, and still empty; recreating it as UTF8."
+        # WITH (FORCE) needs PostgreSQL 13+; older servers get the plain form.
+        "$psql" -c "DROP DATABASE $db WITH (FORCE);" 2>/dev/null \
+          || "$psql" -c "DROP DATABASE $db;" || return 1
+        exists=""
+      else
+        echo "Database '$db' is $enc, not UTF8, and already holds data. Raven needs UTF8: dump it, recreate it as UTF8, restore it, then run this again." >&2
+        return 1
+      fi
+    fi
+  fi
+  if [ "$exists" != 1 ]; then
+    tenc=$("$psql" -XtAc "SELECT pg_encoding_to_char(encoding) FROM pg_database WHERE datname='template1'") || return 1
+    "$psql" -c "$(ih_create_db_sql "$db" "$tenc")" \
+      || "$psql" -c "$(ih_create_db_sql "$db" "$tenc" C)"
+  fi
+}
+
+# ih_print_recovery RERUN_HINT -- RERUN_HINT is the command that resumes
+# this install path (install.sh: the curl|bash line; .deb: dpkg --configure
+# -a; RPM: c4raven-setup).
+ih_print_recovery() {
+  local rerun="$1"
+  cat >&2 <<EOF
+
+Everything done so far has been kept: the database and its users, the
+certificate authority, config.yml and the source checkouts are kept on a
+re-run (only a database that is still empty and not UTF8 is recreated). Fix the cause shown above, then resume with:
+
+    $rerun
+
+If the web UI comes up but nobody can log in, or raven.service is missing,
+the updater's recovery tools diagnose and finish a half-done install:
+
+    git clone https://github.com/C4-Raven/c4raven-updater.git
+    cd c4raven-updater
+    ./diagnose-login.sh      # says what is wrong
+    ./finish-install.sh      # redoes the service setup steps
+
+Backend log: ${APP_HOME:-/opt/raven}/data/logs/raven.log
+EOF
+}
+
+# ---------------------------------------------------------------------------
+# Federation Hub
+# ---------------------------------------------------------------------------
+# The Federation Hub installer itself is c4raven-updater's install-fedhub.sh
+# (deb and Docker modes, MongoDB, certificates, systemd, firewall and the
+# Raven wiring); install.sh only fetches it and runs it. Its contract:
+#
+#   install-fedhub.sh [--artifact PATH] [--host NAME] [--yes] [--check]
+#   env: RAVEN_FEDHUB_ARTIFACT (legacy RAVEN_FEDHUB_DEB), RAVEN_DOMAIN,
+#        RAVEN_USER, RAVEN_HOME, RAVEN_DATA_DIR, RAVEN_FEDHUB_SKIP=1
+#   exit: 0 installed and wired, 2 skipped, anything else a failure
+#
+# Federation Hub is optional and licensed, so nothing here may fail the
+# main install: every function returns its status instead of exiting.
+
+# ih_fedhub_guide -- the "add it later" commands, shown whenever the step is
+# skipped or fails. KEEP IN STEP with README.md's Federation Hub section.
+ih_fedhub_guide() {
+  cat <<'EOF'
+To add Federation Hub later, log in as your normal sudo-capable user (not
+root, not raven), put the TAK.gov download in ~/Downloads, then:
+
+    git clone https://github.com/C4-Raven/c4raven-updater.git ~/c4raven-updater   # or: cd ~/c4raven-updater && git pull
+    cd ~/c4raven-updater && ./install-fedhub.sh            # finds the file in ~/Downloads, or asks for its path
+    ./install-fedhub.sh --artifact "/path/to/takserver-fed-hub_X_all.deb"   # or the docker .zip
+
+No internet on this server (e.g. the offline .deb)? Skip the git clone:
+copy a c4raven-updater checkout from a connected machine into
+~/c4raven-updater, with the TAK.gov file (README.md, "Federation Hub").
+
+c4raven-updater's ./update.sh and ./finish-install.sh also check for it and
+offer to install it.
+EOF
+}
+
+# ih_fedhub_skip_requested -- 0 if the environment says "no Federation Hub"
+# without asking: RAVEN_FEDHUB_SKIP=1, or the legacy unattended answer
+# RAVEN_FEDHUB_DEB= (set but empty) with no RAVEN_FEDHUB_ARTIFACT, or
+# RAVEN_FEDHUB_ARTIFACT= (set but empty).
+ih_fedhub_skip_requested() {
+  [ "${RAVEN_FEDHUB_SKIP:-}" = 1 ] && return 0
+  if [ -n "${RAVEN_FEDHUB_ARTIFACT+x}" ]; then
+    [ -z "$RAVEN_FEDHUB_ARTIFACT" ]
+    return
+  fi
+  [ -n "${RAVEN_FEDHUB_DEB+x}" ] && [ -z "$RAVEN_FEDHUB_DEB" ]
+}
+
+# _ih_git ARGS... -- git that gives up instead of hanging on a server with no
+# (or a black-holed) route to GitHub: no credential prompt, abort a transfer
+# slower than 1 KB/s for 20s, and -- where coreutils' timeout exists -- a hard
+# cap of $IH_GIT_TIMEOUT seconds (default 60) on the whole command, which
+# also covers DNS and the TCP connect.
+_ih_git() {
+  local -a cap=()
+  command -v timeout >/dev/null 2>&1 && cap=(timeout "${IH_GIT_TIMEOUT:-60}")
+  GIT_TERMINAL_PROMPT=0 ${cap[@]+"${cap[@]}"} \
+    git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=20 "$@"
+}
+
+# _ih_shallow_clone URL DIR -- one clone attempt into DIR.partial, renamed to
+# DIR only once complete (so a dropped connection never leaves a DIR that
+# looks usable).
+_ih_shallow_clone() {
+  rm -rf "$2.partial" &&
+    _ih_git clone --quiet --depth 1 "$1" "$2.partial" &&
+    mv "$2.partial" "$2"
+}
+
+# ih_updater_checkout DIR -- make DIR an up-to-date c4raven-updater checkout
+# (URL: $UPDATER_REPO, default the GitHub repo). Never discards anything in
+# an existing checkout: it is fast-forwarded if possible, and if not (no
+# network, local changes, diverged, owned by another user) it is used as it
+# is, with a visible warning -- or, when it does not even have
+# install-fedhub.sh, an error naming the fix. Returns 0 when DIR now holds
+# install-fedhub.sh, non-zero otherwise (having said why).
+ih_updater_checkout() {
+  local dir="$1" url="${UPDATER_REPO:-https://github.com/C4-Raven/c4raven-updater.git}"
+  local err behind="" aside
+  if [ -d "$dir/.git" ]; then
+    if err=$(_ih_git -C "$dir" pull --ff-only --quiet 2>&1); then
+      [ -f "$dir/install-fedhub.sh" ] && return 0
+      echo "${RED:-}$dir is up to date with its remote but has no install-fedhub.sh -- it is not a c4raven-updater checkout (or tracks an old branch).${NC:-}" >&2
+    else
+      # A pull that fetched but could not fast-forward leaves @{u} current.
+      behind=$(git -C "$dir" rev-list --count 'HEAD..@{u}' 2>/dev/null || true)
+      [ "$behind" = 0 ] && behind=""
+      if [ -f "$dir/install-fedhub.sh" ]; then
+        echo "${YELLOW:-}WARNING: could not update $dir${behind:+ (it is $behind commit(s) behind its remote)}; using the copy that is there, which may be out of date.${NC:-}"
+        echo "  git said: $(printf '%s\n' "$err" | sed '/^[[:space:]]*$/d' | tail -n 2 | tr '\n' ' ')"
+        echo "  To update it yourself later: cd $dir && git status && git pull --ff-only"
+        return 0
+      fi
+      echo "${RED:-}Could not update $dir, and the copy there has no install-fedhub.sh (an old or diverged c4raven-updater).${NC:-}" >&2
+      echo "  git said: $(printf '%s\n' "$err" | sed '/^[[:space:]]*$/d' | tail -n 2 | tr '\n' ' ')" >&2
+    fi
+    aside="$dir.old.$(date +%s)"
+    echo "  Fix: move it aside (nothing is deleted) and clone a fresh one, then run install-fedhub.sh:" >&2
+    echo "    mv $dir $aside && git clone $url $dir" >&2
+    return 1
+  fi
+  if [ -e "$dir" ]; then
+    echo "${RED:-}$dir exists but is not a git checkout; not cloning over it.${NC:-}" >&2
+    return 1
+  fi
+  if ! ih_retry -n 2 _ih_shallow_clone "$url" "$dir"; then
+    echo "Could not download c4raven-updater ($url)." >&2
+    return 1
+  fi
+}
+
+# ih_fedhub_find_script UPDATER_DIR -- prints the install-fedhub.sh to use:
+# the fresh checkout's, else an existing copy ($RAVEN_UPDATER_DIR, then
+# ~/c4raven-updater -- the clone the README's backup guide makes, and what an
+# offline or air-gapped site carries over by hand). Non-zero if none.
+ih_fedhub_find_script() {
+  local d
+  for d in "$1" "${RAVEN_UPDATER_DIR:-}" "${HOME:-}/c4raven-updater"; do
+    [ -n "$d" ] || continue
+    if [ -f "$d/install-fedhub.sh" ]; then
+      printf '%s\n' "$d/install-fedhub.sh"
+      return 0
+    fi
+  done
+  return 1
+}
+
+# ih_fedhub_step APP_USER APP_HOME DATA_DIR DOMAIN UPDATER_DIR
+#
+# The whole optional Federation Hub step: honour an unattended skip, fetch
+# c4raven-updater into UPDATER_DIR, run its install-fedhub.sh with the Raven
+# layout in the environment, and say what happened. Run as the installing
+# (sudo-capable) user, after the Raven services are up. Returns 0 installed,
+# 2 skipped, 1 failed (including "could not get the installer"); never exits,
+# and is safe to call as `ih_fedhub_step ... || rc=$?` under set -e.
+#
+# The domain goes in as RAVEN_DOMAIN only, never --host: install-fedhub.sh
+# prefers the host it remembered (RAVEN_FEDHUB_HOST in .install-answers) over
+# RAVEN_DOMAIN and treats --host as "change the hub's host", so a re-run of
+# install.sh never re-certifies a hub that was set up under another name.
+#
+# Ctrl-C while it runs (at one of its prompts, say) ends only this step,
+# reported as skipped (2): install.sh carries on with the admin account and
+# the health check. The caller's INT trap is put back afterwards.
+#
+# The script prompts (the artifact path, confirmations), so its stdin is the
+# terminal when there is one. Never the inherited stdin: under `curl | bash`
+# that is the rest of install.sh itself, which the child would swallow. No
+# terminal -> /dev/null, and install-fedhub.sh skips non-interactively.
+# IH_ROOT re-roots /dev/tty for the unit tests.
+ih_fedhub_step() {
+  local app_user="$1" app_home="$2" data_dir="$3" domain="$4" updater_dir="$5"
+  local artifact="${RAVEN_FEDHUB_ARTIFACT:-${RAVEN_FEDHUB_DEB:-}}"
+  local tty="${IH_ROOT:-}/dev/tty" script rc=0 old_int
+  local -a cmd
+
+  if ih_fedhub_skip_requested; then
+    echo "Federation Hub skipped (RAVEN_FEDHUB_SKIP=1, or RAVEN_FEDHUB_DEB/RAVEN_FEDHUB_ARTIFACT set to empty)."
+    ih_fedhub_guide
+    return 2
+  fi
+
+  echo "Federation Hub is optional and needs a licensed download from TAK.gov,"
+  echo "which this installer cannot fetch for you: takserver-fed-hub_<version>_all.deb"
+  echo "(Debian/Ubuntu) or the Federation Hub Docker release .zip (Ubuntu or"
+  echo "Rocky/RHEL 9). Put either in ~/Downloads and it is picked up; otherwise"
+  echo "you are asked for its path, and Enter skips it."
+
+  # On failure it has said why; an existing copy may still be found below.
+  ih_updater_checkout "$updater_dir" || true
+  if ! script=$(ih_fedhub_find_script "$updater_dir"); then
+    echo "${RED:-}Federation Hub was not installed: c4raven-updater's install-fedhub.sh is not available. The rest of the install is unaffected.${NC:-}"
+    ih_fedhub_guide
+    return 1
+  fi
+
+  cmd=(env "RAVEN_USER=$app_user" "RAVEN_HOME=$app_home" "RAVEN_DATA_DIR=$data_dir"
+       "RAVEN_DOMAIN=$domain" bash ./install-fedhub.sh)
+  [ -n "$artifact" ] && cmd+=(--artifact "$artifact")
+
+  # Ctrl-C reaches the whole foreground process group. With INT trapped
+  # here, this shell only notes it (once the child has exited) instead of
+  # dying; the subshell below starts with INT back at its default (a
+  # subshell resets trapped signals), so the child is interrupted as usual.
+  # Not `trap '' INT`: an ignored signal is inherited, and Ctrl-C would then
+  # not stop install-fedhub.sh at all.
+  old_int=$(trap -p INT)
+  _IH_FEDHUB_INT=0
+  trap '_IH_FEDHUB_INT=1' INT
+  # From its own checkout: install.sh's cwd is its private 0700 temp
+  # directory, where anything the script runs as another user (sudo -u
+  # raven) could not even start.
+  if (: < "$tty") 2>/dev/null; then
+    (cd "$(dirname "$script")" && "${cmd[@]}") < "$tty" || rc=$?
+  else
+    (cd "$(dirname "$script")" && "${cmd[@]}") < /dev/null || rc=$?
+  fi
+  if [ -n "$old_int" ]; then eval "$old_int"; else trap - INT; fi
+  if [ "$_IH_FEDHUB_INT" = 1 ] || [ "$rc" = 130 ]; then
+    echo
+    echo "${YELLOW:-}Federation Hub step interrupted (Ctrl-C); treating it as skipped. The rest of the install continues.${NC:-}"
+    rc=2
+  fi
+
+  case "$rc" in
+    0)
+      echo "${GREEN:-}Federation Hub installed and connected to Raven.${NC:-}"
+      return 0 ;;
+    2)
+      echo "Federation Hub skipped."
+      ih_fedhub_guide
+      return 2 ;;
+    *)
+      echo "${RED:-}Federation Hub setup failed (install-fedhub.sh exit $rc). The rest of the install is unaffected; fix the cause shown above and run it again.${NC:-}"
+      ih_fedhub_guide
+      return 1 ;;
+  esac
+}

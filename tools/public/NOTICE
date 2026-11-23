@@ -1,0 +1,39 @@
+Raven TAK Server
+Copyright (C) 2026 C4 Raven
+
+Raven is free software, licensed under the GNU General Public License,
+version 3 or (at your option) any later version. The full licence text is
+in LICENSE. Raven comes with ABSOLUTELY NO WARRANTY.
+
+This repository holds the source of the Raven server and web interface.
+
+WHAT IS DERIVED FROM UPSTREAM
+
+  server/   derived from OpenTAKServer
+            (https://github.com/brian7704/OpenTAKServer,
+            (C) 2023-2026 Brian Wallen and contributors, GPL-3.0)
+  ui/       derived from OpenTAKServer-UI
+            (https://github.com/brian7704/OpenTAKServer-UI,
+            (C) 2023-2026 Brian Wallen and contributors, GPL-3.0)
+
+C4 Raven forked both in August 2026 and has substantially modified them
+since. Everything not listed below as original work is derived from them.
+
+WHAT IS C4 RAVEN'S OWN WORK
+
+The following were written by C4 Raven, contain no OpenTAKServer code, and
+are C4 Raven's copyright (licensed under GPL-3.0-or-later as part of Raven).
+
+Server (server/):
+@SERVER_ORIGINAL@
+
+Web interface (ui/):
+@UI_ORIGINAL@
+
+server/NOTICE and ui/NOTICE carry the same details for each part.
+
+Third-party libraries are not included in this repository; each keeps its
+own licence. One library is vendored here: server/vendor/adsbxcot-*.whl
+(Apache-2.0, licence inside the wheel). Raven's install bundles carry the
+complete corresponding source of each release, including the installer, and
+the full licence text of every bundled third-party package.

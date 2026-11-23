@@ -1,0 +1,34 @@
+[Unit]
+Wants=network.target
+After=network.target
+[Service]
+User=raven
+ExecStart=/opt/raven/data/mediamtx/mediamtx /opt/raven/data/mediamtx/mediamtx.yml
+# always, not on-failure: mediamtx exits 0 when a hot reload of its
+# config fails, which on-failure treats as a clean stop.
+Restart=always
+RestartSec=5s
+# Sandboxing for a network-facing service. NoNewPrivileges is the important
+# one: nothing this service runs can gain privileges through a setuid program
+# (sudo, su, ...), so a compromise of the service stays inside its own account.
+# KEEP IN STEP with SERVICE_HARDENING in install.sh.
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+[Install]
+WantedBy=multi-user.target

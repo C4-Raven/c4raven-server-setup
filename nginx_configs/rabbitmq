@@ -1,0 +1,10 @@
+# TLS front end for RabbitMQ's MQTT listener (8883 -> local 1883). nginx holds
+# the certificate, so RabbitMQ needs neither root nor access to the key.
+server {
+    listen     8883 ssl;
+    proxy_pass 127.0.0.1:1883;
+
+    ssl_certificate SERVER_CERT_FILE;
+    ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:DHE-RSA-AES128-GCM-SHA256:DHE-RSA-AES256-GCM-SHA384; # AEAD only (audit 2026-11-15)
+    ssl_certificate_key SERVER_KEY_FILE;
+}
