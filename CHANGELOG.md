@@ -14,6 +14,12 @@ they deploy.
   default and needs `python3.14` on the build machine as well. The
   bundle passed a networkless install and import on Python 3.14 at build
   time but has not yet been installed on a real 26.04 machine.
+- **The offline `install.sh` finishes an in-place Ubuntu upgrade itself.**
+  Run over an existing install, it moves the Raven database from the old
+  PostgreSQL cluster to the new release's (`pg_upgradecluster`, old cluster
+  kept stopped; an empty new cluster left by the release upgrade is removed
+  first), and if RabbitMQ will not start on an older release's data it moves
+  that data aside and starts fresh. `RAVEN_SKIP_MIGRATION=1` skips this.
 - **Docs for upgrading Ubuntu to 26.04 in place**: rebuilding the
   backend venv, moving the PostgreSQL cluster, and resetting RabbitMQ
   when coming from 24.04.

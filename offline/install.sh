@@ -112,6 +112,119 @@ elif [ -n "$HAVE_VER" ]; then
   echo "Upgrading c4raven-server $HAVE_VER -> $WANT_VER. Config, certificates, database and uploads are kept."
 fi
 
+# --- after an in-place Ubuntu release upgrade (e.g. 25.10 -> 26.04) ----------
+# do-release-upgrade leaves the Raven database in the old PostgreSQL cluster
+# (still running on the old major's binaries, which the new release no longer
+# updates), and a 24.04 -> 26.04 jump leaves RabbitMQ 4.x unable to start on
+# 3.12's data. Both are fixed here, before the package's setup runs, so that
+# setup finds the new cluster on the usual port and a running broker. The
+# backend venv needs nothing here: the package builds a fresh one for this
+# release's python3 on every install. Only runs over an existing install;
+# RAVEN_SKIP_MIGRATION=1 skips it.
+SERVICES="raven cot_parser eud_handler eud_handler_ssl"
+DB_NAME=raven
+
+pg_q() {  # pg_q PORT SQL -- one value from the cluster on PORT, as postgres
+  su postgres -c "psql -p $1 -XtAc \"$2\"" 2>/dev/null || true
+}
+
+migrate_postgres() {
+  command -v pg_lsclusters >/dev/null 2>&1 || return 0
+  # The major this release uses: what the bundle's postgresql metapackage pulls in.
+  local new_pg
+  new_pg=$(awk '$1 == "Package:" { p = $2 }
+    p == "postgresql" && $1 == "Depends:" && match($0, /postgresql-[0-9]+/) {
+      print substr($0, RSTART + 11, RLENGTH - 11); exit }' "$REPO/Packages")
+  [ -n "$new_pg" ] || return 0
+
+  # Find the older cluster holding the Raven database (start it to look).
+  local ver name port status old_ver="" old_name="" new_exists=0
+  while read -r ver name port status _; do
+    case "$ver" in ''|*[!0-9]*) continue ;; esac
+    if [ "$ver" = "$new_pg" ] && [ "$name" = main ]; then new_exists=1; continue; fi
+    [ "$ver" -lt "$new_pg" ] || continue
+    if [ "$status" != online ]; then
+      [ -x "/usr/lib/postgresql/$ver/bin/postgres" ] || {
+        if [ -d "/var/lib/postgresql/$ver/$name" ]; then
+          echo "PostgreSQL $ver's programs were removed by the release upgrade, but its" >&2
+          echo "data is still in /var/lib/postgresql/$ver/$name and cannot be moved to $new_pg" >&2
+          echo "without them. Nothing was changed. Ask for help on the C4 Raven Discord." >&2
+          exit 1
+        fi
+        continue
+      }
+      pg_ctlcluster "$ver" "$name" start 2>/dev/null || continue
+    fi
+    if [ "$(pg_q "$port" "SELECT 1 FROM pg_database WHERE datname = '$DB_NAME'")" = 1 ]; then
+      old_ver=$ver; old_name=$name; break
+    fi
+  done < <(pg_lsclusters -h 2>/dev/null)
+  [ -n "$old_ver" ] || return 0
+
+  echo
+  echo "The Raven database is still in PostgreSQL $old_ver; this Ubuntu release uses $new_pg."
+  echo "Moving it to PostgreSQL $new_pg (the $old_ver cluster is kept, stopped, as a fallback)..."
+
+  # The new major's server + PostGIS, from this bundle.
+  "${APT[@]}" install -y --no-install-recommends postgresql postgresql-postgis || offline_failed
+
+  # The release upgrade may have created an empty $new_pg/main; it is in the way.
+  if [ "$new_exists" = 1 ] || pg_lsclusters -h 2>/dev/null | awk -v v="$new_pg" '$1 == v && $2 == "main" { f = 1 } END { exit !f }'; then
+    local new_port dbs
+    new_port=$(pg_lsclusters -h | awk -v v="$new_pg" '$1 == v && $2 == "main" { print $3 }')
+    pg_ctlcluster "$new_pg" main start 2>/dev/null || true
+    dbs=$(pg_q "$new_port" "SELECT count(*) FROM pg_database WHERE datname NOT IN ('postgres', 'template0', 'template1')")
+    if [ "$dbs" != 0 ]; then
+      echo "PostgreSQL $new_pg already has a 'main' cluster with databases in it, so the" >&2
+      echo "Raven database was not moved. Check it with: sudo pg_lsclusters" >&2
+      exit 1
+    fi
+    echo "Removing the empty PostgreSQL $new_pg cluster the release upgrade created..."
+    pg_dropcluster --stop "$new_pg" main
+  fi
+
+  # Nothing may write to the database while it is copied.
+  # shellcheck disable=SC2086
+  systemctl stop $SERVICES 2>/dev/null || true
+  if ! pg_upgradecluster -m dump -v "$new_pg" "$old_ver" "$old_name"; then
+    echo >&2
+    echo "Moving the database to PostgreSQL $new_pg failed (see above). The data in" >&2
+    echo "PostgreSQL $old_ver is untouched. Restart it and Raven with:" >&2
+    echo "    sudo pg_ctlcluster $old_ver $old_name start && sudo systemctl start $SERVICES" >&2
+    exit 1
+  fi
+  pg_ctlcluster "$old_ver" "$old_name" stop 2>/dev/null || true
+  echo "Database moved to PostgreSQL $new_pg. Once Raven checks out, free the old copy with:"
+  echo "    sudo pg_dropcluster $old_ver $old_name"
+}
+
+repair_rabbitmq() {
+  dpkg-query -W -f='${db:Status-Abbrev}' rabbitmq-server 2>/dev/null | grep -q '^ii' || return 0
+  "${APT[@]}" install -y --no-install-recommends rabbitmq-server || offline_failed
+  systemctl is-active --quiet rabbitmq-server && return 0
+  systemctl restart rabbitmq-server 2>/dev/null && return 0
+  local mnesia=/var/lib/rabbitmq/mnesia
+  [ -d "$mnesia" ] || return 0
+  # RabbitMQ 4 cannot start on 3.12's data (it needs 3.13 in between). Raven
+  # keeps nothing durable in the broker, so start it on fresh data; the old
+  # data is moved aside, not deleted.
+  local bak
+  bak="$mnesia.bak-$(date +%Y%m%d%H%M%S)"
+  echo "RabbitMQ will not start on its existing data (left by an older release);"
+  echo "moving it aside to $bak and starting fresh..."
+  systemctl stop rabbitmq-server 2>/dev/null || true
+  mv "$mnesia" "$bak"
+  systemctl start rabbitmq-server || {
+    echo "RabbitMQ still does not start; see: sudo journalctl -u rabbitmq-server" >&2
+    exit 1
+  }
+}
+
+if [ -n "$HAVE_VER" ] && [ "${RAVEN_SKIP_MIGRATION:-0}" != 1 ]; then
+  migrate_postgres
+  repair_rabbitmq
+fi
+
 "${APT[@]}" install -y --no-install-recommends "${REINSTALL[@]}" c4raven-server || offline_failed
 
 echo
