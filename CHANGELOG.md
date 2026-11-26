@@ -5,6 +5,25 @@ repo, plus the [c4raven-server](https://github.com/C4-Raven/c4raven-server)
 backend and [c4raven-ui](https://github.com/C4-Raven/c4raven-ui) frontend
 they deploy.
 
+## 2.5.22 (26 November 2026)
+
+### Added
+
+- **Ubuntu 26.04 (`resolute`) offline bundle and build support.**
+  `build-offline.sh` now builds `noble`, `questing` and `resolute` by
+  default and needs `python3.14` on the build machine as well. The
+  bundle passed a networkless install and import on Python 3.14 at build
+  time but has not yet been installed on a real 26.04 machine.
+- **Docs for upgrading Ubuntu to 26.04 in place**: rebuilding the
+  backend venv, moving the PostgreSQL cluster, and resetting RabbitMQ
+  when coming from 24.04.
+
+### Changed
+
+**Server**
+
+- **SQLAlchemy 2.0.46**, which has compiled wheels for Python 3.14.
+
 ## 2.5.21 (23 November 2026)
 
 ### Changed

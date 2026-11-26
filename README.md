@@ -13,7 +13,7 @@
   <a href="https://discord.gg/CxwzMQChP3"><img src="https://img.shields.io/badge/Discord-join%20the%20chat-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Discord"></a>
   <a href="https://www.instagram.com/c4ravenofficial/"><img src="https://img.shields.io/badge/Instagram-c4ravenofficial-E4405F?style=flat-square&logo=instagram&logoColor=white" alt="Instagram"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue?style=flat-square" alt="License: GPL-3.0-or-later"></a>
-  <img src="https://img.shields.io/badge/Ubuntu-24.04%20%7C%2025.10-E95420?style=flat-square&logo=ubuntu&logoColor=white" alt="Ubuntu 24.04 | 25.10">
+  <img src="https://img.shields.io/badge/Ubuntu-24.04%20%7C%2025.10%20%7C%2026.04-E95420?style=flat-square&logo=ubuntu&logoColor=white" alt="Ubuntu 24.04 | 25.10 | 26.04">
   <img src="https://img.shields.io/badge/install-online%20%7C%20.deb%20%7C%20.rpm%20%7C%20offline-2ea44f?style=flat-square" alt="Install: online, .deb, .rpm, offline">
 </p>
 
@@ -58,7 +58,7 @@ GPL-3.0. See [License](#license).
 
 | | |
 | --- | --- |
-| **System** | A fresh Ubuntu 24.04 or 25.10 server (amd64). Rocky / Alma / RHEL 9 and arm64 are untested. |
+| **System** | A fresh Ubuntu 24.04, 25.10 or 26.04 server (amd64). 26.04 is not yet tested on a real machine. Rocky / Alma / RHEL 9 and arm64 are untested. |
 | **Disk** | At least **20 GB free**. The install itself takes about 4–5 GB (about 2–2.5 GB from the offline bundle); the rest is room for video recordings, data packages and the database. Allow more if you record video. |
 | **Memory** | 4 GB recommended. The web UI build alone needs about 2 GB free. |
 | **User** | A normal user with `sudo`, not `root`. |
@@ -99,7 +99,7 @@ Read [Rocky / RHEL 9 notes](docs/rocky-el9.md) first.
 ### No internet on the server
 
 Copy the offline bundle for your Ubuntu release (`noble` = 24.04,
-`questing` = 25.10) to the server, then:
+`questing` = 25.10, `resolute` = 26.04) to the server, then:
 
 ```
 tar -xf c4raven-server-offline_<version>_<release>_amd64.tar

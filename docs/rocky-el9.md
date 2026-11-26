@@ -212,9 +212,9 @@ payload (`--with offline`, arch-specific RPM), but nothing stages one for
 EL9 today — `build-offline.sh` builds Ubuntu bundles only.
 
 Even once something does, it will have to be built **on EL9**: Rocky 9 is
-glibc 2.34 against Ubuntu 24.04's 2.39 and 25.10's 2.42, and two locked
-dependencies (`mutf8`, `unishox2-py3`) are compiled from sdist in every
-build because they publish no wheel for Python 3.12/3.13 on any
+glibc 2.34 against Ubuntu 24.04's 2.39, 25.10's 2.42 and 26.04's 2.43,
+and two locked dependencies (`mutf8`, `unishox2-py3`) are compiled from sdist in every
+build because they publish no wheel for Python 3.12–3.14 on any
 architecture. Wheels compiled on Ubuntu link against a newer glibc than
 EL9 provides and fail at *import* on the target. `build-rpm.sh` refuses
 the build rather than shipping that.

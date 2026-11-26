@@ -79,9 +79,10 @@
 #                         see ARCHITECTURE above)
 #   ALLOW_CROSS_BUILD=1   allow TARGET_ARCH != this machine's; see above
 #   SUITES                Ubuntu releases to bundle apt dependencies for
-#                         (default: "noble questing" = 24.04 and 25.10)
+#                         (default: "noble questing resolute" = 24.04,
+#                         25.10 and 26.04)
 #   PY_VERSIONS           Python versions to ship wheels for; must cover the
-#                         python3 of every suite (default: "3.12 3.13")
+#                         python3 of every suite (default: "3.12 3.13 3.14")
 #   GLIBC_MAX             oldest glibc among the targets (default: derived
 #                         from SUITES; see the table below)
 #   UBUNTU_MIRROR / UBUNTU_SECURITY_MIRROR
@@ -92,8 +93,8 @@
 set -euo pipefail
 
 : "${PKG_VERSION:?Set PKG_VERSION, e.g. PKG_VERSION=2.3.0 ./build-offline.sh}"
-SUITES="${SUITES:-noble questing}"
-PY_VERSIONS="${PY_VERSIONS:-3.12 3.13}"
+SUITES="${SUITES:-noble questing resolute}"
+PY_VERSIONS="${PY_VERSIONS:-3.12 3.13 3.14}"
 
 # --- target architecture ------------------------------------------------
 command -v dpkg >/dev/null || { echo "error: missing build tool: dpkg" >&2; exit 1; }
@@ -177,6 +178,7 @@ MEDIAMTX_VERSION=1.13.0
 # lowers it and may mean the build has to move to an older distro.
 #
 #   Ubuntu 24.04 noble     2.39      Ubuntu 25.10 questing  2.42
+#   Ubuntu 26.04 resolute  2.43
 #   Rocky Linux 9 / EL9    2.34      Debian 12 bookworm     2.36
 #
 # EL9's 2.34 is well below the Ubuntu floor: an rpm bundle built on Ubuntu
@@ -186,6 +188,7 @@ glibc_for_suite() {
   case "$1" in
     noble)    echo 2.39 ;;
     questing) echo 2.42 ;;
+    resolute) echo 2.43 ;;
     *) echo "error: no glibc baseline known for suite '$1'; set GLIBC_MAX" >&2; return 1 ;;
   esac
 }
@@ -327,7 +330,7 @@ if [ "$CROSS" = 1 ]; then
   # but take the whole set from the same archive the bundle's apt half comes
   # from, so they match what the target's python3 was built with. One
   # private apt root over every suite: noble carries libpython3.12-dev,
-  # questing libpython3.13-dev.
+  # questing libpython3.13-dev, resolute libpython3.14-dev.
   XA="$WORK/apt-pyheaders"
   mkdir -p "$XA"/etc/apt/{sources.list.d,apt.conf.d,preferences.d} \
            "$XA"/var/lib/apt/lists/partial "$XA"/var/cache/apt/archives/partial "$XA"/var/lib/dpkg

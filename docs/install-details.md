@@ -14,7 +14,8 @@ not what we intend it to be:
 | Target | `curl \| bash` | `.deb` | `.rpm` | offline bundle |
 | --- | --- | --- | --- | --- |
 | Ubuntu 24.04 / 25.10, amd64 | supported | supported | n/a | supported |
-| Ubuntu 24.04 / 25.10, arm64 | untested | untested | n/a | untested, arm64-built only |
+| Ubuntu 26.04, amd64 | untested | untested | n/a | built and import-checked, not yet installed on a real 26.04 machine |
+| Ubuntu 24.04 / 25.10 / 26.04, arm64 | untested | untested | n/a | untested, arm64-built only |
 | Rocky / Alma / RHEL 9, x86_64 | untested | n/a | untested | not available |
 | Rocky / Alma / RHEL 9, aarch64 | untested | n/a | untested | not available |
 | Debian 12 | untested | untested | n/a | not available |
@@ -33,16 +34,16 @@ Three limits that are structural rather than a to-do list:
 - **Offline bundles are best built on their own architecture.**
   `build-offline.sh` refuses a cross-build unless `ALLOW_CROSS_BUILD=1`.
   Two locked dependencies (`mutf8` 1.0.6, `unishox2-py3` 1.0.0) publish
-  no wheel for Python 3.12/3.13 on any architecture, so every build
+  no wheel for Python 3.12–3.14 on any architecture, so every build
   compiles them from sdist. A native build installs and imports the
   result; a cross-build compiles them with zig for the target and checks
   each `.so` is the right architecture, but cannot import them — see
   [`docs/architectures.md`](architectures.md).
 - **An EL9 offline payload cannot be built on Ubuntu** for the same
   reason in the other direction: Rocky 9 is glibc 2.34, Ubuntu 24.04 is
-  2.39 and 25.10 is 2.42, so wheels compiled on Ubuntu fail at *import*
-  on Rocky. `rpm/build-rpm.sh` refuses it. Nothing stages an EL9 offline
-  payload today, which is why those cells read "not available" rather
+  2.39, 25.10 is 2.42 and 26.04 is 2.43, so wheels compiled on Ubuntu
+  fail at *import* on Rocky. `rpm/build-rpm.sh` refuses it. Nothing
+  stages an EL9 offline payload today, which is why those cells read "not available" rather
   than "untested".
 - **Federation Hub needs a TAK.gov download.** On Ubuntu/Debian either
   the `.deb` or the Docker release works; on Rocky/RHEL 9 only the Docker
@@ -66,7 +67,7 @@ What changed in each release is in [`CHANGELOG.md`](../CHANGELOG.md).
 `build-offline.sh` produces one archive per Ubuntu release and
 architecture, `c4raven-server-offline_<version>_<release>_<arch>.tar`.
 Pick the one matching the machine, both halves of it: `noble` is Ubuntu
-24.04 and `questing` is 25.10, and the architecture suffix is the dpkg
+24.04, `questing` is 25.10 and `resolute` is 26.04, and the architecture suffix is the dpkg
 name (`amd64`, `arm64`). A bundle only exists for an architecture
 somebody built it for — see [Supported platforms](#supported-platforms).
 
@@ -169,10 +170,10 @@ everything else, which the script picks automatically;
 `archive.ubuntu.com` has no `binary-arm64` at all and 404s if you point
 it there by hand.
 
-It needs Node.js 20.19+ and a `python3.12` and `python3.13` (on `PATH`, or
-via `uv python install 3.12 3.13`). It builds from each repo's `main` tip
-unless `SERVER_SHA`/`UI_SHA`/`PLUGIN_APK` say otherwise, refuses a plugin
-that isn't signed by the TAK Product Center, and before packaging proves
+It needs Node.js 20.19+ and a `python3.12`, `python3.13` and `python3.14`
+(on `PATH`, or via `uv python install 3.12 3.13 3.14`). It builds from
+each repo's `main` tip unless `SERVER_SHA`/`UI_SHA`/`PLUGIN_APK` say
+otherwise, refuses a plugin that isn't signed by the TAK Product Center, and before packaging proves
 that the Python wheels install with no index and that each release's
 repository resolves `c4raven-server` on its own. Output goes to `build/`
 (`BUILD_DIR=...` to put it, and the ~10 GB of scratch, elsewhere). The
@@ -572,6 +573,28 @@ by installing the newer package instead (`sudo apt install ./c4raven-server_<new
 or `sudo dnf install ./c4raven-server-<newer>.rpm`), which re-runs its
 configure step and checks out the commit that version pins. An offline
 install is upgraded with a newer offline bundle.
+
+### Upgrading Ubuntu to 26.04 in place
+
+After `do-release-upgrade` to 26.04 (Python 3.14), the backend's venv
+still points at the old `python3.12`/`python3.13` and has to be rebuilt:
+
+- **Offline install:** run the `resolute` bundle's `install.sh` again.
+- **Online install:** as the `raven` account, remove the app venv and
+  Poetry's cache in its home folder (`/crw/raven` or `/opt/raven`):
+  `c4raven-server/.venv` and `.local/share/pypoetry`. Then re-run
+  c4raven-updater (or `install.sh`).
+
+PostgreSQL moves to 18, but the old cluster (16 on 24.04, 17 on 25.10)
+keeps running and serving Raven until you move it. If the upgrade
+created an empty `18 main`, drop that first (`sudo pg_dropcluster --stop
+18 main`), then `sudo pg_upgradecluster <old> main`, check Raven, and
+only then `sudo pg_dropcluster <old> main`.
+
+RabbitMQ: from 24.04, 3.12 to 4.0.5 is not a supported direct upgrade.
+Raven's broker state is transient, so `sudo systemctl stop
+rabbitmq-server`, clear `/var/lib/rabbitmq/mnesia`, and start it again.
+From 25.10 it is already 4.0.5 and needs nothing.
 
 ### Quick alternative: `update.sh`
 

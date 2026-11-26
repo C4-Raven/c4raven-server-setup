@@ -113,6 +113,7 @@ constant:
 | Debian 12 bookworm | 2.36 |
 | Ubuntu 24.04 noble | 2.39 |
 | Ubuntu 25.10 questing | 2.42 |
+| Ubuntu 26.04 resolute | 2.43 |
 
 `build-offline.sh` derives `GLIBC_MAX` from `SUITES` and audits what it
 compiled against it. EL9's 2.34 is below every current Ubuntu, so an RPM

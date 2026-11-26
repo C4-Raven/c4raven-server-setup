@@ -20,8 +20,8 @@
 # safe to run twice.
 #
 # Supported today:
-#   debian family -- Ubuntu 22.04/24.04, Debian 12  (amd64, arm64)
-#   rhel   family -- Rocky/Alma/RHEL 9              (x86_64, aarch64)
+#   debian family -- Ubuntu 24.04/25.10/26.04, Debian 12  (amd64, arm64)
+#   rhel   family -- Rocky/Alma/RHEL 9                          (x86_64, aarch64)
 
 # Run privileged commands through sudo when we're not already root: install.sh
 # runs as an ordinary sudo-capable user, but RPM/DEB scriptlets run as root on
