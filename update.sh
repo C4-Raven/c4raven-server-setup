@@ -137,7 +137,20 @@ sudo find "$APP_HOME/data/logs" -maxdepth 1 -type f -name '*.log*' ! -user "$APP
   -exec chown "$APP_USER:$APP_USER" {} +
 
 echo "${GREEN}Restarting services...${NC}"
-sudo systemctl restart raven cot_parser eud_handler eud_handler_ssl mediamtx
+if sudo grep -qiE '^RAVEN_TAK_SERVER_MODE:[[:space:]]*(true|yes|1)' "$APP_HOME/data/config.yml" 2>/dev/null; then
+  # Raven on TAK Server (install-tak.sh): no eud_handler, TAK serves the
+  # devices. raven-tak-helper runs a root-owned copy of its script (it acts
+  # as the tak user), so refresh that copy from the updated checkout.
+  HELPER_SRC="$APP_HOME/c4raven-server/raven/tak/helper/raven_tak_helper.py"
+  if sudo test -f "$HELPER_SRC"; then
+    sudo install -d -m 755 -o root -g root /usr/libexec/raven-tak-helper
+    sudo install -m 644 -o root -g root "$HELPER_SRC" /usr/libexec/raven-tak-helper/raven_tak_helper.py
+    sudo systemctl try-restart raven-tak-helper.service || true
+  fi
+  sudo systemctl restart raven cot_parser raven-tak-feed mediamtx
+else
+  sudo systemctl restart raven cot_parser eud_handler eud_handler_ssl mediamtx
+fi
 
 if systemctl is-active --quiet federation-hub 2>/dev/null; then
   sudo systemctl restart federation-hub

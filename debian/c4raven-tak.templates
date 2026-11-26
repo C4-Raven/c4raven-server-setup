@@ -1,0 +1,87 @@
+Template: c4raven-tak/convert
+Type: boolean
+Default: true
+Description: Convert the existing Raven server to run on top of TAK Server?
+ A Raven server is installed in /opt/raven. It runs its own device ports
+ (8089, 8443, 8446, ...), which belong to TAK Server here. Converting it
+ keeps its database, uploads, video streams and settings, stops and
+ disables eud_handler and eud_handler_ssl, and moves the web UI to its own
+ port. Raven's own device users and certificates are no longer used: TAK
+ Server's are. Say no to leave it alone; this package then does not
+ install.
+
+Template: c4raven-tak/ui-port
+Type: string
+Default:
+Description: HTTPS port for the Raven web UI (blank: automatic):
+ Leave blank to use 443 if it is free, else 9443. TAK Server's own ports
+ (8089, 8443, 8444, 8446, 9000, 9001, 9100-9102 and every port in
+ CoreConfig.xml) are never used.
+
+Template: c4raven-tak/domain
+Type: string
+Default:
+Description: Public domain name for the Raven web UI (optional):
+ If this server has a public domain name that already points at its IP,
+ enter it here to get a Let's Encrypt certificate for the web UI via
+ certbot (needs port 80). Leave blank to use Raven's own certificate and
+ reach the web UI by IP address. TAK Server's certificates are not changed.
+
+Template: c4raven-tak/tak-login
+Type: boolean
+Default: true
+Description: Let TAK Server accounts sign in to the Raven web UI?
+ TAK administrators become Raven administrators; other TAK users get in
+ only once a Raven admin allows it. You can change this later with
+ RAVEN_TAK_LOGIN_ENABLE in config.yml.
+
+Template: c4raven-tak/create-admin
+Type: boolean
+Default: true
+Description: Create a new Raven admin account for the web UI?
+ The account is 'administrator'; you set its password at the first
+ sign-in. Say no if TAK administrators will sign in with their TAK
+ accounts instead (then TAK sign-in must be on).
+
+Template: c4raven-tak/ca-password
+Type: password
+Description: TAK Server CA password (blank: the default, atakatak):
+ Raven makes its 'raven-admin' client certificate, and later device
+ certificates, with TAK's own makeCert.sh, which needs the password of
+ TAK's certificate authority (CAPASS in TAK's cert-metadata.sh). Leave
+ blank if it is the default. It is not kept in the debconf database.
+
+Template: c4raven-tak/turnstile-enable
+Type: boolean
+Default: false
+Description: Enable Cloudflare Turnstile on the login page?
+ Turnstile adds a human-verification checkbox to the login page. You'll
+ need a site key and secret key from the Cloudflare dashboard's Turnstile
+ section already in hand if you say yes here.
+
+Template: c4raven-tak/turnstile-site-key
+Type: string
+Default:
+Description: Turnstile site key:
+
+Template: c4raven-tak/turnstile-secret-key
+Type: password
+Description: Turnstile secret key:
+
+Template: c4raven-tak/map-enable
+Type: boolean
+Default: true
+Description: Enable the web map?
+ The web UI's map loads its base layers from public tile servers
+ (OpenStreetMap, Google, Esri, CARTO and a weather service), so every browser
+ that opens it contacts them. Say no if this server's users must not contact
+ outside servers: there is then no Map page and no tiles are fetched. You can
+ change this later with RAVEN_MAP_ENABLE in config.yml.
+
+Template: c4raven-tak/meshtastic-enable
+Type: boolean
+Default: false
+Description: Enable Meshtastic radio integration?
+ This adds a Meshtastic admin page and links Meshtastic mesh radios to TAK
+ through Raven's MQTT broker. Leave it off if you don't use Meshtastic
+ radios. You can change this later with RAVEN_ENABLE_MESHTASTIC in config.yml.

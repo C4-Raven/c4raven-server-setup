@@ -20,8 +20,14 @@
 # and building from GitHub. The result is arch-specific and needs no internet at
 # install time.
 #
-# DIST (optional, default .el9): the RPM dist tag. Override only if you are
-# deliberately building for a different EL release.
+# DIST (optional, default .el9): the RPM dist tag, .el9 or .el10. It also
+# picks the EL release's dependencies (--define 'rhel N') and, for an offline
+# payload, the build host and glibc ceiling it must match.
+#
+# FLAVOR (optional, default server): `tak` builds c4raven-tak-<version>.rpm,
+# "Raven on TAK Server" (rpm/c4raven-tak.spec, staged by rpm/stage-tak.sh):
+# Raven beside an existing TAK Server, no Raven CoT listeners, answers in
+# /etc/c4raven-tak/setup.conf, setup in rpm/configure-tak.sh. EL9 and EL10.
 set -euo pipefail
 
 : "${PKG_VERSION:?Set PKG_VERSION, e.g. PKG_VERSION=2.3.0 ./build-rpm.sh}"
@@ -34,6 +40,21 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 DIST="${DIST:-.el9}"
 OFFLINE_PAYLOAD="${OFFLINE_PAYLOAD:-}"
+FLAVOR="${FLAVOR:-server}"
+case "$DIST" in
+  .el9*)  EL_MAJOR=9 ;;
+  .el10*) EL_MAJOR=10 ;;
+  *) echo "error: DIST must be .el9 or .el10 (got '$DIST')" >&2; exit 1 ;;
+esac
+case "$FLAVOR" in
+  server) PKG_NAME=c4raven-server ;;
+  tak)    PKG_NAME=c4raven-tak ;;
+  *) echo "error: FLAVOR must be 'server' or 'tak' (got '$FLAVOR')" >&2; exit 1 ;;
+esac
+if [ "$FLAVOR" = server ] && [ "$EL_MAJOR" != 9 ]; then
+  echo "error: c4raven-server is packaged for EL9 only (FLAVOR=tak also builds .el10)" >&2
+  exit 1
+fi
 
 command -v rpmbuild >/dev/null 2>&1 || {
   echo "error: rpmbuild not found. On EL: dnf install rpm-build; on Debian/Ubuntu: apt install rpm" >&2
@@ -62,7 +83,11 @@ UI_SHA="${UI_SHA:-$(git ls-remote https://github.com/C4-Raven/c4raven-ui.git ref
 # Both failures are invisible until the target machine actually runs the code,
 # so fail fast here instead of shipping a bundle that cannot work.
 # ---------------------------------------------------------------------------
-GLIBC_MAX="${GLIBC_MAX:-2.34}"   # EL9 / Rocky 9
+if [ "$EL_MAJOR" = 10 ]; then
+  GLIBC_MAX="${GLIBC_MAX:-2.39}"   # EL10 / Rocky 10
+else
+  GLIBC_MAX="${GLIBC_MAX:-2.34}"   # EL9 / Rocky 9
+fi
 
 glibc_le() {
   # $1 <= $2 for dotted versions
@@ -92,7 +117,7 @@ error: this payload targets $RPM_ARCH but the build host is $HOST_ARCH.
   install-into-a-venv verification cannot detect it, because the wrong-arch
   wheels install cleanly on this machine.
 
-  Build the $RPM_ARCH bundle on an $RPM_ARCH EL9 machine or container.
+  Build the $RPM_ARCH bundle on an $RPM_ARCH EL$EL_MAJOR machine or container.
 EOF
     exit 1
   fi
@@ -105,19 +130,19 @@ EOF
     BUILD_OS_VER=$(. /etc/os-release; echo "${VERSION_ID:-}")
     BUILD_OS_LIKE=$(. /etc/os-release; echo "${ID_LIKE:-}")
   fi
-  case "$BUILD_OS_ID:$BUILD_OS_VER" in
-    rhel:9*|rocky:9*|almalinux:9*|centos:9*) ;;
+  case "$BUILD_OS_ID:${BUILD_OS_VER%%.*}" in
+    rhel:"$EL_MAJOR"|rocky:"$EL_MAJOR"|almalinux:"$EL_MAJOR"|centos:"$EL_MAJOR") ;;
     *)
       if [ "${ALLOW_NON_EL9_BUILD:-}" != "1" ]; then
         cat >&2 << EOF
-error: an offline EL9 payload must be built on EL9.
+error: an offline EL$EL_MAJOR payload must be built on EL$EL_MAJOR.
 
   This host is ${BUILD_OS_ID:-unknown} ${BUILD_OS_VER:-?} (ID_LIKE=${BUILD_OS_LIKE:-none}),
   glibc $(getconf GNU_LIBC_VERSION 2>/dev/null | awk '{print $2}' || echo '?').
-  Rocky 9 provides glibc $GLIBC_MAX. Wheels compiled here link against this
+  Rocky $EL_MAJOR provides glibc $GLIBC_MAX. Wheels compiled here link against this
   host's glibc and will fail at import on the target.
 
-  Build inside a Rocky 9 / AlmaLinux 9 container of the same architecture.
+  Build inside a Rocky $EL_MAJOR / AlmaLinux $EL_MAJOR container of the same architecture.
   Set ALLOW_NON_EL9_BUILD=1 only to produce a deliberately unshippable bundle.
 EOF
         exit 1
@@ -147,7 +172,7 @@ EOF
     if [ -n "$WORST_FILE" ]; then
       echo "  highest glibc requirement: $WORST ($WORST_FILE)"
       if ! glibc_le "$WORST" "$GLIBC_MAX"; then
-        echo "error: that exceeds EL9's glibc $GLIBC_MAX -- the bundle will fail at import on the target." >&2
+        echo "error: that exceeds EL$EL_MAJOR's glibc $GLIBC_MAX -- the bundle will fail at import on the target." >&2
         exit 1
       fi
     else
@@ -170,9 +195,15 @@ else
 fi
 
 TOP="$REPO/build/rpm"
-STAGE="$TOP/stageroot-${PKG_VERSION}-${RPM_ARCH}"
+STAGE="$TOP/stageroot-${PKG_NAME}-${PKG_VERSION}-${RPM_ARCH}${DIST}"
 rm -rf "$STAGE"
 mkdir -p "$TOP"/{SOURCES,SPECS,BUILD,BUILDROOT,RPMS,SRPMS}
+
+if [ "$FLAVOR" = tak ]; then
+  # shellcheck source=rpm/stage-tak.sh
+  . "$HERE/stage-tak.sh"
+  stage_tak "$STAGE"
+else
 mkdir -p "$STAGE/etc/c4raven-server" \
          "$STAGE/usr/sbin" \
          "$STAGE/usr/libexec/c4raven-server" \
@@ -262,6 +293,7 @@ if [ -n "$OFFLINE_PAYLOAD" ]; then
   cp -a "$OFFLINE_PAYLOAD" "$STAGE/usr/share/c4raven-server/offline"
   printf '%s' "$PKG_VERSION" > "$STAGE/usr/share/c4raven-server/offline/VERSION"
 fi
+fi  # FLAVOR
 
 chmod -R go-w "$STAGE"
 
@@ -270,14 +302,15 @@ python3 -I "$REPO/lib/check_no_secrets.py" "$STAGE" \
   || { echo "error: refusing to build the RPM (see above)" >&2; exit 1; }
 
 # --- hand the staged tree to rpmbuild -------------------------------------
-TARBALL="$TOP/SOURCES/c4raven-server-${PKG_VERSION}-stage.tar.gz"
+TARBALL="$TOP/SOURCES/${PKG_NAME}-${PKG_VERSION}-stage.tar.gz"
 tar -czf "$TARBALL" -C "$STAGE" --owner=0 --group=0 .
 
 RPMBUILD_ARGS=(
-  -bb "$HERE/c4raven-server.spec"
+  -bb "$HERE/${PKG_NAME}.spec"
   --define "_topdir $TOP"
   --define "pkg_version $PKG_VERSION"
   --define "dist $DIST"
+  --define "rhel $EL_MAJOR"
 )
 if [ -n "$OFFLINE_PAYLOAD" ]; then
   RPMBUILD_ARGS+=(--with offline --target "$RPM_ARCH")
@@ -285,15 +318,24 @@ fi
 
 rpmbuild "${RPMBUILD_ARGS[@]}"
 
-OUT=$(find "$TOP/RPMS" -name "c4raven-server-${PKG_VERSION}-1${DIST}.*.rpm" -newer "$TARBALL" | head -1)
-[ -n "$OUT" ] || OUT=$(find "$TOP/RPMS" -name "c4raven-server-${PKG_VERSION}-1${DIST}.*.rpm" | head -1)
+OUT=$(find "$TOP/RPMS" -name "${PKG_NAME}-${PKG_VERSION}-1${DIST}.*.rpm" -newer "$TARBALL" | head -1)
+[ -n "$OUT" ] || OUT=$(find "$TOP/RPMS" -name "${PKG_NAME}-${PKG_VERSION}-1${DIST}.*.rpm" | head -1)
 
 echo
 echo "Built: $OUT"
 echo "  c4raven-server @ $SERVER_SHA"
 echo "  c4raven-ui     @ $UI_SHA"
 echo
-if [ -z "$OFFLINE_PAYLOAD" ]; then
+if [ "$FLAVOR" = tak ]; then
+  cat << 'EOF'
+Install it on the machine that runs TAK Server (setup stops, changing
+nothing, if TAK Server is not there). rabbitmq-server comes from Team
+RabbitMQ's repository (sudo ./rpm/c4raven-el9-repos.sh adds it on EL9):
+
+    sudo dnf install ./c4raven-tak-*.rpm
+    sudo $EDITOR /etc/c4raven-tak/setup.conf && sudo c4raven-tak-setup
+EOF
+elif [ -z "$OFFLINE_PAYLOAD" ]; then
   cat << 'EOF'
 Before installing on a fresh Rocky 9 box, the third-party repositories this
 package resolves against have to exist:

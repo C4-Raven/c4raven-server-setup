@@ -1,11 +1,20 @@
 #!/bin/bash
-# Builds c4raven-server_<version>_all.deb by staging a package tree and
+# Builds c4raven-server_<version>_all.deb (or, with PKG_NAME=c4raven-tak,
+# c4raven-tak_<version>_all.deb: Raven on top of an existing TAK Server, see
+# docs/tak-server-mode.md) by staging a package tree and
 # calling `dpkg-deb --build` directly -- not dpkg-buildpackage/debhelper,
 # since there's no compilation at package-build time (the backend's venv
 # is built on the *target* machine by postinst, matching install.sh).
 #
 # Usage:
 #   PKG_VERSION=2.3.0 ./build-deb.sh
+#   PKG_NAME=c4raven-tak PKG_VERSION=2.3.0 ./build-deb.sh
+#
+# PKG_NAME picks the package: c4raven-server (default; control from
+# debian/control, scripts debian/c4raven-server.*) or c4raven-tak (control
+# from debian/c4raven-tak.control, scripts debian/c4raven-tak.*, no
+# eud_handler units, the raven-tak-feed and raven-tak-helper units instead).
+# Everything else -- the offline payload, templates, checks -- is shared.
 #
 # SERVER_SHA / UI_SHA (optional): pin the package to specific commits of
 # c4raven-server / c4raven-ui. Defaults to each repo's current main tip
@@ -36,6 +45,12 @@ SERVER_SHA="${SERVER_SHA:-$(git ls-remote https://github.com/C4-Raven/c4raven-se
 UI_SHA="${UI_SHA:-$(git ls-remote https://github.com/C4-Raven/c4raven-ui.git refs/heads/main | cut -f1)}"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PKG_NAME="${PKG_NAME:-c4raven-server}"
+case "$PKG_NAME" in
+  c4raven-server) CONTROL_SRC="$HERE/debian/control" ;;
+  c4raven-tak)    CONTROL_SRC="$HERE/debian/c4raven-tak.control" ;;
+  *) echo "error: PKG_NAME must be c4raven-server or c4raven-tak, not '$PKG_NAME'" >&2; exit 1 ;;
+esac
 OFFLINE_PAYLOAD="${OFFLINE_PAYLOAD:-}"
 if [ -n "$OFFLINE_PAYLOAD" ]; then
   [ -f "$OFFLINE_PAYLOAD/MANIFEST" ] || { echo "error: $OFFLINE_PAYLOAD is not a staged offline payload" >&2; exit 1; }
@@ -74,11 +89,13 @@ fi
 # BUILD_DIR: where the staging tree and the .deb go (default build/ here);
 # build-offline.sh passes its own.
 BUILD_DIR="${BUILD_DIR:-$HERE/build}"
-STAGE="$BUILD_DIR/c4raven-server_${PKG_VERSION}_${ARCH}"
-OUT="$BUILD_DIR/c4raven-server_${PKG_VERSION}_${ARCH}.deb"
+STAGE="$BUILD_DIR/${PKG_NAME}_${PKG_VERSION}_${ARCH}"
+OUT="$BUILD_DIR/${PKG_NAME}_${PKG_VERSION}_${ARCH}.deb"
+# Where the package's data files go; the maintainer scripts use the same.
+PKGDATA="$STAGE/usr/share/$PKG_NAME"
 
 rm -rf "$STAGE"
-mkdir -p "$STAGE/DEBIAN" "$STAGE/lib/systemd/system" "$STAGE/usr/share/c4raven-server"
+mkdir -p "$STAGE/DEBIAN" "$STAGE/lib/systemd/system" "$PKGDATA"
 
 # --- control + maintainer scripts -----------------------------------------
 # debian/control has a source stanza (Source/Section/Priority/Maintainer/
@@ -88,7 +105,7 @@ mkdir -p "$STAGE/DEBIAN" "$STAGE/lib/systemd/system" "$STAGE/usr/share/c4raven-s
 # debhelper -- there's none of that here, so this script does it by hand),
 # along with a Version: field (no changelog to source it from either).
 MAINTAINER=$(awk -F': ' '/^Maintainer:/{print $2; exit}' "$HERE/debian/control")
-awk '/^Package:/{f=1} f' "$HERE/debian/control" \
+awk '/^Package:/{f=1} f' "$CONTROL_SRC" \
   | awk -v ver="$PKG_VERSION" -v maint="$MAINTAINER" \
       '/^Package:/{print; print "Version: " ver; print "Maintainer: " maint; next} 1' \
   > "$STAGE/DEBIAN/control"
@@ -164,20 +181,38 @@ if [ -n "$OFFLINE_PAYLOAD" ]; then
 fi
 
 for f in preinst postinst prerm postrm config; do
-  [ -f "$HERE/debian/c4raven-server.$f" ] || continue
-  cp "$HERE/debian/c4raven-server.$f" "$STAGE/DEBIAN/$f"
+  [ -f "$HERE/debian/$PKG_NAME.$f" ] || continue
+  cp "$HERE/debian/$PKG_NAME.$f" "$STAGE/DEBIAN/$f"
   chmod 755 "$STAGE/DEBIAN/$f"
 done
-cp "$HERE/debian/c4raven-server.templates" "$STAGE/DEBIAN/templates"
+cp "$HERE/debian/$PKG_NAME.templates" "$STAGE/DEBIAN/templates"
 
 # --- systemd units (static, no templating needed -- see postinst comment) -
-for svc in raven eud_handler eud_handler_ssl cot_parser mediamtx; do
-  cp "$HERE/debian/$svc.service" "$STAGE/lib/systemd/system/$svc.service"
-done
-# Reloads nginx when a certificate revocation rewrites ca.crl (ssl_crl)
-for unit in raven-crl-reload.path raven-crl-reload.service; do
-  cp "$HERE/debian/$unit" "$STAGE/lib/systemd/system/$unit"
-done
+if [ "$PKG_NAME" = c4raven-tak ]; then
+  # TAK Server owns 8089/8088, so no eud_handler units, and no
+  # raven-crl-reload (Raven's own CA revokes no device certificates here).
+  # raven.service waits for cot_parser only and brings up the CoT feed;
+  # the same filter install-tak.sh applies (tak_raven_unit_filter).
+  for unit in cot_parser.service mediamtx.service raven-tak-feed.service \
+              raven-tak-helper.service raven-tak-helper.socket; do
+    cp "$HERE/debian/$unit" "$STAGE/lib/systemd/system/$unit"
+  done
+  sed -e 's/^Requires=.*/Requires=cot_parser.service/' \
+      -e '/^Requires=/a Wants=raven-tak-feed.service' \
+      "$HERE/debian/raven.service" > "$STAGE/lib/systemd/system/raven.service"
+  if cat "$STAGE"/lib/systemd/system/* | grep -v '^#' | grep -q eud_handler; then
+    echo "error: a c4raven-tak unit still refers to eud_handler" >&2
+    exit 1
+  fi
+else
+  for svc in raven eud_handler eud_handler_ssl cot_parser mediamtx; do
+    cp "$HERE/debian/$svc.service" "$STAGE/lib/systemd/system/$svc.service"
+  done
+  # Reloads nginx when a certificate revocation rewrites ca.crl (ssl_crl)
+  for unit in raven-crl-reload.path raven-crl-reload.service; do
+    cp "$HERE/debian/$unit" "$STAGE/lib/systemd/system/$unit"
+  done
+fi
 if [ -n "$OFFLINE_PAYLOAD" ]; then
   # The offline install has no source checkout: the backend lives in a
   # plain venv (/opt/raven/venv, a symlink postinst swaps on upgrade).
@@ -206,13 +241,13 @@ subst() {
       -e "s~CA_CRL_FILE~$DATA_DIR/ca/ca.crl~g" \
       "$1" > "$2"
 }
-mkdir -p "$STAGE/usr/share/c4raven-server/nginx_configs"
+mkdir -p "$PKGDATA/nginx_configs"
 for f in "$HERE"/nginx_configs/*; do
-  subst "$f" "$STAGE/usr/share/c4raven-server/nginx_configs/$(basename "$f")"
+  subst "$f" "$PKGDATA/nginx_configs/$(basename "$f")"
 done
-subst "$HERE/mediamtx.yml" "$STAGE/usr/share/c4raven-server/mediamtx.yml"
+subst "$HERE/mediamtx.yml" "$PKGDATA/mediamtx.yml"
 cp "$HERE/rabbitmq.conf" "$HERE/seed_admin.py" "$HERE/seed_plugin.py" "$HERE/seed_icons.py" \
-  "$STAGE/usr/share/c4raven-server/"
+  "$PKGDATA/"
 # The shared distro/firewall shim, shipped exactly where the RPM puts it
 # (rpm/build-rpm.sh) so postinst can open the same ports install.sh and
 # rpm/configure.sh do. Optional in the same way it is for the RPM: postinst
@@ -220,7 +255,7 @@ cp "$HERE/rabbitmq.conf" "$HERE/seed_admin.py" "$HERE/seed_plugin.py" "$HERE/see
 # lib/ still builds -- but say so, because the resulting .deb is the odd
 # one out of the three install paths.
 if [ -f "$HERE/lib/distro.sh" ]; then
-  install -D -m 644 "$HERE/lib/distro.sh" "$STAGE/usr/share/c4raven-server/lib/distro.sh"
+  install -D -m 644 "$HERE/lib/distro.sh" "$PKGDATA/lib/distro.sh"
 else
   echo "warning: no lib/distro.sh in this checkout -- the .deb will not open" >&2
   echo "         firewall ports, unlike install.sh and the RPM." >&2
@@ -228,27 +263,33 @@ fi
 # Install-time helpers (systemd/container preflight, migration check),
 # shared with install.sh. Required: the maintainer script sources it.
 [ -f "$HERE/lib/installer.sh" ] || { echo "error: lib/installer.sh is missing from this checkout" >&2; exit 1; }
-install -D -m 644 "$HERE/lib/installer.sh" "$STAGE/usr/share/c4raven-server/lib/installer.sh"
+install -D -m 644 "$HERE/lib/installer.sh" "$PKGDATA/lib/installer.sh"
+# TAK Server mode helpers (detection, ports, raven-admin cert, database).
+if [ "$PKG_NAME" = c4raven-tak ]; then
+  [ -f "$HERE/lib/tak.sh" ] || { echo "error: lib/tak.sh is missing from this checkout" >&2; exit 1; }
+  install -D -m 644 "$HERE/lib/tak.sh" "$PKGDATA/lib/tak.sh"
+fi
 # The X-Ssl-Cert patcher: postinst runs it over the site files it does not
 # overwrite (certbot-modified ones), so an upgrade fixes those too -- with
 # no download, which the offline install could not do.
-install -D -m 644 "$HERE/lib/nginx_clear_ssl_cert.py" "$STAGE/usr/share/c4raven-server/lib/nginx_clear_ssl_cert.py"
-if grep -rq 'RAVEN_DATA_PLACEHOLDER\|SERVER_CERT_FILE\|SERVER_KEY_FILE\|CA_CERT_FILE\|CA_CRL_FILE' "$STAGE/usr/share/c4raven-server/"; then
+install -D -m 644 "$HERE/lib/nginx_clear_ssl_cert.py" "$PKGDATA/lib/nginx_clear_ssl_cert.py"
+# lib/ holds the install-time scripts that fill such tokens in, so it names them.
+if grep -rq --exclude-dir=lib 'RAVEN_DATA_PLACEHOLDER\|SERVER_CERT_FILE\|SERVER_KEY_FILE\|CA_CERT_FILE\|CA_CRL_FILE' "$PKGDATA/"; then
   echo "error: unsubstituted placeholder left in staged data files" >&2
   exit 1
 fi
 # The one placeholder that is NOT build-time: raven_certificate_enrollment_domain's
 # DOMAIN_NAME is the admin's domain, filled in by the installer only after
 # certbot has a certificate for it. It has to arrive intact.
-if ! grep -q 'DOMAIN_NAME' "$STAGE/usr/share/c4raven-server/nginx_configs/raven_certificate_enrollment_domain"; then
+if ! grep -q 'DOMAIN_NAME' "$PKGDATA/nginx_configs/raven_certificate_enrollment_domain"; then
   echo "error: staged raven_certificate_enrollment_domain lost its DOMAIN_NAME placeholder" >&2
   exit 1
 fi
-echo -n "$SERVER_SHA" > "$STAGE/usr/share/c4raven-server/SERVER_SHA"
-echo -n "$UI_SHA" > "$STAGE/usr/share/c4raven-server/UI_SHA"
+echo -n "$SERVER_SHA" > "$PKGDATA/SERVER_SHA"
+echo -n "$UI_SHA" > "$PKGDATA/UI_SHA"
 if [ -n "$OFFLINE_PAYLOAD" ]; then
-  cp -a "$OFFLINE_PAYLOAD" "$STAGE/usr/share/c4raven-server/offline"
-  echo -n "$PKG_VERSION" > "$STAGE/usr/share/c4raven-server/offline/VERSION"
+  cp -a "$OFFLINE_PAYLOAD" "$PKGDATA/offline"
+  echo -n "$PKG_VERSION" > "$PKGDATA/offline/VERSION"
 fi
 
 # go-w: nothing in the package is writable by others. a+rX: everything is
@@ -259,17 +300,17 @@ fi
 # config templates NOTICE names (from OpenTAKServer-Installer). An offline
 # .deb also carries the backend, UI and third-party code; their notices and
 # source sit under /usr/share/c4raven-server/offline/{licenses,source}.
-mkdir -p "$STAGE/usr/share/doc/c4raven-server"
+mkdir -p "$STAGE/usr/share/doc/$PKG_NAME"
 {
   echo "Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/"
-  echo "Upstream-Name: c4raven-server"
+  echo "Upstream-Name: $PKG_NAME"
   echo
   echo "Files: *"
   echo "Copyright: 2026 C4 Raven"
   echo "License: GPL-3.0-or-later"
   echo
-  echo "Files: usr/share/c4raven-server/nginx_configs/* usr/share/c4raven-server/mediamtx.yml"
-  echo " usr/share/c4raven-server/rabbitmq.conf"
+  echo "Files: usr/share/$PKG_NAME/nginx_configs/* usr/share/$PKG_NAME/mediamtx.yml"
+  echo " usr/share/$PKG_NAME/rabbitmq.conf"
   echo "Copyright: 2023-2026 Brian Wallen and OpenTAKServer contributors"
   echo "           2026 C4 Raven"
   echo "Comment: derived from OpenTAKServer-Installer"
@@ -277,16 +318,16 @@ mkdir -p "$STAGE/usr/share/doc/c4raven-server"
   echo "License: GPL-3.0-or-later"
   if [ -n "$OFFLINE_PAYLOAD" ]; then
     echo
-    echo "Files: usr/share/c4raven-server/offline/*"
-    echo "Copyright: see usr/share/c4raven-server/offline/licenses/"
+    echo "Files: usr/share/$PKG_NAME/offline/*"
+    echo "Copyright: see usr/share/$PKG_NAME/offline/licenses/"
     echo "License: GPL-3.0-or-later (Raven backend and web UI; see NOTICE-* there),"
     echo " each bundled third-party package under its own licence (THIRD-PARTY-*.txt)."
-    echo " Corresponding source: usr/share/c4raven-server/offline/source/"
+    echo " Corresponding source: usr/share/$PKG_NAME/offline/source/"
   fi
   echo
   echo "License: GPL-3.0-or-later"
   echo " On Debian systems the full text is in /usr/share/common-licenses/GPL-3."
-} > "$STAGE/usr/share/doc/c4raven-server/copyright"
+} > "$STAGE/usr/share/doc/$PKG_NAME/copyright"
 chmod -R go-w,a+rX "$STAGE"
 # -Zxz pins the compressor rather than taking dpkg-deb's default, which is
 # zstd on dpkg >= 1.21.18 (noble and newer) -- an offline bundle is carried

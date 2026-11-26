@@ -1,0 +1,29 @@
+; raven-tak: SELinux module for Raven on TAK Server (c4raven-tak RPM).
+;
+; Loaded by configure-tak.sh with `semodule -i raven-tak.cil` (CIL needs no
+; checkpolicy). It is the narrow alternative to httpd_can_network_connect:
+; nginx (httpd_t) may connect to the ports labelled raven_tak_port_t, which
+; configure-tak.sh gives to Raven's loopback services only:
+;   8081 (Raven API), 8888 (mediamtx HLS), 8889 (mediamtx WebRTC), and the
+;   targets of nginx's stream{} TLS listeners: 8554 (RTSP), 1935 (RTMP),
+;   1883 (MQTT).
+;
+; Nothing else is allowed and TAK's own takserver-policy module is not
+; touched. TAK Server, raven.service, raven-tak-helper and mediamtx all run in
+; unconfined domains (unconfined_service_t), so the helper socket in
+; /run/raven-tak-helper and the helper's writes into /opt/tak/certs/files need
+; no rules here.
+;
+; Remove with: semodule -r raven-tak (and semanage port -d for the ports).
+
+(type raven_tak_port_t)
+(roletype object_r raven_tak_port_t)
+(typeattributeset port_type (raven_tak_port_t))
+
+(allow httpd_t raven_tak_port_t (tcp_socket (name_connect)))
+
+; RabbitMQ, when the policy confines it (rabbitmq_t): its auth_http backend
+; calls the Raven API on 127.0.0.1:8081, and it listens for MQTT on 1883.
+(optional raven_tak_rabbitmq
+    (allow rabbitmq_t raven_tak_port_t (tcp_socket (name_connect name_bind)))
+)

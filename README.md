@@ -96,6 +96,35 @@ sudo dnf install ./c4raven-server-*.el9.*.rpm
 
 Read [Rocky / RHEL 9 notes](docs/rocky-el9.md) first.
 
+### On top of an existing TAK Server
+
+Already running a TAK.gov TAK Server (5.x)? Raven can install beside it on
+the same machine and add its web UI and extras (video, Remote Clear,
+Meshtastic, documents and more). TAK Server keeps its users, groups,
+certificates and policy; Raven works through TAK's own interfaces, never
+restarts or reconfigures it, and uses none of its ports.
+
+```
+curl -fsSL https://raw.githubusercontent.com/C4-Raven/c4raven-server-setup/master/install-tak.sh | bash
+```
+
+or, as a package (it replaces `c4raven-server` if that is installed):
+
+```
+sudo apt install ./c4raven-tak_*_all.deb
+```
+
+The installer stops if there is no TAK Server, and offers to convert an
+existing Raven server in place (its database and data are kept). It asks the
+usual questions plus the web UI port (443 if free, else 9443), whether TAK
+accounts may sign in, whether to create a Raven admin account, and TAK's CA
+password if it is not the default. It makes a `raven-admin` client
+certificate with TAK's own `makeCert.sh`. Offline, use the
+`c4raven-tak-offline_<version>_<release>_amd64.tar` bundle the same way as
+below. To remove Raven again (TAK Server is left as it is), run
+`uninstall-tak.sh` or `sudo apt remove c4raven-tak`. Details:
+[Raven on TAK Server](docs/tak-server-mode.md).
+
 ### No internet on the server
 
 Copy the offline bundle for your Ubuntu release (`noble` = 24.04,

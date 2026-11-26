@@ -21,6 +21,13 @@
 #       install.sh that installs from it alone. This is what to carry to a
 #       machine that has never been online.
 #
+#   c4raven-tak_<ver>_<arch>.deb, c4raven-tak-offline_<ver>_<suite>_<arch>.tar
+#       Only with PACKAGES="c4raven-server c4raven-tak" (or just
+#       c4raven-tak): Raven on top of an existing TAK Server
+#       (docs/tak-server-mode.md), built from the same payload. Its bundle
+#       carries no PostgreSQL (Raven uses TAK's) and its install.sh stops
+#       when there is no TAK Server.
+#
 #   SHA256SUMS
 #       sha256 of each file above, for checking a copy after carrying it
 #       across: `sha256sum -c SHA256SUMS` in the directory holding them.
@@ -63,6 +70,9 @@
 #   cross-built bundle on real target hardware before shipping it.
 #
 # Optional overrides:
+#   PACKAGES              which .debs (and bundles) to build from the payload:
+#                         c4raven-server and/or c4raven-tak (default:
+#                         c4raven-server)
 #   BUILD_DIR             where outputs and the scratch tree go (default:
 #                         build/ next to this script). Needs ~10 GB.
 #   SERVER_SHA / UI_SHA   commits to package (default: each repo's main tip)
@@ -94,6 +104,14 @@ set -euo pipefail
 
 : "${PKG_VERSION:?Set PKG_VERSION, e.g. PKG_VERSION=2.3.0 ./build-offline.sh}"
 SUITES="${SUITES:-noble questing resolute}"
+PACKAGES="${PACKAGES:-c4raven-server}"
+for _p in $PACKAGES; do
+  case "$_p" in
+    c4raven-server|c4raven-tak) ;;
+    *) echo "error: PACKAGES may name c4raven-server and c4raven-tak, not '$_p'" >&2; exit 1 ;;
+  esac
+done
+unset _p
 PY_VERSIONS="${PY_VERSIONS:-3.12 3.13 3.14}"
 
 # --- target architecture ------------------------------------------------
@@ -720,11 +738,14 @@ cp "$APK_SRC" "$PAYLOAD/plugins/"
   echo "iconsets     $ICONSETS_SHA256"
 } > "$PAYLOAD/MANIFEST"
 
-log "Building the .deb"
-BUILD_DIR="$BUILD_DIR" OFFLINE_PAYLOAD="$PAYLOAD" SERVER_SHA="$SERVER_SHA" UI_SHA="$UI_SHA" PKG_VERSION="$PKG_VERSION" \
-  "$HERE/build-deb.sh"
-DEB="$BUILD_DIR/c4raven-server_${PKG_VERSION}_${TARGET_ARCH}.deb"
-[ -f "$DEB" ] || die "build-deb.sh did not produce $DEB"
+# One payload, one .deb per PACKAGES entry (c4raven-tak shares everything
+# but its maintainer scripts, units and Depends; see build-deb.sh).
+for pkg in $PACKAGES; do
+  log "Building the $pkg .deb"
+  BUILD_DIR="$BUILD_DIR" OFFLINE_PAYLOAD="$PAYLOAD" SERVER_SHA="$SERVER_SHA" UI_SHA="$UI_SHA" PKG_VERSION="$PKG_VERSION" \
+    PKG_NAME="$pkg" "$HERE/build-deb.sh"
+  [ -f "$BUILD_DIR/${pkg}_${PKG_VERSION}_${TARGET_ARCH}.deb" ] || die "build-deb.sh did not produce ${pkg}_${PKG_VERSION}_${TARGET_ARCH}.deb"
+done
 
 # --- per-release apt dependency bundles ---------------------------------
 # apt runs against a private root with an EMPTY dpkg status, so it resolves
@@ -733,10 +754,13 @@ DEB="$BUILD_DIR/c4raven-server_${PKG_VERSION}_${TARGET_ARCH}.deb"
 # repository, and apt skips packages the target already has at that
 # version or newer.
 bundle_suite() {
-  local suite=$1
-  local A="$WORK/apt-$suite"
-  local B="$WORK/bundle-$suite"
-  local name="c4raven-server-offline_${PKG_VERSION}_${suite}_${TARGET_ARCH}"
+  local suite=$1 pkg="${2:-c4raven-server}"
+  local DEB="$BUILD_DIR/${pkg}_${PKG_VERSION}_${TARGET_ARCH}.deb"
+  local A="$WORK/apt-$pkg-$suite"
+  local B="$WORK/bundle-$pkg-$suite"
+  local name="${pkg}-offline_${PKG_VERSION}_${suite}_${TARGET_ARCH}"
+  local readme="$HERE/offline/README.txt"
+  [ "$pkg" = c4raven-tak ] && readme="$HERE/offline/README-tak.txt"
   log "apt dependencies for Ubuntu $suite ($TARGET_ARCH)"
   mkdir -p "$A"/etc/apt/{sources.list.d,apt.conf.d,preferences.d} \
            "$A"/var/lib/apt/lists/partial "$A"/var/cache/apt/archives/partial "$A"/var/lib/dpkg
@@ -788,7 +812,8 @@ EOF
 
   # Prove the repository is self-sufficient: resolve c4raven-server again,
   # from an empty system, with this repository as the ONLY source.
-  local T="$WORK/check-$suite"
+  local T="$WORK/check-$pkg-$suite"
+  rm -rf "$T"
   mkdir -p "$T"/etc/apt/sources.list.d "$T"/etc/apt/apt.conf.d "$T"/etc/apt/preferences.d "$T"/var/lib/apt/lists/partial "$T"/var/cache/apt/archives/partial "$T"/var/lib/dpkg
   : > "$T/var/lib/dpkg/status"
   echo "deb [trusted=yes] file:$B/$name/repo ./" > "$T/etc/apt/sources.list.d/offline.list"
@@ -799,42 +824,50 @@ EOF
     -o APT::Architecture="$TARGET_ARCH" -o APT::Architectures::="$TARGET_ARCH"
     -o APT::Install-Recommends=false -o Debug::NoLocking=true)
   "${CHECK[@]}" update >/dev/null
-  "${CHECK[@]}" install -s -y c4raven-server >"$T/simulate.log" \
+  "${CHECK[@]}" install -s -y "$pkg" >"$T/simulate.log" \
     || { tail -30 "$T/simulate.log" >&2; die "the $suite bundle is missing packages"; }
 
-  sed -e "s/@SUITE@/$suite/g" -e "s/@VERSION@/$PKG_VERSION/g" -e "s/@ARCH@/$TARGET_ARCH/g" \
+  sed -e "s/@SUITE@/$suite/g" -e "s/@VERSION@/$PKG_VERSION/g" -e "s/@ARCH@/$TARGET_ARCH/g" -e "s/@PKG@/$pkg/g" \
     "$HERE/offline/install.sh" > "$B/$name/install.sh"
   chmod 755 "$B/$name/install.sh"
-  sed -e "s/@SUITE@/$suite/g" -e "s/@VERSION@/$PKG_VERSION/g" -e "s/@ARCH@/$TARGET_ARCH/g" \
-    "$HERE/offline/README.txt" > "$B/$name/README.txt"
+  sed -e "s/@SUITE@/$suite/g" -e "s/@VERSION@/$PKG_VERSION/g" -e "s/@ARCH@/$TARGET_ARCH/g" -e "s/@PKG@/$pkg/g" \
+    "$readme" > "$B/$name/README.txt"
   cp "$PAYLOAD/MANIFEST" "$B/$name/MANIFEST"
   cp -a "$PAYLOAD/licenses" "$B/$name/LICENSES"
   (cd "$B/$name" && find . -type f ! -name SHA256SUMS -printf '%P\n' | sort | xargs sha256sum > SHA256SUMS)
 
-  # The c4raven-server .deb was checked by build-deb.sh; this covers the rest
+  # The .deb was checked by build-deb.sh; this covers the rest
   # of the bundle (install.sh, README, MANIFEST) before it is packed.
   python3 -I "$HERE/lib/check_no_secrets.py" "$B/$name" || die "refusing to pack $name (see above)"
   tar -C "$B" --owner=0 --group=0 --numeric-owner --mode=go-w -cf "$BUILD_DIR/$name.tar" "$name"
   echo "  $(ls "$B/$name/repo"/*.deb | wc -l) packages, $(du -h "$BUILD_DIR/$name.tar" | cut -f1)"
 }
 
-for suite in $SUITES; do bundle_suite "$suite"; done
+for pkg in $PACKAGES; do
+  for suite in $SUITES; do bundle_suite "$suite" "$pkg"; done
+done
 
 # Outer checksums, for checking the files after carrying them to the target
 # (install.sh checks the bundle's contents itself, but only once unpacked).
 (
   cd "$BUILD_DIR"
-  files=("$(basename "$DEB")")
-  for suite in $SUITES; do files+=("c4raven-server-offline_${PKG_VERSION}_${suite}_${TARGET_ARCH}.tar"); done
+  files=()
+  for pkg in $PACKAGES; do
+    files+=("${pkg}_${PKG_VERSION}_${TARGET_ARCH}.deb")
+    for suite in $SUITES; do files+=("${pkg}-offline_${PKG_VERSION}_${suite}_${TARGET_ARCH}.tar"); done
+  done
   sha256sum "${files[@]}" > SHA256SUMS
   sha256sum --quiet -c SHA256SUMS
 )
 
 log "Done ($TARGET_ARCH)"
-echo "  $DEB ($(du -h "$DEB" | cut -f1))"
-for suite in $SUITES; do
-  f="$BUILD_DIR/c4raven-server-offline_${PKG_VERSION}_${suite}_${TARGET_ARCH}.tar"
+for pkg in $PACKAGES; do
+  f="$BUILD_DIR/${pkg}_${PKG_VERSION}_${TARGET_ARCH}.deb"
   echo "  $f ($(du -h "$f" | cut -f1))"
+  for suite in $SUITES; do
+    f="$BUILD_DIR/${pkg}-offline_${PKG_VERSION}_${suite}_${TARGET_ARCH}.tar"
+    echo "  $f ($(du -h "$f" | cut -f1))"
+  done
 done
 echo "  $BUILD_DIR/SHA256SUMS"
 echo

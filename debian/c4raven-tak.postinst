@@ -1,0 +1,504 @@
+#!/bin/bash
+# postinst for the c4raven-tak .deb: Raven on top of an existing TAK Server
+# (docs/tak-server-mode.md).
+#
+# The package form of install-tak.sh, step for step, with the answers from
+# debconf (c4raven-tak.config) instead of prompts, and the backend, UI and
+# mediamtx steps of c4raven-server.postinst (online: clone + build at the
+# pinned commits; offline: from the bundled payload). Every step checks
+# before creating, so this runs safely on a fresh install, on every upgrade
+# and on the conversion of a c4raven-server install (same /opt/raven, so its
+# database and data are kept).
+#
+# TAK Server itself is never started, stopped, restarted or reconfigured,
+# and its database (martidb) is never touched; see lib/tak.sh.
+set -euo pipefail
+
+. /usr/share/debconf/confmodule
+
+APP_USER="raven"
+APP_HOME="/opt/raven"
+DATA_DIR="$APP_HOME/data"
+DB_NAME="raven"
+WEBROOT="/var/www/html/raven"
+PKGDATA="/usr/share/c4raven-tak"
+OFFLINE_DIR="$PKGDATA/offline"
+FLASK_ENV="FLASK_APP=raven.app RAVEN_DATA_FOLDER='$DATA_DIR'"
+CONFIG="$DATA_DIR/config.yml"
+# Never prompt from lib/tak.sh: the answers come from debconf.
+export RAVEN_NONINTERACTIVE=1
+
+# shellcheck source=lib/installer.sh
+. "$PKGDATA/lib/installer.sh"
+# shellcheck source=lib/tak.sh
+. "$PKGDATA/lib/tak.sh"
+
+run_as_app() {
+  runuser -u "$APP_USER" -- bash -lc "$1"
+}
+offline() {
+  [ -d "$OFFLINE_DIR" ]
+}
+raven_exec() {
+  if offline; then
+    run_as_app "cd '$DATA_DIR' && $FLASK_ENV '$APP_HOME/venv/bin/'$1"
+  else
+    run_as_app "cd '$APP_HOME/c4raven-server' && $FLASK_ENV poetry run $1"
+  fi
+}
+node_ok() {
+  command -v node >/dev/null 2>&1 && node -e '
+    const [a, b] = process.versions.node.split(".").map(Number);
+    process.exit((a === 20 && b >= 19) || (a === 22 && b >= 12) || a >= 23 ? 0 : 1);'
+}
+answer() {  # answer QUESTION -- debconf value of c4raven-tak/QUESTION
+  db_get "c4raven-tak/$1" || RET=""
+  printf '%s' "$RET"
+}
+not_configured() {
+  echo "$*" >&2
+  echo "c4raven-tak is unpacked but NOT configured; TAK Server was not changed." >&2
+  echo "Fix the cause, then: sudo dpkg --configure -a" >&2
+  exit 1
+}
+
+case "$1" in
+  configure)
+    if ! ih_require_systemd; then
+      not_configured "systemd is not running as PID 1."
+    fi
+    LDCONFIG_NOTRIGGER=1 ldconfig
+
+    # -------------------------------------------------------------------
+    # TAK Server
+    # -------------------------------------------------------------------
+    tak_detect || not_configured "No TAK Server found (no takserver package, no ${RAVEN_TAK_HOME:-/opt/tak}/CoreConfig.xml)."
+    if [ "$TAK_PKG" = docker ]; then
+      not_configured "TAK Server runs here as the Docker release (container $TAK_CONTAINER); use the c4raven-tak Docker image next to it instead."
+    fi
+    id "$TAK_USER" >/dev/null 2>&1 || not_configured "There is no '$TAK_USER' user; Raven runs TAK's certificate tools as that user."
+    echo "TAK Server ${TAK_VERSION:-(version unknown)} in $TAK_HOME (authentication: $TAK_AUTH)."
+    [ "$TAK_SERVICE_ACTIVE" = yes ] || echo "takserver is not running right now; Raven connects once it is up (this package never starts it)."
+
+    # An earlier Raven here: our own (upgrade) or c4raven-server's (convert).
+    EXISTING=0 CONVERT=0
+    if [ -f "$CONFIG" ]; then
+      EXISTING=1
+      grep -qiE '^RAVEN_TAK_SERVER_MODE:[[:space:]]*(true|yes|1)' "$CONFIG" || CONVERT=1
+    fi
+
+    # -------------------------------------------------------------------
+    # Ports: never one of TAK's
+    # -------------------------------------------------------------------
+    PREV_UI_PORT=$(sed -n 's/^RAVEN_UI_PORT: *//p' "$CONFIG" 2>/dev/null | tr -d "'\" " || true)
+    # A converted install's own nginx holds 443 until its sites are dropped.
+    [ "$CONVERT" = 1 ] && [ -z "$PREV_UI_PORT" ] && PREV_UI_PORT=443
+    WANT_PORT=$(answer ui-port)
+    if [ -n "$WANT_PORT" ]; then export RAVEN_UI_PORT="$WANT_PORT"; else unset RAVEN_UI_PORT; fi
+    UI_PORT=$(tak_pick_ui_port "$PREV_UI_PORT") \
+      || not_configured "No usable port for the web UI (see above). Set one: sudo dpkg-reconfigure c4raven-tak"
+    if [ "$EXISTING" = 1 ]; then
+      tak_check_raven_ports own || not_configured "A port Raven needs is TAK's (see above)."
+    else
+      tak_check_raven_ports || not_configured "A port Raven needs is taken (see above)."
+    fi
+    HTTP_REDIRECT=0
+    if ! tak_is_tak_port 80 && { [ "$EXISTING" = 1 ] || [ -f /etc/nginx/sites-available/raven_tak_http ] || ! tak_port_listening 80; }; then
+      HTTP_REDIRECT=1
+    fi
+    echo "Web UI port: $UI_PORT."
+
+    # TAK's PostgreSQL: Raven's own role and database in it, nothing else.
+    command -v psql >/dev/null 2>&1 || not_configured "psql is missing (TAK Server's PostgreSQL client)."
+    tak_pg_detect || not_configured "PostgreSQL is not running. TAK Server's database must be up for Raven to add its own database to it."
+
+    echo "Setting up the dedicated '$APP_USER' account..."
+    if ! id "$APP_USER" &>/dev/null; then
+      useradd --system --create-home --home-dir "$APP_HOME" --shell /bin/bash "$APP_USER"
+      chmod 750 "$APP_HOME"
+    fi
+    run_as_app "mkdir -p '$DATA_DIR/logs'"
+
+    # -------------------------------------------------------------------
+    # Backend (as c4raven-server.postinst)
+    # -------------------------------------------------------------------
+    echo "Installing the Raven backend..."
+    if offline; then
+      PYTAG=$(python3 -c 'import sys; print("cp%d%d" % sys.version_info[:2])')
+      WHEELS="$OFFLINE_DIR/wheelhouse"
+      if [ ! -d "$WHEELS/$PYTAG" ]; then
+        not_configured "This package bundles backend wheels for: $(cd "$WHEELS" && ls -d cp* | tr '\n' ' '), but this system's python3 is $PYTAG. Use the offline bundle built for this Ubuntu release."
+      fi
+      NEW_VENV="$APP_HOME/venvs/$(cat "$OFFLINE_DIR/VERSION")-$(date +%Y%m%d%H%M%S)"
+      run_as_app "mkdir -p '$APP_HOME/venvs' && python3 -m venv '$NEW_VENV'"
+      PIP="PIP_CONFIG_FILE=/dev/null PIP_DISABLE_PIP_VERSION_CHECK=1 '$NEW_VENV/bin/pip' install --quiet --no-index"
+      run_as_app "$PIP --find-links '$WHEELS/$PYTAG' --find-links '$WHEELS/common' -r '$OFFLINE_DIR/requirements.txt'"
+      run_as_app "$PIP --no-deps '$WHEELS'/common/raven-*.whl"
+      ln -sfn "$NEW_VENV" "$APP_HOME/venv.new"
+      chown -h "$APP_USER:$APP_USER" "$APP_HOME/venv.new"
+      mv -T "$APP_HOME/venv.new" "$APP_HOME/venv"
+    else
+      if [ ! -d "$APP_HOME/c4raven-server" ]; then
+        run_as_app "git clone https://github.com/C4-Raven/c4raven-server.git '$APP_HOME/c4raven-server'"
+      fi
+      if [ -f "$PKGDATA/SERVER_SHA" ]; then
+        SERVER_SHA=$(cat "$PKGDATA/SERVER_SHA")
+        run_as_app "cd '$APP_HOME/c4raven-server' && git checkout -- raven/__init__.py 2>/dev/null; git fetch origin && git checkout '$SERVER_SHA'"
+      fi
+      if ! run_as_app "test -x '$APP_HOME/.local/bin/poetry'"; then
+        run_as_app "curl -sSL https://install.python-poetry.org | python3 -"
+      fi
+      run_as_app "poetry config virtualenvs.in-project true"
+      run_as_app "cd '$APP_HOME/c4raven-server' && poetry install"
+    fi
+    raven_exec "flask raven generate-config"
+
+    # The helper's code: from the checkout, or from the installed wheel.
+    if offline; then
+      HELPER_SRC=$(find "$(readlink -f "$APP_HOME/venv")"/lib -path '*/site-packages/raven/tak/helper/raven_tak_helper.py' 2>/dev/null | head -n 1 || true)
+    else
+      HELPER_SRC="$APP_HOME/c4raven-server/raven/tak/helper/raven_tak_helper.py"
+    fi
+    [ -n "$HELPER_SRC" ] && [ -f "$HELPER_SRC" ] \
+      || not_configured "This Raven backend has no TAK Server support (raven/tak/helper/raven_tak_helper.py is missing)."
+    echo "Raven backend installed."
+
+    if [ "$CONVERT" = 1 ]; then
+      raven_convert_existing_to_tak_mode "$APP_HOME" "$DATA_DIR"
+    fi
+
+    # -------------------------------------------------------------------
+    # Database: a 'raven' role and database in TAK's cluster
+    # -------------------------------------------------------------------
+    echo "Setting up Raven's database (PostgreSQL port $RAVEN_PG_PORT; TAK's database is not touched)..."
+    export IH_DB_PORT="$RAVEN_PG_PORT" IH_DB_TEST_DB="$DB_NAME"
+    pg_psql() { su postgres -c "cd / && psql -p $RAVEN_PG_PORT $(printf '%q ' "$@")"; }
+    OLD_URIS=(
+      "$(sed -n 's/^SQLALCHEMY_DATABASE_URI: *//p' "$CONFIG" 2>/dev/null | tr -d "'\"" || true)"
+      "$(sed -n 's/^SQLALCHEMY_DATABASE_URI=//p' "$APP_HOME/.raven-secrets.env" 2>/dev/null | tr -d "'\"" || true)"
+    )
+    POSTGRESQL_PASSWORD=$(ih_db_ensure_role pg_psql "$DB_NAME" "${OLD_URIS[@]}") || true
+    [ -n "$POSTGRESQL_PASSWORD" ] || not_configured "Could not create or recover the PostgreSQL role '$DB_NAME'."
+    ih_ensure_db pg_psql "$DB_NAME" || not_configured "Could not create the '$DB_NAME' database as UTF8 (see above)."
+    pg_psql -c "GRANT ALL PRIVILEGES ON DATABASE \"$DB_NAME\" TO $DB_NAME;" >/dev/null
+    pg_psql -d "$DB_NAME" -c "GRANT ALL ON SCHEMA public TO $DB_NAME;" >/dev/null
+    pg_psql -d "$DB_NAME" -c 'CREATE EXTENSION IF NOT EXISTS postgis' >/dev/null 2>&1 || \
+      echo "No postgis extension for this PostgreSQL -- continuing without it (nothing in Raven's schema needs it)."
+    tak_pg_hba_ensure "$DB_NAME" "$POSTGRESQL_PASSWORD" "$RAVEN_PG_PORT" \
+      || not_configured "Raven's role cannot log in to PostgreSQL on 127.0.0.1:$RAVEN_PG_PORT, even with its own pg_hba line."
+    DB_URI="postgresql+psycopg://$DB_NAME:${POSTGRESQL_PASSWORD}@127.0.0.1:$RAVEN_PG_PORT/$DB_NAME"
+    ih_config_set "$CONFIG" "SQLALCHEMY_DATABASE_URI=$DB_URI"
+    echo "Database ready."
+
+    # -------------------------------------------------------------------
+    # The usual Raven questions (debconf)
+    # -------------------------------------------------------------------
+    if [ "$(answer turnstile-enable)" = true ]; then
+      TS_SITE=$(answer turnstile-site-key)
+      TS_SECRET=$(answer turnstile-secret-key)
+      # On upgrades the secret is usually blank (wiped below): keep config.yml's.
+      [ -n "$TS_SITE" ] || TS_SITE=$(sed -n 's/^RAVEN_TURNSTILE_SITE_KEY: *//p' "$CONFIG" | tr -d "'\"")
+      [ -n "$TS_SECRET" ] || TS_SECRET=$(sed -n 's/^RAVEN_TURNSTILE_SECRET_KEY: *//p' "$CONFIG" | tr -d "'\"")
+      if [ -n "$TS_SITE" ] && [ -n "$TS_SECRET" ]; then
+        ih_config_set "$CONFIG" RAVEN_TURNSTILE_ENABLE=True \
+          "RAVEN_TURNSTILE_SITE_KEY=$TS_SITE" "RAVEN_TURNSTILE_SECRET_KEY=$TS_SECRET"
+        echo "Turnstile configured."
+      else
+        echo "Turnstile is enabled but the site key or secret key is empty -- leaving Turnstile as it was." >&2
+      fi
+      unset TS_SITE TS_SECRET
+    fi
+    db_reset c4raven-tak/turnstile-secret-key || true
+
+    MAP_ENABLE=$(answer map-enable)
+    [ "$MAP_ENABLE" = true ] || MAP_ENABLE=false
+    MESHTASTIC_ENABLE=$(answer meshtastic-enable)
+    [ "$MESHTASTIC_ENABLE" = true ] || MESHTASTIC_ENABLE=false
+    TAK_LOGIN=$(answer tak-login)
+    [ "$TAK_LOGIN" = true ] || TAK_LOGIN=false
+    CREATE_ADMIN=$(answer create-admin)
+    [ "$CREATE_ADMIN" = true ] || CREATE_ADMIN=false
+    if [ "$CREATE_ADMIN" = false ] && [ "$TAK_LOGIN" = false ]; then
+      echo "With neither a Raven admin account nor TAK sign-in nobody could sign in; creating the Raven admin account."
+      CREATE_ADMIN=true
+    fi
+    DOMAIN=$(answer domain)
+    ih_config_set "$CONFIG" "RAVEN_MAP_ENABLE=$MAP_ENABLE" "RAVEN_ENABLE_MESHTASTIC=$MESHTASTIC_ENABLE"
+    echo "Web map: $MAP_ENABLE. Meshtastic: $MESHTASTIC_ENABLE. TAK account sign-in: $TAK_LOGIN."
+
+    # -------------------------------------------------------------------
+    # Raven's own CA: the web UI's and mediamtx's TLS certificate
+    # -------------------------------------------------------------------
+    echo "Creating Raven's certificate for the web UI..."
+    raven_exec "flask raven create-ca"
+    if [ ! -s "$DATA_DIR/ca/certs/raven/raven.pem" ] || [ ! -s "$DATA_DIR/ca/certs/raven/raven.nopass.key" ]; then
+      raven_exec "flask raven issue-server-certificate"
+    fi
+    SERVER_CERT="$DATA_DIR/ca/certs/raven/raven.pem"
+    SERVER_KEY="$DATA_DIR/ca/certs/raven/raven.nopass.key"
+
+    # -------------------------------------------------------------------
+    # TAK Server: raven-admin client certificate (TAK's tools, as tak)
+    # -------------------------------------------------------------------
+    echo "Setting up Raven's TAK Server certificate..."
+    CA_PW=$(answer ca-password)
+    [ -n "$CA_PW" ] && export RAVEN_TAK_CA_PASSWORD="$CA_PW"
+    unset CA_PW
+    db_reset c4raven-tak/ca-password || true
+    HAVE_PASS=0
+    if tak_cert_password; then
+      HAVE_PASS=1
+    elif [ -s "$DATA_DIR/tak/raven-admin.pem" ] && [ -s "$DATA_DIR/tak/raven-admin.key" ]; then
+      echo "TAK's CA password is not the default and was not given; keeping the existing raven-admin certificate and helper settings."
+    else
+      not_configured "Raven needs TAK's CA password to make its certificate. Give it with: sudo dpkg-reconfigure c4raven-tak"
+    fi
+    tak_make_raven_admin_cert "$DATA_DIR/tak" "$APP_USER" \
+      || not_configured "Could not create the raven-admin certificate (see above)."
+    tak_raven_admin_groups || echo "Could not add raven-admin to TAK's groups (output above); the live map shows only what its groups allow. Retry with: sudo dpkg-reconfigure c4raven-tak" >&2
+    tak_write_mode_config "$CONFIG" "$DATA_DIR" "$DOMAIN"
+    ih_config_set "$CONFIG" "RAVEN_TAK_LOGIN_ENABLE=$TAK_LOGIN" "RAVEN_UI_PORT=$UI_PORT"
+
+    echo "Installing raven-tak-helper (runs TAK's certificate scripts as $TAK_USER)..."
+    tak_helper_install "$HELPER_SRC"
+    if [ "$HAVE_PASS" = 1 ]; then
+      tak_helper_env || not_configured "Could not write the helper's password file (above)."
+    fi
+    # The shipped unit assumes TAK in /opt/tak; a drop-in moves it.
+    DROPIN=/etc/systemd/system/raven-tak-helper.service.d/tak-home.conf
+    if [ "$TAK_HOME" != /opt/tak ]; then
+      install -d -m 755 "$(dirname "$DROPIN")"
+      printf '[Service]\nEnvironment=RAVEN_TAK_HOME=%s\nWorkingDirectory=%s/certs\nReadWritePaths=%s/certs\n' \
+        "$TAK_HOME" "$TAK_HOME" "$TAK_HOME" > "$DROPIN"
+    else
+      rm -f "$DROPIN"
+    fi
+
+    # -------------------------------------------------------------------
+    # mediamtx (as c4raven-server.postinst)
+    # -------------------------------------------------------------------
+    echo "Installing mediamtx..."
+    run_as_app "mkdir -p '$DATA_DIR/mediamtx/recordings'"
+    DPKG_ARCH=$(dpkg --print-architecture)
+    case "$DPKG_ARCH" in
+      amd64) MTX_ARCH=amd64 ;;
+      arm64) MTX_ARCH=arm64 ;;
+      armhf) MTX_ARCH=armv7 ;;
+      armel) MTX_ARCH=armv6 ;;
+      *) not_configured "mediamtx publishes no Linux build for $DPKG_ARCH." ;;
+    esac
+    if offline; then
+      shopt -s nullglob
+      MTX_TARBALLS=("$OFFLINE_DIR"/mediamtx/mediamtx_*_linux_"$MTX_ARCH".tar.gz)
+      shopt -u nullglob
+      [ ${#MTX_TARBALLS[@]} -gt 0 ] || not_configured "This package bundles no mediamtx for $DPKG_ARCH."
+      run_as_app "tar -xzf '${MTX_TARBALLS[0]}' -C '$DATA_DIR/mediamtx' mediamtx LICENSE"
+    elif [ ! -f "$DATA_DIR/mediamtx/mediamtx" ]; then
+      run_as_app "cd '$APP_HOME/c4raven-server' && poetry run lastversion --filter '~*linux_$MTX_ARCH' --only 1.13.0 -o '$DATA_DIR/mediamtx/mediamtx.tar.gz' --assets download bluenviron/mediamtx"
+      run_as_app "cd '$DATA_DIR/mediamtx' && tar -xf mediamtx.tar.gz && rm -f mediamtx.tar.gz"
+    fi
+    install -o "$APP_USER" -g "$APP_USER" -m 644 "$PKGDATA/mediamtx.yml" "$DATA_DIR/mediamtx/mediamtx.yml"
+    ih_mediamtx_fill "$DATA_DIR/mediamtx/mediamtx.yml" "$DATA_DIR" "$SERVER_CERT" "$SERVER_KEY" \
+      "${DOMAIN:-$(hostname -I | awk '{print $1}')}" "$CONFIG"
+
+    # -------------------------------------------------------------------
+    # nginx: the web UI on UI_PORT, nothing on TAK's ports
+    # -------------------------------------------------------------------
+    echo "Configuring nginx..."
+    if ! grep -q "stream {" /etc/nginx/nginx.conf; then
+      printf '\nstream {\n        include /etc/nginx/streams-enabled/*;\n}\n' >> /etc/nginx/nginx.conf
+    fi
+    mkdir -p /etc/nginx/streams-available /etc/nginx/streams-enabled
+    render_site() {  # render_site NAME -- template -> sites-available, unless certbot owns it
+      local dst="/etc/nginx/sites-available/$1"
+      if [ -f "$dst" ] && grep -q "managed by Certbot" "$dst" && grep -q "listen $UI_PORT ssl" "$dst"; then
+        echo "Leaving $dst alone (modified by certbot); new template is at $PKGDATA/nginx_configs/$1"
+        return 0
+      fi
+      sed -e "s~RAVEN_UI_PORT~$UI_PORT~g" -e "s~RAVEN_SERVER_NAME~${DOMAIN:-_}~g" \
+        "$PKGDATA/nginx_configs/$1" > "$dst"
+      chmod 644 "$dst"
+    }
+    render_site raven_tak_https
+    ln -sf /etc/nginx/sites-available/raven_tak_https /etc/nginx/sites-enabled/raven_tak_https
+    if [ "$HTTP_REDIRECT" = 1 ]; then
+      rm -f /etc/nginx/sites-enabled/default
+      render_site raven_tak_http
+      ln -sf /etc/nginx/sites-available/raven_tak_http /etc/nginx/sites-enabled/raven_tak_http
+    else
+      rm -f /etc/nginx/sites-enabled/raven_tak_http /etc/nginx/sites-available/raven_tak_http
+      echo "Port 80 is in use by another program: no http:// redirect and no Let's Encrypt."
+    fi
+    for f in rabbitmq mediamtx; do
+      install -m 644 "$PKGDATA/nginx_configs/$f" "/etc/nginx/streams-available/$f"
+      ln -sf "/etc/nginx/streams-available/$f" "/etc/nginx/streams-enabled/$f"
+    done
+    install -d -o "$APP_USER" -g "$APP_USER" -m 755 "$WEBROOT"
+
+    # Only Raven's own ports, only when a firewall is already running
+    # (firewall_open never enables one); subshell: distro.sh's node_ok
+    # would replace ours.
+    FW_PORTS=("$UI_PORT/tcp" 8883/tcp 8322/tcp 1936/tcp 8554/tcp 1935/tcp 8189/udp 8890/udp)
+    [ "$HTTP_REDIRECT" = 1 ] && FW_PORTS+=(80/tcp)
+    OPEN_FW="${RAVEN_OPEN_FIREWALL:-true}"
+    if [ "${OPEN_FW,,}" = true ] && [ -r "$PKGDATA/lib/distro.sh" ]; then
+      # shellcheck source=/dev/null
+      ( . "$PKGDATA/lib/distro.sh" && firewall_open "${FW_PORTS[@]}" ) \
+        || echo "warning: opening the firewall ports failed; open by hand: ${FW_PORTS[*]}" >&2
+    fi
+
+    if ! nginx -t; then
+      not_configured "nginx rejected its configuration (above)."
+    fi
+    systemctl enable nginx
+    systemctl restart nginx || not_configured "nginx would not start; 'Address already in use' means another program holds port $UI_PORT or 80 (see: ss -ltnp)."
+
+    if [ -n "$DOMAIN" ] && [ "$HTTP_REDIRECT" = 1 ] && [ "${RAVEN_OFFLINE_INSTALL:-0}" != 1 ]; then
+      echo "Requesting a Let's Encrypt certificate for ${DOMAIN}..."
+      certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos -m "admin@${DOMAIN}" --no-redirect || \
+        echo "certbot failed -- check that ${DOMAIN} already resolves to this server's public IP, then run: sudo dpkg-reconfigure c4raven-tak"
+    fi
+
+    # -------------------------------------------------------------------
+    # Frontend (as c4raven-server.postinst)
+    # -------------------------------------------------------------------
+    if offline; then
+      echo "Deploying the bundled C4 Raven UI frontend..."
+      rsync -a --no-perms --no-owner --no-group --omit-dir-times --delete "$OFFLINE_DIR/ui/" "$WEBROOT/"
+    else
+      echo "Building and deploying the C4 Raven UI frontend..."
+      if [ ! -d "$APP_HOME/c4raven-ui" ]; then
+        run_as_app "git clone https://github.com/C4-Raven/c4raven-ui.git '$APP_HOME/c4raven-ui'"
+      fi
+      if [ -f "$PKGDATA/UI_SHA" ]; then
+        UI_SHA=$(cat "$PKGDATA/UI_SHA")
+        run_as_app "cd '$APP_HOME/c4raven-ui' && git checkout -- src/_versions.ts 2>/dev/null; git fetch origin && git checkout '$UI_SHA'"
+      fi
+      if ! node_ok; then
+        not_configured "Node.js 20.19+ is required to build the UI but $(node --version 2>/dev/null || echo 'no node') is installed. Install Node 22 from https://deb.nodesource.com (setup_22.x)."
+      fi
+      command -v corepack >/dev/null 2>&1 || npm install -g corepack
+      run_as_app "cd '$APP_HOME/c4raven-ui' && COREPACK_ENABLE_DOWNLOAD_PROMPT=0 corepack yarn install --immutable"
+      run_as_app "cd '$APP_HOME/c4raven-ui' && corepack yarn build"
+      rsync -a --no-perms --no-owner --no-group --omit-dir-times --delete "$APP_HOME/c4raven-ui/dist/" "$WEBROOT/"
+    fi
+    chown -R "$APP_USER:$APP_USER" "$WEBROOT"
+
+    # -------------------------------------------------------------------
+    # RabbitMQ (Raven's own broker; TAK Server does not use one)
+    # -------------------------------------------------------------------
+    echo "Configuring RabbitMQ..."
+    ih_rabbitmq_setup "$PKGDATA/rabbitmq.conf" || not_configured "RabbitMQ setup failed (above)."
+    systemctl restart rabbitmq-server || not_configured "RabbitMQ would not start (see: journalctl -u rabbitmq-server)."
+
+    # -------------------------------------------------------------------
+    # Secrets env file + units
+    # -------------------------------------------------------------------
+    echo "Starting services..."
+    SECRETS_OLD=$(cat "$APP_HOME/.raven-secrets.env" 2>/dev/null || true)
+    secret_or() {
+      local v
+      v=$(printf '%s\n' "$SECRETS_OLD" | sed -n "s/^$1=//p" | tail -n 1)
+      printf '%s' "${v:-$2}"
+    }
+    {
+      echo "RAVEN_DATA_FOLDER=$DATA_DIR"
+      echo "SQLALCHEMY_DATABASE_URI=$DB_URI"
+      echo "RAVEN_RABBITMQ_USERNAME=$(secret_or RAVEN_RABBITMQ_USERNAME guest)"
+      echo "RAVEN_RABBITMQ_PASSWORD=$(secret_or RAVEN_RABBITMQ_PASSWORD guest)"
+      echo "RAVEN_FEDHUB_ENABLE=$(secret_or RAVEN_FEDHUB_ENABLE False)"
+      echo "RAVEN_MEDIAMTX_ENABLE=$(secret_or RAVEN_MEDIAMTX_ENABLE True)"
+      echo "RAVEN_TAK_SERVER_MODE=True"
+      printf '%s\n' "$SECRETS_OLD" | grep -vE '^(RAVEN_DATA_FOLDER|SQLALCHEMY_DATABASE_URI|RAVEN_RABBITMQ_USERNAME|RAVEN_RABBITMQ_PASSWORD|RAVEN_FEDHUB_ENABLE|RAVEN_MEDIAMTX_ENABLE|RAVEN_TAK_SERVER_MODE)=' | sed '/^$/d' || true
+    } > "$APP_HOME/.raven-secrets.env.new"
+    unset SECRETS_OLD
+    chown "$APP_USER:$APP_USER" "$APP_HOME/.raven-secrets.env.new"
+    chmod 600 "$APP_HOME/.raven-secrets.env.new"
+    mv -f "$APP_HOME/.raven-secrets.env.new" "$APP_HOME/.raven-secrets.env"
+
+    systemctl daemon-reload
+    systemctl enable mediamtx raven cot_parser raven-tak-feed raven-tak-helper.socket
+    ih_own_logs "$DATA_DIR/logs" "$APP_USER"
+    systemctl restart raven-tak-helper.socket
+    systemctl try-restart raven-tak-helper.service || true
+    systemctl restart mediamtx raven cot_parser raven-tak-feed
+
+    echo "Waiting for the Raven server to come up..."
+    RAVEN_UP=""
+    for i in $(seq 1 150); do
+      if curl -fsS -o /dev/null http://127.0.0.1:8081/api/health 2>/dev/null; then RAVEN_UP=1; break; fi
+      [ "$i" -eq 150 ] && echo "raven did not answer on 127.0.0.1:8081 after 5 minutes -- check $DATA_DIR/logs/raven.log"
+      sleep 2
+    done
+
+    DB_REVS=$(pg_psql -d "$DB_NAME" -XtAc 'SELECT version_num FROM alembic_version' 2>/dev/null || true)
+    CODE_HEADS=$(ih_heads_py | raven_exec "python -" 2>/dev/null || true)
+    if [ -z "$CODE_HEADS" ]; then
+      echo "warning: could not read the code's migration heads; database is at: ${DB_REVS:-nothing}" >&2
+    elif ih_heads_match "$DB_REVS" "$CODE_HEADS"; then
+      echo "Database migrations are at head ($(echo $CODE_HEADS))."
+    else
+      echo "ERROR: the database did not migrate to the current schema (database: $(echo ${DB_REVS:-none}), code: $(echo $CODE_HEADS))." >&2
+      ih_print_recovery "sudo dpkg --configure -a"
+      not_configured "The upgrade's error is in $DATA_DIR/logs/raven.log."
+    fi
+
+    # -------------------------------------------------------------------
+    # Raven admin account (or not: TAK admins sign in with TAK accounts)
+    # -------------------------------------------------------------------
+    SEED_ARGS=""
+    [ "$CREATE_ADMIN" = true ] || SEED_ARGS="--disable-default"
+    SEEDED=0
+    raven_exec "python '$PKGDATA/seed_admin.py' $SEED_ARGS" || SEEDED=$?
+
+    if offline; then
+      for apk in "$OFFLINE_DIR"/plugins/*.apk; do
+        [ -f "$apk" ] || continue
+        PUBLISHED=0
+        raven_exec "python '$PKGDATA/seed_plugin.py' '$apk'" || PUBLISHED=$?
+        case "$PUBLISHED" in
+          0|3) ;;
+          *) echo "Could not publish $(basename "$apk") (seed_plugin.py exit $PUBLISHED)." ;;
+        esac
+      done
+      if [ -f "$OFFLINE_DIR/icons/iconsets.sqlite" ] && [ -f "$PKGDATA/seed_icons.py" ]; then
+        ICONS=0
+        raven_exec "python '$PKGDATA/seed_icons.py' '$OFFLINE_DIR/icons/iconsets.sqlite'" || ICONS=$?
+        case "$ICONS" in
+          0|3) ;;
+          *) echo "Could not load the bundled ATAK icon sets (seed_icons.py exit $ICONS)." ;;
+        esac
+      fi
+      CURRENT_VENV=$(readlink -f "$APP_HOME/venv")
+      if [ -n "$RAVEN_UP" ]; then
+        for d in "$APP_HOME"/venvs/*; do
+          if [ -d "$d" ] && [ "$(readlink -f "$d")" != "$CURRENT_VENV" ]; then rm -rf "$d"; fi
+        done
+      else
+        echo "Kept the previous venvs in $APP_HOME/venvs because raven did not come up."
+      fi
+    fi
+
+    UI_URL="https://${DOMAIN:-$(hostname -I | awk '{print $1}')}"
+    [ "$UI_PORT" = 443 ] || UI_URL="$UI_URL:$UI_PORT"
+    echo
+    echo "Setup complete. Raven is running on top of TAK Server ${TAK_VERSION}."
+    echo "Web UI: $UI_URL"
+    if [ "$CREATE_ADMIN" = true ]; then
+      case "$SEEDED" in
+        0) echo "First login: username 'administrator', password 'password' -- you'll be required to set a real password immediately." ;;
+        3) echo "Existing accounts were left untouched -- log in with your usual administrator credentials." ;;
+        *) echo "Could not verify the administrator account (seed_admin.py exit $SEEDED)." ;;
+      esac
+    fi
+    [ "$TAK_LOGIN" = true ] && echo "TAK Server accounts can sign in too; TAK administrators get Raven's administrator role."
+    echo "Devices keep connecting to TAK Server (8089 / 8443 / 8446) as before; Raven listens on none of those."
+    ;;
+
+  abort-upgrade|abort-remove|abort-deconfigure)
+    ;;
+esac
+
+db_stop
+
+exit 0

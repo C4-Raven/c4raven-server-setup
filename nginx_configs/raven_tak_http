@@ -1,0 +1,13 @@
+# TAK Server mode: port 80 only sends browsers to the web UI's HTTPS port
+# (RAVEN_UI_PORT) and lets certbot answer Let's Encrypt's HTTP challenge for
+# RAVEN_SERVER_NAME. Enabled only when port 80 is free.
+server {
+        listen 80;
+        listen [::]:80;
+        server_name RAVEN_SERVER_NAME;
+        server_tokens off;
+
+        location / {
+                return 301 https://$host:RAVEN_UI_PORT$request_uri;
+        }
+}

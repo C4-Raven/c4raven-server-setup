@@ -28,11 +28,17 @@ force_password_change locks the account out of everything except changing
 its own password until a real one is set (custom column on User plus the
 enforcement hook in app.py).
 
+With --disable-default (TAK Server mode, when the installer was told not
+to create a Raven admin account: TAK administrators sign in with their TAK
+accounts instead) the untouched default `administrator` is switched off
+(inactive, still holding its role so the server does not make a new one),
+and an empty user table gets that same inactive account.
+
 Exit codes: 0 done, 2 database tables not ready (server not up yet),
 3 nothing to do. Never touches an existing, populated deployment.
 
 Usage (from the server checkout, with the app's virtualenv):
-    RAVEN_DATA_FOLDER=/opt/raven/data poetry run python seed_admin.py
+    RAVEN_DATA_FOLDER=/opt/raven/data poetry run python seed_admin.py [--disable-default]
 """
 
 import sys
@@ -52,6 +58,7 @@ from raven.models.user import User  # noqa: E402
 ADMIN_USERNAME = "administrator"  # must match what raven/app.py main() creates
 ADMIN_PASSWORD = "password"
 WAIT_SECONDS = 120
+DISABLE_DEFAULT = "--disable-default" in sys.argv[1:]
 
 
 def is_system_account(user):
@@ -88,14 +95,26 @@ with app.app_context():
             username=ADMIN_USERNAME,
             email=None,
             password=hash_password(ADMIN_PASSWORD),
-            active=True,
+            active=not DISABLE_DEFAULT,
             roles=[admin_role],
             force_password_change=True,
         )
         db.session.commit()
+        if DISABLE_DEFAULT:
+            print(f"Created the default account '{ADMIN_USERNAME}' switched off; nobody can sign in with it.")
+            sys.exit(0)
         print(f"Created admin account '{ADMIN_USERNAME}' with password '{ADMIN_PASSWORD}'.")
         print("It must set a real password on first login before it can do anything else.")
         sys.exit(0)
+
+    if DISABLE_DEFAULT and len(users) == 1:
+        (user,) = users
+        if user.username == ADMIN_USERNAME and user.active and verify_password(ADMIN_PASSWORD, user.password):
+            user.active = False
+            user.force_password_change = True
+            db.session.commit()
+            print(f"Switched off the server-created default account '{ADMIN_USERNAME}' (password '{ADMIN_PASSWORD}').")
+            sys.exit(0)
 
     if len(users) == 1:
         (user,) = users

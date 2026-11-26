@@ -1,0 +1,63 @@
+# TAK Server mode only. Runs as the tak user so that TAK's own certificate
+# tools work on TAK's own files; see docs/tak-server-mode.md ("raven-tak-helper
+# protocol") for the few operations it answers. Started on demand by
+# raven-tak-helper.socket, whose listening socket it receives from systemd
+# (LISTEN_FDS, fd 3).
+#
+# The script is a root-owned copy in /usr/libexec/raven-tak-helper (put there
+# by the installer), not the raven-owned checkout: code that runs as tak can
+# sign certificates with TAK's CA, so raven must not be able to change it.
+#
+# /opt/tak is the default TAK_HOME; installers rewrite it (or add a drop-in)
+# when TAK lives elsewhere.
+[Unit]
+Description=Raven TAK helper (TAK certificate operations for Raven)
+Requires=raven-tak-helper.socket
+After=raven-tak-helper.socket
+
+[Service]
+Type=simple
+User=tak
+Group=tak
+Environment=RAVEN_TAK_HOME=/opt/tak
+# TAK's CA / certificate passwords when they are not the default atakatak
+# (root's file, 0600; systemd reads it before dropping to tak).
+EnvironmentFile=-/etc/raven-tak-helper/helper.env
+# Which certificates the helper made (issued.json): /var/lib/raven-tak-helper
+StateDirectory=raven-tak-helper
+StateDirectoryMode=0700
+WorkingDirectory=/opt/tak/certs
+ExecStart=/usr/bin/python3 -I /usr/libexec/raven-tak-helper/raven_tak_helper.py
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+# Sandboxing, as for the other Raven units (KEEP IN STEP with
+# SERVICE_HARDENING in install.sh), with three differences: the whole file
+# system is read-only except TAK's certs folder, where makeCert.sh and
+# revokeCert.sh write; no network at all (IPAddressDeny; the address
+# families stay open because the JVM behind keytool opens sockets at start);
+# and no MemoryDenyWriteExecute, which the JVM's JIT cannot run under.
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/tak/certs
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+
+[Install]
+Also=raven-tak-helper.socket

@@ -1,0 +1,22 @@
+# TAK Server mode only. The socket raven (web/API) uses to ask
+# raven-tak-helper.service for the few things that need TAK's own user:
+# making and revoking client certificates with TAK's makeCert.sh and
+# revokeCert.sh, and reading the truststore. raven.service runs with
+# NoNewPrivileges, so it cannot sudo to the tak user itself.
+#
+# Owner tak, group raven, 0660: only those two accounts can connect.
+[Unit]
+Description=Raven TAK helper socket
+
+[Socket]
+ListenStream=/run/raven-tak-helper/helper.sock
+SocketUser=tak
+SocketGroup=raven
+SocketMode=0660
+# The directory itself is root's; 0755 so raven can reach the socket in it.
+DirectoryMode=0755
+RemoveOnStop=yes
+Accept=no
+
+[Install]
+WantedBy=sockets.target

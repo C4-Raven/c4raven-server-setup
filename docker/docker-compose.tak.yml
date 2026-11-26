@@ -1,0 +1,143 @@
+# "Raven on TAK Server" next to TAK Server's Docker release
+# (takserver-docker-<version>.zip), docs/tak-server-mode.md.
+#
+# TAK's own containers (takserver-<version>, takserver-db-<version>) are not
+# part of this file and are never touched. Raven joins TAK's docker network
+# (takserver-<version>), reaches TAK at its container name on 8443 / 8089
+# with the raven-admin certificate, and mounts TAK's tak/certs/files
+# read-only (the helper alone gets tak/certs read-write, for makeCert.sh).
+# Raven's database is its own postgres container; TAK's martidb is not used.
+# Raven's data (config, raven-admin, recordings) is RAVEN_DATA_DIR on the host.
+#
+# First time, on the host (makes raven-admin with TAK's tools inside TAK's
+# container and writes .env next to this file):
+#
+#     docker/setup-tak-docker.sh
+#     docker compose -f docker/docker-compose.tak.yml --env-file docker/.env up -d
+#
+# Every Raven role shares the web container's network namespace, so the
+# loopback addresses of a package install (8081 API, 5672 RabbitMQ, 9997
+# mediamtx API) hold. Raven publishes only its UI port and the video ports;
+# none of TAK's (8089, 8443, 8444, 8446, 9000, 9001).
+
+name: c4raven-tak
+
+x-raven: &raven
+  image: ${RAVEN_IMAGE:-c4raven-tak:latest}
+  restart: unless-stopped
+  network_mode: "service:web"
+  depends_on: [web]
+  environment: &raven-env
+    RAVEN_TAK_HOST: ${TAK_CONTAINER:?run docker/setup-tak-docker.sh first}
+    RAVEN_PUBLIC_HOST: ${RAVEN_PUBLIC_HOST:?}
+    RAVEN_UI_PORT: ${RAVEN_UI_PORT:-443}
+    RAVEN_DOMAIN: ${RAVEN_DOMAIN:-}
+    RAVEN_TAK_LOGIN_ENABLE: ${RAVEN_TAK_LOGIN_ENABLE:-True}
+    RAVEN_TAK_STREAMING_PORT: ${RAVEN_TAK_STREAMING_PORT:-8089}
+    RAVEN_TAK_ENROLLMENT_PORT: ${RAVEN_TAK_ENROLLMENT_PORT:-8446}
+    RAVEN_TAK_API_PORT: ${RAVEN_TAK_API_PORT:-8443}
+    RAVEN_MAP_ENABLE: ${RAVEN_MAP_ENABLE:-True}
+    RAVEN_ENABLE_MESHTASTIC: ${RAVEN_ENABLE_MESHTASTIC:-False}
+    RAVEN_ADMIN_CREATE: ${RAVEN_ADMIN_CREATE:-true}
+    SQLALCHEMY_DATABASE_URI: postgresql+psycopg://raven:${RAVEN_DB_PASSWORD:?}@raven-db:5432/raven
+    RAVEN_RABBITMQ_USERNAME: guest
+    RAVEN_RABBITMQ_PASSWORD: guest
+  volumes: &raven-volumes
+    - ${RAVEN_DATA_DIR:?}:/opt/raven/data
+    - helper-run:/run/raven-tak-helper
+    - ${TAK_DIR:?}/certs/files:/opt/tak/certs/files:ro
+    - ${TAK_DIR:?}/version.txt:/opt/tak/version.txt:ro
+
+services:
+  web:
+    image: ${RAVEN_IMAGE:-c4raven-tak:latest}
+    restart: unless-stopped
+    command: ["web"]
+    depends_on:
+      raven-db:
+        condition: service_healthy
+    environment: *raven-env
+    volumes: *raven-volumes
+    networks: [default, tak]
+    ports:
+      - "${RAVEN_UI_PORT:-443}:${RAVEN_UI_PORT:-443}"
+      - "8554:8554"           # RTSP
+      - "8322:8322"           # RTSPS (nginx)
+      - "1935:1935"           # RTMP
+      - "1936:1936"           # RTMPS (nginx)
+      - "8189:8189/udp"       # WebRTC ICE
+      - "8890:8890/udp"       # SRT
+      # - "8883:8883"         # MQTTS, with RAVEN_ENABLE_MESHTASTIC=True
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8081/api/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 300s
+
+  cot-parser:
+    <<: *raven
+    command: ["cot-parser"]
+
+  tak-feed:
+    <<: *raven
+    command: ["tak-feed"]
+
+  mediamtx:
+    <<: *raven
+    command: ["mediamtx"]
+
+  nginx:
+    <<: *raven
+    command: ["nginx"]
+    volumes:
+      - ${RAVEN_DATA_DIR:?}:/opt/raven/data:ro
+
+  helper:
+    image: ${RAVEN_IMAGE:-c4raven-tak:latest}
+    restart: unless-stopped
+    command: ["helper"]
+    network_mode: none
+    environment:
+      RAVEN_TAK_CA_PASS: ${TAK_CA_PASS:-atakatak}
+      RAVEN_TAK_CERT_PASS: ${TAK_CERT_PASS:-}
+    volumes:
+      - helper-run:/run/raven-tak-helper
+      - helper-state:/var/lib/raven-tak-helper
+      - ${TAK_DIR:?}/certs:/opt/tak/certs
+      - ${TAK_DIR:?}/version.txt:/opt/tak/version.txt:ro
+
+  rabbitmq:
+    image: ${RABBITMQ_IMAGE:-rabbitmq:3.13}
+    restart: unless-stopped
+    network_mode: "service:web"
+    depends_on: [web]
+    volumes:
+      - ../rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+      - ./rabbitmq_enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
+      - rabbitmq-data:/var/lib/rabbitmq
+
+  raven-db:
+    image: ${POSTGRES_IMAGE:-postgres:16-bookworm}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: raven
+      POSTGRES_PASSWORD: ${RAVEN_DB_PASSWORD:?}
+      POSTGRES_DB: raven
+    volumes:
+      - raven-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "raven", "-d", "raven"]
+      interval: 10s
+      timeout: 5s
+
+networks:
+  default: {}
+  tak:
+    external: true
+    name: ${TAK_NETWORK:?run docker/setup-tak-docker.sh first}
+
+volumes:
+  raven-db:
+  rabbitmq-data:
+  helper-run:
+  helper-state:

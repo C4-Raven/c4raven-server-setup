@@ -3,7 +3,7 @@
 #
 #   sudo ./install.sh
 #
-# Installs c4raven-server and everything it depends on from ./repo only --
+# Installs @PKG@ and everything it depends on from ./repo only --
 # no internet needed. apt treats ./repo as the sole package source for this
 # run, so it never tries to reach a mirror, and it never downgrades a
 # package the system already has at the same or a newer version. Safe to
@@ -12,6 +12,9 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$HERE/repo"
+# c4raven-server, or c4raven-tak (Raven on top of TAK Server); filled in by
+# build-offline.sh like the other @...@ fields.
+PKG="@PKG@"
 
 if [ "$(id -u)" != 0 ]; then
   echo "Run as root: sudo $0" >&2
@@ -22,7 +25,7 @@ fi
 . /etc/os-release
 if [ "${VERSION_CODENAME:-}" != "@SUITE@" ]; then
   echo "This bundle is for Ubuntu @SUITE@; this system is ${PRETTY_NAME:-unknown}." >&2
-  echo "Use the c4raven-server-offline_@VERSION@_<release>_@ARCH@.tar built for it." >&2
+  echo "Use the @PKG@-offline_@VERSION@_<release>_@ARCH@.tar built for it." >&2
   exit 1
 fi
 # Everything in repo/ is prebuilt for one architecture -- the .deb's own
@@ -32,7 +35,7 @@ fi
 HAVE_ARCH="$(dpkg --print-architecture)"
 if [ "$HAVE_ARCH" != "@ARCH@" ]; then
   echo "This bundle is for @ARCH@; this system is $HAVE_ARCH." >&2
-  echo "Use the c4raven-server-offline_@VERSION@_@SUITE@_${HAVE_ARCH}.tar built for it." >&2
+  echo "Use the @PKG@-offline_@VERSION@_@SUITE@_${HAVE_ARCH}.tar built for it." >&2
   exit 1
 fi
 
@@ -47,6 +50,19 @@ if [ ! -d /run/systemd/system ] && [ "${RAVEN_SKIP_SYSTEMD_CHECK:-0}" != 1 ]; th
   echo "      -v /sys/fs/cgroup:/sys/fs/cgroup:rw <image-with-systemd> /sbin/init" >&2
   echo "(podman: add --systemd=always), then run this inside it. Nothing was changed." >&2
   exit 1
+fi
+
+# c4raven-tak goes on top of TAK Server; without one its preinst refuses,
+# so say it before apt pulls in anything.
+if [ "$PKG" = c4raven-tak ]; then
+  TAK_HOME="${RAVEN_TAK_HOME:-/opt/tak}"
+  if ! dpkg-query -W -f='${db:Status-Abbrev}' takserver 2>/dev/null | grep -q '^ii' \
+     && [ ! -f "$TAK_HOME/CoreConfig.xml" ] && [ ! -f "$TAK_HOME/certs/makeCert.sh" ]; then
+    echo "This bundle installs Raven on top of TAK Server, but there is no TAK Server here" >&2
+    echo "(no takserver package, no $TAK_HOME/CoreConfig.xml). Install TAK Server first," >&2
+    echo "or use the c4raven-server-offline bundle for Raven on its own. Nothing was changed." >&2
+    exit 1
+  fi
 fi
 
 echo "Checking the bundle is intact..."
@@ -102,14 +118,14 @@ offline_failed() {
 # that re-runs the package's setup (idempotent), which is what re-running
 # this script is for (repairing a half-finished or damaged install).
 # A newer bundle over an older install is an ordinary upgrade.
-WANT_VER=$(awk '$1 == "Package:" { p = $2 } p == "c4raven-server" && $1 == "Version:" { print $2; exit }' "$REPO/Packages")
-HAVE_VER=$(dpkg-query -W -f='${db:Status-Abbrev} ${Version}' c4raven-server 2>/dev/null | awk '$1 == "ii" { print $2 }' || true)
+WANT_VER=$(awk -v pkg="$PKG" '$1 == "Package:" { p = $2 } p == pkg && $1 == "Version:" { print $2; exit }' "$REPO/Packages")
+HAVE_VER=$(dpkg-query -W -f='${db:Status-Abbrev} ${Version}' "$PKG" 2>/dev/null | awk '$1 == "ii" { print $2 }' || true)
 REINSTALL=()
 if [ -n "$HAVE_VER" ] && [ "$HAVE_VER" = "$WANT_VER" ]; then
-  echo "c4raven-server $HAVE_VER is already installed; reinstalling it to re-run its setup."
+  echo "$PKG $HAVE_VER is already installed; reinstalling it to re-run its setup."
   REINSTALL=(--reinstall)
 elif [ -n "$HAVE_VER" ]; then
-  echo "Upgrading c4raven-server $HAVE_VER -> $WANT_VER. Config, certificates, database and uploads are kept."
+  echo "Upgrading $PKG $HAVE_VER -> $WANT_VER. Config, certificates, database and uploads are kept."
 fi
 
 # --- after an in-place Ubuntu release upgrade (e.g. 25.10 -> 26.04) ----------
@@ -122,6 +138,7 @@ fi
 # release's python3 on every install. Only runs over an existing install;
 # RAVEN_SKIP_MIGRATION=1 skips it.
 SERVICES="raven cot_parser eud_handler eud_handler_ssl"
+[ "$PKG" = c4raven-tak ] && SERVICES="raven cot_parser raven-tak-feed"
 DB_NAME=raven
 
 pg_q() {  # pg_q PORT SQL -- one value from the cluster on PORT, as postgres
@@ -221,11 +238,13 @@ repair_rabbitmq() {
 }
 
 if [ -n "$HAVE_VER" ] && [ "${RAVEN_SKIP_MIGRATION:-0}" != 1 ]; then
-  migrate_postgres
+  # c4raven-tak keeps its database in TAK Server's PostgreSQL, which is
+  # TAK's to upgrade: never moved from here.
+  [ "$PKG" = c4raven-tak ] || migrate_postgres
   repair_rabbitmq
 fi
 
-"${APT[@]}" install -y --no-install-recommends "${REINSTALL[@]}" c4raven-server || offline_failed
+"${APT[@]}" install -y --no-install-recommends "${REINSTALL[@]}" "$PKG" || offline_failed
 
 echo
-echo "C4 Raven server @VERSION@ installed from the offline bundle."
+echo "C4 Raven ($PKG) @VERSION@ installed from the offline bundle."

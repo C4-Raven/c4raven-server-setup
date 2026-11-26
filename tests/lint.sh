@@ -202,6 +202,8 @@ stray=$(grep -rlE "$PLACEHOLDERS" "$REPO_DIR" \
           --exclude-dir=docs --exclude-dir=nginx_configs \
           --exclude='*.md' --exclude=mediamtx.yml \
           --exclude=install.sh --exclude=build-deb.sh --exclude=build-rpm.sh \
+          --exclude=stage-tak.sh --exclude=c4raven-tak-entrypoint.sh \
+          --exclude=install-tak.sh --exclude=installer.sh \
           --exclude='*.spec' --exclude='*.postinst' 2>/dev/null || true)
 if [ -n "$stray" ]; then
   bad "placeholder tokens outside the templates that define them:"

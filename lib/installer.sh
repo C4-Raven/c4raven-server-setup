@@ -24,6 +24,15 @@
 #   ih_fedhub_step    fetch c4raven-updater and run its install-fedhub.sh
 #   ih_fedhub_guide   the "add Federation Hub later" commands
 #
+# Shared by the TAK Server mode installers (see the end of this file):
+#
+#   ih_config_set     set KEY=VALUE pairs in config.yml
+#   ih_db_password_works  can ROLE log in over TCP with PASSWORD
+#   ih_db_ensure_role create or recover Raven's login role; print its password
+#   ih_mediamtx_sha256    the pinned mediamtx tarball checksum per arch
+#   ih_mediamtx_fill  fill mediamtx.yml's placeholders
+#   ih_rabbitmq_setup plugins + rabbitmq.conf, as install.sh does
+#
 # Like lib/distro.sh, nothing here changes the system when sourced, every
 # function is safe under `set -euo pipefail`, and none of them prompt --
 # except that ih_fedhub_step runs install-fedhub.sh, which may.
@@ -616,4 +625,184 @@ ih_fedhub_step() {
       ih_fedhub_guide
       return 1 ;;
   esac
+}
+
+# ---------------------------------------------------------------------------
+# Steps shared by the TAK Server mode installers (install-tak.sh, the
+# c4raven-tak .deb, the RPM). install.sh and c4raven-server.postinst still
+# have their own copies of the RabbitMQ and database steps.
+# ---------------------------------------------------------------------------
+
+# Run as root: directly when already root or under IH_ROOT (tests).
+_ih_priv() {
+  if [ -n "${IH_ROOT:-}" ] || [ "$(id -u)" -eq 0 ]; then
+    "$@"
+  else
+    sudo "$@"
+  fi
+}
+
+# ih_config_set CONFIG_YML KEY=VALUE... -- set keys in config.yml, keeping
+# the rest. True/False (any case) become booleans, whole numbers integers,
+# everything else a string. The file keeps its owner and mode (rewritten in
+# place). Values travel in argv, as install.sh's own config.yml edits do.
+ih_config_set() {
+  local conf="$1"; shift
+  [ $# -gt 0 ] || return 0
+  _ih_priv "${PYTHON_BIN:-python3}" -I - "$conf" "$@" <<'PYEOF'
+import re, sys, yaml
+path, pairs = sys.argv[1], sys.argv[2:]
+with open(path) as f:
+    conf = yaml.safe_load(f) or {}
+for pair in pairs:
+    key, sep, val = pair.partition("=")
+    if not sep or not key:
+        sys.exit(f"ih_config_set: expected KEY=VALUE, got {pair!r}")
+    if val.lower() in ("true", "false"):
+        val = val.lower() == "true"
+    elif re.fullmatch(r"-?[0-9]+", val):
+        val = int(val)
+    conf[key] = val
+with open(path, "w") as f:
+    yaml.safe_dump(conf, f)
+PYEOF
+}
+
+# ih_db_password_works DB_USER PASSWORD [PORT] [DB] -- libpq can log in over
+# TCP to 127.0.0.1 with it, exactly the way the app does. PORT defaults to
+# IH_DB_PORT (5432), DB to IH_DB_TEST_DB (postgres).
+ih_db_password_works() {
+  [ -n "$2" ] && PGPASSWORD="$2" PGCONNECT_TIMEOUT=5 \
+    psql -h 127.0.0.1 -p "${3:-${IH_DB_PORT:-5432}}" -U "$1" -d "${4:-${IH_DB_TEST_DB:-postgres}}" -XtAc 'SELECT 1' >/dev/null 2>&1
+}
+
+# ih_db_ensure_role PSQL ROLE [URI...] -- make sure login role ROLE exists
+# with a password that works, and print that password. PSQL runs psql as the
+# PostgreSQL superuser (ih_ensure_db's contract). An existing role keeps its
+# password if one of the URIs (config.yml / .raven-secrets.env from an
+# earlier run) logs in with it; otherwise it gets a fresh one (the role
+# belongs to Raven alone; nothing else uses it). Hex passwords only: they go
+# raw into a URI. Touches no other role or database.
+ih_db_ensure_role() {
+  local psql="$1" role="$2" exists pw="" u; shift 2
+  exists=$("$psql" -XtAc "SELECT 1 FROM pg_roles WHERE rolname='$role'") || return 1
+  if [ "$exists" = 1 ]; then
+    for u in "$@"; do
+      [ "$(ih_uri_user "$u" 2>/dev/null || true)" = "$role" ] || continue
+      pw=$(ih_uri_password "$u" 2>/dev/null || true)
+      if ih_db_password_works "$role" "$pw"; then
+        echo "PostgreSQL role '$role' already exists; reusing its password from the previous install." >&2
+        printf '%s' "$pw"
+        return 0
+      fi
+    done
+    echo "PostgreSQL role '$role' exists but no saved password works for it; setting a new one (database contents are untouched)." >&2
+    pw=$(openssl rand -hex 16)
+    "$psql" -qc "ALTER ROLE $role WITH LOGIN PASSWORD '$pw';" >/dev/null || return 1
+  else
+    pw=$(openssl rand -hex 16)
+    "$psql" -qc "CREATE ROLE $role WITH LOGIN PASSWORD '$pw';" >/dev/null || return 1
+  fi
+  printf '%s' "$pw"
+}
+
+# ih_mediamtx_sha256 ARCH -- the pinned SHA-256 of the mediamtx release
+# tarball (MEDIAMTX_VERSION 1.13.0) for ARCH; empty for an arch with none.
+# KEEP IN STEP with install.sh and build-offline.sh.
+ih_mediamtx_sha256() {
+  case "$1" in
+    amd64) echo a5d54f97265f2caf5822877b31f5ea86afedf17f489566dab5a8dd6c43f5acda ;;
+    arm64) echo c8d62a28bb0a9a94b41e1e6df930c02b24c57f0f0c0005ef841e84071058cf22 ;;
+    *)     echo "" ;;
+  esac
+}
+
+# ih_mediamtx_fill MEDIAMTX_YML DATA_DIR CERT KEY PUBLIC_HOST CONFIG_YML --
+# fill mediamtx.yml's placeholders: data folder, TLS pair, the public host
+# for WebRTC ICE candidates and the webhook token from config.yml (filled
+# now, so the first Raven start does not rewrite the file under a running
+# mediamtx). A file filled in earlier has no placeholders left: no-op.
+ih_mediamtx_fill() {
+  local yml="$1" data="$2" cert="$3" key="$4" host="$5" conf="$6" token
+  _ih_priv sed -i \
+    -e "s~RAVEN_DATA_PLACEHOLDER~$data~g" \
+    -e "s~SERVER_CERT_FILE~$cert~g" \
+    -e "s~SERVER_KEY_FILE~$key~g" \
+    -e "s~^webrtcAdditionalHosts: \[\]~webrtcAdditionalHosts: [$host]~" \
+    "$yml" || return 1
+  token=$(_ih_priv sed -n "s/^RAVEN_MEDIAMTX_TOKEN: *//p" "$conf" 2>/dev/null | tr -d "'\"")
+  if [ -n "$token" ]; then
+    _ih_priv sed -i "s~MTX_TOKEN~$token~g" "$yml"
+  fi
+}
+
+# ih_rabbitmq_setup RABBITMQ_CONF -- RabbitMQ the way install.sh sets it up:
+# drop stale plugin-dir lines from rabbitmq-env.conf, enable rabbitmq_mqtt +
+# rabbitmq_auth_backend_http (--offline, before the config mentions them),
+# install RABBITMQ_CONF, re-permit transient non-exclusive queues on 4.x.
+# Does not restart the broker. Returns non-zero (with diagnostics) on failure.
+# The same steps as install.sh's "Configuring RabbitMQ" section.
+ih_rabbit_pkg_version() {
+  if command -v dpkg-query >/dev/null 2>&1 && dpkg-query -W rabbitmq-server >/dev/null 2>&1; then
+    dpkg-query -W -f='${Version}' rabbitmq-server 2>/dev/null || true
+  else
+    rpm -q --qf '%{VERSION}' rabbitmq-server 2>/dev/null || true
+  fi
+}
+ih_rabbit_plugins_dir() {
+  local v d
+  v=$(ih_rabbit_pkg_version); v=${v#*:}; v=${v%%-*}; v=${v%%~*}
+  # shellcheck disable=SC2045,SC2012
+  for d in "/usr/lib/rabbitmq/lib/rabbitmq_server-$v/plugins" \
+           $(ls -d /usr/lib/rabbitmq/lib/rabbitmq_server-*/plugins 2>/dev/null | sort -rV); do
+    if compgen -G "$d/rabbitmq_mqtt-*" >/dev/null && compgen -G "$d/rabbitmq_auth_backend_http-*" >/dev/null; then
+      printf '%s' "$d"; return 0
+    fi
+  done
+  return 0
+}
+ih_rabbitmq_setup() {
+  local conf="$1" envf=/etc/rabbitmq/rabbitmq-env.conf new dropped=0 line val drop p dir major
+  local -a parts
+  if _ih_priv test -f "$envf"; then
+    new=$(mktemp)
+    while IFS= read -r line || [ -n "$line" ]; do
+      if [[ "$line" =~ ^[[:space:]]*(export[[:space:]]+)?(RABBITMQ_)?PLUGINS_DIR=(.*)$ ]]; then
+        val=${BASH_REMATCH[3]}; val=${val//\"/}; val=${val//\'/}
+        drop=1
+        case "$val" in
+          */usr/lib/rabbitmq/lib/rabbitmq_server-*) ;;
+          *) IFS=: read -ra parts <<< "$val"
+             for p in "${parts[@]}"; do if [ -n "$p" ] && [ -d "$p" ]; then drop=0; fi; done ;;
+        esac
+        if [ "$drop" = 1 ]; then
+          echo "dropping from $envf: $line"
+          dropped=1
+          continue
+        fi
+      fi
+      printf '%s\n' "$line" >> "$new"
+    done < <(_ih_priv cat "$envf")
+    if [ "$dropped" = 1 ]; then
+      _ih_priv cp -p "$envf" "$envf.bak-$(date +%Y%m%d%H%M%S)"
+      _ih_priv cp "$new" "$envf"
+    fi
+    rm -f "$new"
+  fi
+  unset PLUGINS_DIR RABBITMQ_PLUGINS_DIR
+  dir=$(ih_rabbit_plugins_dir)
+  if [ -z "$dir" ]; then
+    echo "RabbitMQ's plugin files are missing: no /usr/lib/rabbitmq/lib/rabbitmq_server-*/plugins holds rabbitmq_mqtt. Reinstall rabbitmq-server and re-run." >&2
+    return 1
+  fi
+  _ih_priv env RABBITMQ_PLUGINS_DIR="$dir" rabbitmq-plugins enable --offline rabbitmq_mqtt rabbitmq_auth_backend_http || {
+    echo "rabbitmq-plugins could not enable rabbitmq_mqtt / rabbitmq_auth_backend_http (output above)." >&2
+    return 1
+  }
+  _ih_priv install -D -m 644 "$conf" /etc/rabbitmq/rabbitmq.conf || return 1
+  major=$(ih_rabbit_pkg_version); major=${major#*:}; major=${major%%.*}
+  case "$major" in ''|*[!0-9]*) major=0 ;; esac
+  if [ "$major" -ge 4 ]; then
+    echo "deprecated_features.permit.transient_nonexcl_queues = true" | _ih_priv tee -a /etc/rabbitmq/rabbitmq.conf >/dev/null
+  fi
 }

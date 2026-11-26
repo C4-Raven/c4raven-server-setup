@@ -1,0 +1,66 @@
+#!/bin/bash
+# preinst for the c4raven-tak .deb (Raven on top of TAK Server).
+#
+# Runs before anything is unpacked, so a refusal here leaves the system as
+# it was. Self-contained on purpose: lib/tak.sh is not on disk yet.
+#   * no TAK Server on this machine -> refuse (install TAK Server first)
+#   * a script-installed Raven (install.sh / install-tak.sh) -> refuse; it
+#     has its own units in /etc/systemd/system that would shadow this
+#     package's. install-tak.sh converts or updates those in place.
+#   * c4raven-server installed -> this package replaces it (Conflicts/
+#     Replaces) and postinst converts the install in place, but only if the
+#     admin said yes to c4raven-tak/convert.
+set -e
+
+TAK_HOME="${RAVEN_TAK_HOME:-/opt/tak}"
+
+deb_installed() {
+  case "$(dpkg-query -W -f='${db:Status-Abbrev}' "$1" 2>/dev/null)" in
+    ii*|iU*|iF*|iH*|iW*|it*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+case "$1" in
+  install|upgrade)
+    if ! deb_installed takserver && ! deb_installed takserver-core \
+       && [ ! -f "$TAK_HOME/CoreConfig.xml" ] && [ ! -f "$TAK_HOME/certs/makeCert.sh" ]; then
+      echo "c4raven-tak installs Raven on top of an existing TAK.gov TAK Server, but" >&2
+      echo "there is none on this machine (no takserver package, no $TAK_HOME/CoreConfig.xml)." >&2
+      echo "Install TAK Server first, or install c4raven-server for Raven on its own." >&2
+      echo "Nothing has been changed." >&2
+      exit 1
+    fi
+
+    # Our own earlier version (upgrade) or c4raven-server's units live in
+    # /lib/systemd/system; a raven.service in /etc/systemd/system is a
+    # script install's.
+    if [ -f /etc/systemd/system/raven.service ] && ! deb_installed c4raven-tak; then
+      wd=$(sed -n 's/^WorkingDirectory=//p' /etc/systemd/system/raven.service | head -n 1)
+      echo "Raven is already installed here by script (${wd:-see /etc/systemd/system/raven.service})." >&2
+      echo "Convert or update that install with install-tak.sh instead of this package:" >&2
+      echo "    curl -fsSL https://raw.githubusercontent.com/C4-Raven/c4raven-server-setup/master/install-tak.sh | bash" >&2
+      echo "Nothing has been changed." >&2
+      exit 1
+    fi
+
+    # A c4raven-server install (apt usually removes that package before
+    # this runs; its data in /opt/raven stays). The question was asked by
+    # this package's config script, before apt removed anything.
+    CONF=/opt/raven/data/config.yml
+    if [ "$1" = install ] && [ -f "$CONF" ] \
+       && ! grep -qiE '^RAVEN_TAK_SERVER_MODE:[[:space:]]*(true|yes|1)' "$CONF" \
+       && [ -e /usr/share/debconf/confmodule ]; then
+      . /usr/share/debconf/confmodule
+      db_get c4raven-tak/convert || RET=true
+      if [ "$RET" != true ]; then
+        echo "Not converting the Raven server in /opt/raven (c4raven-tak/convert is false)." >&2
+        echo "Its data is untouched. If apt removed c4raven-server for this, put it back with:" >&2
+        echo "    sudo apt install c4raven-server" >&2
+        exit 1
+      fi
+    fi
+    ;;
+esac
+
+exit 0

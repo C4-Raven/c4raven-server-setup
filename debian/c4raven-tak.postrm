@@ -1,0 +1,71 @@
+#!/bin/bash
+# postrm for the c4raven-tak .deb. Removes Raven only: TAK Server, its
+# database, its certificates and its configuration are never touched.
+set -e
+
+APP_USER="raven"
+APP_HOME="/opt/raven"
+DB_NAME="raven"
+TAK_HOME="${RAVEN_TAK_HOME:-/opt/tak}"
+CERT_NAME=$(cat "$APP_HOME/data/tak/admin-cert-name" 2>/dev/null || echo raven-admin)
+
+# Raven's TAK certificate is TAK's (made with TAK's makeCert.sh), so removing
+# Raven leaves it in place; say how to revoke it.
+revoke_help() {
+  cat << EOF
+
+Raven's TAK client certificate '$CERT_NAME' is still known to TAK Server. To
+revoke it:
+
+    cd $TAK_HOME/certs && sudo -u tak ./revokeCert.sh files/$CERT_NAME files/ca-do-not-share files/ca
+    sudo java -jar $TAK_HOME/utils/UserManager.jar certmod -D $TAK_HOME/certs/files/$CERT_NAME.pem
+
+or in TAK's web admin: Administrative > Manage Users / Certificates.
+
+EOF
+}
+
+case "$1" in
+  remove)
+    # The helper's root-owned code (it runs as tak and can sign certificates
+    # with TAK's CA) and its settings were written by postinst, not shipped:
+    # with the units gone they are inert, but take them away too.
+    rm -rf /usr/libexec/raven-tak-helper /etc/raven-tak-helper \
+           /etc/systemd/system/raven-tak-helper.service.d
+    systemctl daemon-reload 2>/dev/null || true
+    # Nothing may serve the web UI from a removed install.
+    rm -f /etc/nginx/sites-enabled/raven_tak_https /etc/nginx/sites-enabled/raven_tak_http
+    if command -v nginx >/dev/null 2>&1 && nginx -t >/dev/null 2>&1; then
+      systemctl reload nginx 2>/dev/null || true
+    fi
+    echo "c4raven-tak has been removed. TAK Server was not changed; Raven's data in $APP_HOME is kept."
+    revoke_help
+    ;;
+
+  purge)
+    rm -rf /var/lib/raven-tak-helper
+    systemctl daemon-reload 2>/dev/null || true
+    # As for c4raven-server: the database and /opt/raven are not deleted by
+    # an unattended purge; this is what a full wipe takes. The DROP lines
+    # touch Raven's role and database only (never TAK's martidb).
+    cat << EOF
+
+c4raven-tak has been purged. TAK Server was not changed. Raven's data was
+intentionally left in place; to wipe it:
+
+    sudo -u postgres psql -c "DROP DATABASE IF EXISTS $DB_NAME;"
+    sudo -u postgres psql -c "DROP ROLE IF EXISTS $DB_NAME;"
+    # and delete the line ending in "# C4 Raven" from pg_hba.conf, if there is one
+    sudo rm -rf $APP_HOME /var/www/html/raven
+    sudo userdel $APP_USER
+    sudo rm -f /etc/nginx/sites-available/raven_tak_* /etc/nginx/streams-available/{rabbitmq,mediamtx} /etc/nginx/streams-enabled/{rabbitmq,mediamtx}
+    sudo systemctl reload nginx
+EOF
+    revoke_help
+    ;;
+
+  upgrade|failed-upgrade|abort-install|abort-upgrade|disappear)
+    ;;
+esac
+
+exit 0
