@@ -7,8 +7,8 @@
 # is built on the *target* machine by postinst, matching install.sh).
 #
 # Usage:
-#   PKG_VERSION=2.3.0 ./build-deb.sh
-#   PKG_NAME=c4raven-tak PKG_VERSION=2.3.0 ./build-deb.sh
+#   PKG_VERSION=2.3.0 ./tools/build-deb.sh
+#   PKG_NAME=c4raven-tak PKG_VERSION=2.3.0 ./tools/build-deb.sh
 #
 # PKG_NAME picks the package: c4raven-server (default; control from
 # debian/control, scripts debian/c4raven-server.*) or c4raven-tak (control
@@ -40,11 +40,12 @@
 # filename, and which mediamtx tarball postinst extracts on the target.
 set -euo pipefail
 
-: "${PKG_VERSION:?Set PKG_VERSION, e.g. PKG_VERSION=2.3.0 ./build-deb.sh}"
+: "${PKG_VERSION:?Set PKG_VERSION, e.g. PKG_VERSION=2.3.0 ./tools/build-deb.sh}"
 SERVER_SHA="${SERVER_SHA:-$(git ls-remote https://github.com/C4-Raven/c4raven-server.git refs/heads/main | cut -f1)}"
 UI_SHA="${UI_SHA:-$(git ls-remote https://github.com/C4-Raven/c4raven-ui.git refs/heads/main | cut -f1)}"
 
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# This script lives in tools/; HERE is the repo root.
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PKG_NAME="${PKG_NAME:-c4raven-server}"
 case "$PKG_NAME" in
   c4raven-server) CONTROL_SRC="$HERE/debian/control" ;;
@@ -246,7 +247,7 @@ for f in "$HERE"/nginx_configs/*; do
   subst "$f" "$PKGDATA/nginx_configs/$(basename "$f")"
 done
 subst "$HERE/mediamtx.yml" "$PKGDATA/mediamtx.yml"
-cp "$HERE/rabbitmq.conf" "$HERE/seed_admin.py" "$HERE/seed_plugin.py" "$HERE/seed_icons.py" \
+cp "$HERE/rabbitmq.conf" "$HERE/seed_admin.py" "$HERE/lib/seed_plugin.py" "$HERE/lib/seed_icons.py" \
   "$PKGDATA/"
 # The shared distro/firewall shim, shipped exactly where the RPM puts it
 # (rpm/build-rpm.sh) so postinst can open the same ports install.sh and

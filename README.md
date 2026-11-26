@@ -22,7 +22,7 @@
   <a href="#install"><strong>Install</strong></a> ·
   <a href="#connect-devices"><strong>Connect devices</strong></a> ·
   <a href="#update"><strong>Update</strong></a> ·
-  <a href="CHANGELOG.md"><strong>Changelog</strong></a> ·
+  <a href="docs/CHANGELOG.md"><strong>Changelog</strong></a> ·
   <a href="https://discord.gg/CxwzMQChP3"><strong>Discord</strong></a>
 </p>
 
@@ -183,7 +183,7 @@ can't log in afterwards, `./diagnose-login.sh` and `./finish-install.sh` in
 support matrix, unattended installs, how each installer works, the
 offline bundle, device enrollment, the file layout and what each file in
 this repo does. What changed in each release is in
-[CHANGELOG.md](CHANGELOG.md).
+[CHANGELOG.md](docs/CHANGELOG.md).
 
 ## Community and support
 

@@ -23,7 +23,7 @@ esac
 
 if [ -z "${BUNDLE_DIR:-}" ] && [ -z "${BUNDLE_TAR:-}" ]; then
   echo "SKIP: no offline bundle supplied." >&2
-  echo "      Build one first (PKG_VERSION=x.y.z ./build-offline.sh) and re-run with" >&2
+  echo "      Build one first (PKG_VERSION=x.y.z ./tools/build-offline.sh) and re-run with" >&2
   echo "      tests/run-matrix.sh --method deb-offline --bundle build/c4raven-server-offline_*.tar" >&2
   exit "$EXIT_SKIP"
 fi

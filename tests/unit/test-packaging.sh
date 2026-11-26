@@ -57,14 +57,14 @@ echo "== build-offline.sh: the cross-build refusal"
 # every .so's ELF machine, but cannot import them; a native build can. So a
 # cross-build stays opt-in: the default refuses, and CI must build arm64 on
 # an arm64 runner, where the bundle gets the full install-and-import check.
-if [ ! -f "$REPO_DIR/build-offline.sh" ]; then
+if [ ! -f "$REPO_DIR/tools/build-offline.sh" ]; then
   t_no "build-offline.sh exists" "cannot test the cross-build guard without it"
 elif [ -z "$OTHER" ]; then
   t_ok "cross-build guard SKIPPED -- this host is $(uname -m), neither amd64 nor arm64"
 elif ! command -v dpkg >/dev/null 2>&1; then
   t_ok "cross-build guard SKIPPED -- build-offline.sh needs dpkg to know the host arch"
 else
-  r=$(run_guard build-offline.sh "TARGET_ARCH=$OTHER")
+  r=$(run_guard tools/build-offline.sh "TARGET_ARCH=$OTHER")
   rc=$(guard_rc "$r"); out=$(guard_out "$r")
   t_ne "$rc" "0" "build-offline.sh refuses TARGET_ARCH=$OTHER on a $HOST host"
   t_ne "$rc" "124" "the refusal is immediate, not a 60s hang"
@@ -77,13 +77,13 @@ else
        "the refusal happens before anything is staged under build/"
 
   # An unsupported arch is a different, equally early refusal.
-  r=$(run_guard build-offline.sh "TARGET_ARCH=riscv64")
+  r=$(run_guard tools/build-offline.sh "TARGET_ARCH=riscv64")
   t_ne "$(guard_rc "$r")" "0" "build-offline.sh refuses an unsupported TARGET_ARCH"
   t_has "$(guard_out "$r")" "riscv64" "...and names it"
 
   # The escape hatch must still exist -- but it must NOT be what CI uses.
   t_true "ALLOW_CROSS_BUILD is still honoured as an escape hatch" -- \
-    grep -q 'ALLOW_CROSS_BUILD' "$REPO_DIR/build-offline.sh"
+    grep -q 'ALLOW_CROSS_BUILD' "$REPO_DIR/tools/build-offline.sh"
   for wf in "$REPO_DIR"/.github/workflows/*.yml; do
     [ -f "$wf" ] || continue
     t_hasnt "$(cat "$wf")" "ALLOW_CROSS_BUILD" \
@@ -97,17 +97,17 @@ echo "== build-deb.sh: the payload MANIFEST is the only source of arch"
 # build-deb.sh must never infer the architecture from the build host: that is
 # precisely how a cross-built payload gets mislabelled. It reads one line out
 # of the payload's MANIFEST, and refuses anything it cannot read.
-if [ ! -f "$REPO_DIR/build-deb.sh" ]; then
+if [ ! -f "$REPO_DIR/tools/build-deb.sh" ]; then
   t_no "build-deb.sh exists" "cannot test the MANIFEST arch guard without it"
 else
   mkdir -p "$WORK/empty"
-  r=$(run_guard build-deb.sh "OFFLINE_PAYLOAD=$WORK/empty")
+  r=$(run_guard tools/build-deb.sh "OFFLINE_PAYLOAD=$WORK/empty")
   t_ne "$(guard_rc "$r")" "0" "a payload directory with no MANIFEST is refused"
   t_has "$(guard_out "$r")" "not a staged offline payload" "...with a message that says so"
 
   mkdir -p "$WORK/noarch"
   printf 'c4raven-server 0.0.0 (offline)\nserver deadbeef\n' > "$WORK/noarch/MANIFEST"
-  r=$(run_guard build-deb.sh "OFFLINE_PAYLOAD=$WORK/noarch")
+  r=$(run_guard tools/build-deb.sh "OFFLINE_PAYLOAD=$WORK/noarch")
   t_ne "$(guard_rc "$r")" "0" "a MANIFEST with no 'arch' line is refused"
   t_has "$(guard_out "$r")" "no 'arch' line" "...naming the missing field"
   t_has "$(guard_out "$r")" "guessing it" \
@@ -115,7 +115,7 @@ else
 
   mkdir -p "$WORK/badarch"
   printf 'arch         sparc64\n' > "$WORK/badarch/MANIFEST"
-  r=$(run_guard build-deb.sh "OFFLINE_PAYLOAD=$WORK/badarch")
+  r=$(run_guard tools/build-deb.sh "OFFLINE_PAYLOAD=$WORK/badarch")
   t_ne "$(guard_rc "$r")" "0" "a MANIFEST arch with no mediamtx build is refused"
   t_has "$(guard_out "$r")" "sparc64" "...naming the offending arch"
 
@@ -124,7 +124,7 @@ else
   mkdir -p "$WORK/mismatch/mediamtx"
   printf 'arch         arm64\n' > "$WORK/mismatch/MANIFEST"
   : > "$WORK/mismatch/mediamtx/mediamtx_v1.9.0_linux_amd64.tar.gz"
-  r=$(run_guard build-deb.sh "OFFLINE_PAYLOAD=$WORK/mismatch")
+  r=$(run_guard tools/build-deb.sh "OFFLINE_PAYLOAD=$WORK/mismatch")
   t_ne "$(guard_rc "$r")" "0" "a payload whose mediamtx tarball is the wrong arch is refused"
   t_has "$(guard_out "$r")" "linux_arm64" "...naming the tarball it expected"
   t_eq "$(find "$REPO_DIR/build" -maxdepth 1 -name "*$PKG_VERSION*" 2>/dev/null | wc -l)" "0" \
@@ -137,7 +137,7 @@ echo "== build-offline.sh: vendored file: requirements become name==version pins
 # that path does not exist on the target. Run the real function, extracted
 # from the script, over a requirements file in poetry's exact format.
 VF="$WORK/vendor_file_reqs.sh"
-[ -f "$REPO_DIR/build-offline.sh" ] && sed -n '/^vendor_file_reqs() {$/,/^}$/p' "$REPO_DIR/build-offline.sh" > "$VF"
+[ -f "$REPO_DIR/tools/build-offline.sh" ] && sed -n '/^vendor_file_reqs() {$/,/^}$/p' "$REPO_DIR/tools/build-offline.sh" > "$VF"
 if ! [ -s "$VF" ]; then
   t_no "build-offline.sh's vendor_file_reqs could be extracted" \
        "the function was renamed or reshaped; this test can no longer exercise it"
@@ -185,8 +185,8 @@ echo "== the contract between build-offline.sh and build-deb.sh"
 # build-offline.sh writes the line; build-deb.sh parses it with
 # `awk '$1 == "arch" {print $2}'`. They are 400 lines apart in two files and
 # nothing else checks that they still agree.
-if [ -f "$REPO_DIR/build-offline.sh" ] && [ -f "$REPO_DIR/build-deb.sh" ]; then
-  line=$(grep -oE '"arch +\$TARGET_ARCH"' "$REPO_DIR/build-offline.sh" | head -1)
+if [ -f "$REPO_DIR/tools/build-offline.sh" ] && [ -f "$REPO_DIR/tools/build-deb.sh" ]; then
+  line=$(grep -oE '"arch +\$TARGET_ARCH"' "$REPO_DIR/tools/build-offline.sh" | head -1)
   if [ -z "$line" ]; then
     t_no "build-offline.sh writes an 'arch <value>' MANIFEST line" \
          "could not find the echo that writes it -- if its shape changed, build-deb.sh's awk may no longer match"
@@ -199,7 +199,7 @@ if [ -f "$REPO_DIR/build-offline.sh" ] && [ -f "$REPO_DIR/build-deb.sh" ]; then
     done
   fi
   t_true "build-deb.sh parses the arch with the documented awk expression" -- \
-    grep -q "awk '\$1 == \"arch\"" "$REPO_DIR/build-deb.sh"
+    grep -q "awk '\$1 == \"arch\"" "$REPO_DIR/tools/build-deb.sh"
 fi
 
 # ===========================================================================
@@ -252,7 +252,7 @@ echo "== debian/control: the trailing Description paragraph must stay last"
 # offline control file only, so the online .deb keeps it, the offline .deb
 # loses it, and both builds exit 0. That is the case below.
 CTRL="$REPO_DIR/debian/control"
-DEB="$REPO_DIR/build-deb.sh"
+DEB="$REPO_DIR/tools/build-deb.sh"
 if [ ! -f "$CTRL" ] || [ ! -f "$DEB" ]; then
   t_ok "control ordering guard SKIPPED -- debian/control or build-deb.sh is absent"
 else
@@ -384,8 +384,8 @@ echo "== build-offline.sh: archives are root-owned and not group/world-writable"
 # Unpacked with sudo, a tar keeps its owners and modes: the build user's uid and
 # group-writable files would let that group swap a .deb in repo/ afterwards.
 t_true "the offline bundle tar is written root-owned with no group/other write" -- \
-  grep -qE 'tar -C "\$B" --owner=0 --group=0 --numeric-owner --mode=go-w -cf' "$REPO_DIR/build-offline.sh"
+  grep -qE 'tar -C "\$B" --owner=0 --group=0 --numeric-owner --mode=go-w -cf' "$REPO_DIR/tools/build-offline.sh"
 t_true "the bundled source tarballs are written the same way" -- \
-  grep -qE 'tar -C "\$dir" --owner=0 --group=0 --numeric-owner --mode=go-w ' "$REPO_DIR/build-offline.sh"
+  grep -qE 'tar -C "\$dir" --owner=0 --group=0 --numeric-owner --mode=go-w ' "$REPO_DIR/tools/build-offline.sh"
 
 t_summary

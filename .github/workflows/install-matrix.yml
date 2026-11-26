@@ -191,7 +191,7 @@ jobs:
           fi
           # One suite only in CI; the release build covers the rest.
           # The runner has only the system python3.12, and noble is 3.12.
-          SUITES=noble PY_VERSIONS=3.12 ./build-offline.sh
+          SUITES=noble PY_VERSIONS=3.12 ./tools/build-offline.sh
           cat build/SHA256SUMS
           (cd build && sha256sum -c SHA256SUMS)
 

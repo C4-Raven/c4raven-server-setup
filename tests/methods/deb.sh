@@ -38,7 +38,7 @@ fi
 PKG_VERSION="${PKG_VERSION:-0.0.0~ci}"
 export PKG_VERSION
 say "building the .deb (PKG_VERSION=$PKG_VERSION)"
-./build-deb.sh || exit 1
+./tools/build-deb.sh || exit 1
 
 # build-deb.sh names the file by the architecture it decided on. Accept
 # either `all` (the online build today) or the host's dpkg arch, and fail

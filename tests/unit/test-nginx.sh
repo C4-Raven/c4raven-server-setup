@@ -248,7 +248,7 @@ t_true "install.sh still substitutes SERVER_CERT_FILE into the base 8446 file" -
   grep -q 'nginx_site_file raven_certificate_enrollment)' "$INSTALL"
 # Both package builds ship every template in nginx_configs/ and must leave
 # DOMAIN_NAME for install time.
-for b in "$REPO_DIR/build-deb.sh" "$REPO_DIR/rpm/build-rpm.sh"; do
+for b in "$REPO_DIR/tools/build-deb.sh" "$REPO_DIR/rpm/build-rpm.sh"; do
   [ -f "$b" ] || continue
   t_true "$(basename "$b") ships every nginx_configs/ template" -- grep -q 'nginx_configs/\*' "$b"
   t_true "$(basename "$b") refuses a staged domain template without DOMAIN_NAME" -- \

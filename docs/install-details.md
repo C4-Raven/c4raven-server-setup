@@ -59,7 +59,7 @@ Pick one of four ways in:
 | [`.rpm`](#option-3-rpm-package-rocky--alma--rhel-9) | Rocky / Alma / RHEL 9 | a newer `.rpm` |
 | [offline bundle](#offline-no-internet-on-the-server) | no internet on the server at all | a newer bundle |
 
-What changed in each release is in [`CHANGELOG.md`](../CHANGELOG.md).
+What changed in each release is in [`CHANGELOG.md`](CHANGELOG.md).
 
 ### Offline (no internet on the server)
 
@@ -155,7 +155,7 @@ applies only its `config.yml` and nginx fixes to one, not new code.
 Building it (on a machine with internet):
 
 ```
-PKG_VERSION=2.3.0 ./build-offline.sh
+PKG_VERSION=2.3.0 ./tools/build-offline.sh
 ```
 
 It builds for the machine it runs on. To get an arm64 bundle, run the
@@ -653,14 +653,14 @@ from source. Like c4raven-updater, it always pulls the latest `main`.
   arm64 included, on native runners — nightly; QEMU is deliberately not
   used, because Node and the Erlang JIT don't survive it reliably enough
   for a red/green signal.
-- **`debian/`**, **`build-deb.sh`** — the `.deb` package source.
+- **`debian/`**, **`tools/build-deb.sh`** — the `.deb` package source.
   `build-deb.sh` stages a package tree and calls `dpkg-deb --build`
   directly (not `dpkg-buildpackage`/debhelper — there's no compilation at
   package-build time, the venv is built by postinst on the target
   machine). `.github/workflows/release.yml` runs it on every `v*` tag push
   and attaches the result to a GitHub Release. Tags are `vX.Y.Z` (e.g.
   `v2.1.3`); keep the same scheme so `dpkg` orders upgrades correctly.
-- **`build-offline.sh`**, **`offline/`** — the offline build (see
+- **`tools/build-offline.sh`**, **`offline/`** — the offline build (see
   [Offline](#offline-no-internet-on-the-server)). It stages the wheels,
   UI, mediamtx and plugin, then calls `build-deb.sh` with
   `OFFLINE_PAYLOAD` set; the payload lands in
@@ -670,10 +670,10 @@ from source. Like c4raven-updater, it always pulls the latest `main`.
   `/opt/raven/venvs/`, swapped on upgrade) instead of the git checkout.
   `offline/` holds the `install.sh` and `README.txt` templates each
   archive ships with.
-- **`seed_icons.py`** — used by the offline package: loads the bundled
+- **`lib/seed_icons.py`** — used by the offline package: loads the bundled
   `iconsets.sqlite` into an empty `icons` table (exit 3 when it already
   has rows).
-- **`seed_plugin.py`** — used by the offline package: copies a bundled
+- **`lib/seed_plugin.py`** — used by the offline package: copies a bundled
   APK into the data folder's `packages/`, writes its `packages` row and
   regenerates the `product.infz` indexes. Never downgrades; exit 3 when
   the same or a newer revision is already published.

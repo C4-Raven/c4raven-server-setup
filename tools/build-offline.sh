@@ -3,7 +3,7 @@
 # internet access at install time.
 #
 # Usage:
-#   PKG_VERSION=2.3.0 ./build-offline.sh
+#   PKG_VERSION=2.3.0 ./tools/build-offline.sh
 #
 # Produces, under build/ (or BUILD_DIR; <arch> is TARGET_ARCH, a dpkg
 # architecture name):
@@ -102,7 +102,7 @@
 #                         ports.ubuntu.com)
 set -euo pipefail
 
-: "${PKG_VERSION:?Set PKG_VERSION, e.g. PKG_VERSION=2.3.0 ./build-offline.sh}"
+: "${PKG_VERSION:?Set PKG_VERSION, e.g. PKG_VERSION=2.3.0 ./tools/build-offline.sh}"
 SUITES="${SUITES:-noble questing resolute}"
 PACKAGES="${PACKAGES:-c4raven-server}"
 for _p in $PACKAGES; do
@@ -225,7 +225,8 @@ SERVER_REPO="${SERVER_REPO:-https://github.com/C4-Raven/c4raven-server.git}"
 UI_REPO="${UI_REPO:-https://github.com/C4-Raven/c4raven-ui.git}"
 PLUGIN_REPO=https://github.com/C4-Raven/c4raven-clear-plugin.git
 
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# This script lives in tools/; HERE is the repo root.
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="${BUILD_DIR:-$HERE/build}"
 mkdir -p "$BUILD_DIR"
 BUILD_DIR="$(cd "$BUILD_DIR" && pwd)"
@@ -743,7 +744,7 @@ cp "$APK_SRC" "$PAYLOAD/plugins/"
 for pkg in $PACKAGES; do
   log "Building the $pkg .deb"
   BUILD_DIR="$BUILD_DIR" OFFLINE_PAYLOAD="$PAYLOAD" SERVER_SHA="$SERVER_SHA" UI_SHA="$UI_SHA" PKG_VERSION="$PKG_VERSION" \
-    PKG_NAME="$pkg" "$HERE/build-deb.sh"
+    PKG_NAME="$pkg" "$HERE/tools/build-deb.sh"
   [ -f "$BUILD_DIR/${pkg}_${PKG_VERSION}_${TARGET_ARCH}.deb" ] || die "build-deb.sh did not produce ${pkg}_${PKG_VERSION}_${TARGET_ARCH}.deb"
 done
 

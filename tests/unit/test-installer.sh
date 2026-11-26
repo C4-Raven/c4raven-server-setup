@@ -244,7 +244,7 @@ for f in "$POST" "$CONFSH"; do
   t_true "$(basename "$f") checks for systemd before configuring" -- grep -q 'ih_require_systemd' "$f"
   t_true "$(basename "$f") verifies migrations reached head" -- grep -q 'ih_heads_match' "$f"
 done
-t_true "build-deb.sh ships lib/installer.sh" -- grep -qE 'lib/installer.sh" "\$(STAGE|PKGDATA)' "$REPO_DIR/build-deb.sh"
+t_true "build-deb.sh ships lib/installer.sh" -- grep -qE 'lib/installer.sh" "\$(STAGE|PKGDATA)' "$REPO_DIR/tools/build-deb.sh"
 t_true "build-rpm.sh ships lib/installer.sh" -- grep -q 'lib/installer.sh" "$STAGE' "$REPO_DIR/rpm/build-rpm.sh"
 
 for f in raven_http raven_certificate_enrollment raven_certificate_enrollment_domain; do

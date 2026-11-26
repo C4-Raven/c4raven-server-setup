@@ -101,7 +101,7 @@ echo "== script discovery for the lint tier"
 # ===========================================================================
 scripts=$(repo_shell_scripts "$REPO_DIR")
 t_ne "$scripts" "" "repo_shell_scripts finds something"
-for f in install.sh build-deb.sh update.sh tests/verify.sh tests/lint.sh; do
+for f in install.sh tools/build-deb.sh update.sh tests/verify.sh tests/lint.sh; do
   [ -f "$REPO_DIR/$f" ] || continue
   t_has "$scripts" "$REPO_DIR/$f" "lint sees $f"
 done

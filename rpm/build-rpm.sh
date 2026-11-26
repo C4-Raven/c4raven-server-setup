@@ -257,7 +257,7 @@ for f in "$REPO"/nginx_configs/*; do
   chmod 644 "$STAGE/usr/share/c4raven-server/nginx_configs/$(basename "$f")"
 done
 subst "$REPO/mediamtx.yml" "$STAGE/usr/share/c4raven-server/mediamtx.yml"
-install -m 644 "$REPO/rabbitmq.conf" "$REPO/seed_admin.py" "$REPO/seed_plugin.py" \
+install -m 644 "$REPO/rabbitmq.conf" "$REPO/seed_admin.py" "$REPO/lib/seed_plugin.py" \
                "$STAGE/usr/share/c4raven-server/"
 # Debian's nginx ships /etc/nginx/proxy_params and EL's does not; the raven_http
 # and raven_https templates `include` it, so nginx would refuse to start.

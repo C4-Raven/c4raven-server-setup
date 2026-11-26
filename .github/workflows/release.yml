@@ -28,7 +28,7 @@ jobs:
           git config --global \
             url."https://x-access-token:${GH_TOKEN}@github.com/".insteadOf \
             "https://github.com/"
-          ./build-deb.sh | tee build.log
+          ./tools/build-deb.sh | tee build.log
           # Record which backend/frontend commits this release pins, so
           # nobody has to unpack the .deb to find out.
           {
