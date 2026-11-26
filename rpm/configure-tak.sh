@@ -41,9 +41,9 @@ OFFLINE_DIR="$PKGDATA/offline"
 CONF_FILE="/etc/c4raven-tak/setup.conf"
 NGINX_SITE="raven_tak_https"
 FLASK_ENV="FLASK_APP=raven.app RAVEN_DATA_FOLDER='$DATA_DIR'"
-# The web UI's and mediamtx's TLS pair: Raven's own CA (flask raven create-ca).
-SERVER_CERT="$DATA_DIR/ca/certs/raven/raven.pem"
-SERVER_KEY="$DATA_DIR/ca/certs/raven/raven.nopass.key"
+# The web UI's and mediamtx's TLS pair (tak_web_cert; no Raven CA in TAK mode).
+SERVER_CERT="$DATA_DIR/tak/web.pem"
+SERVER_KEY="$DATA_DIR/tak/web.key"
 
 # Raven's loopback ports that nginx (httpd_t) connects to: the API, mediamtx
 # HLS and WebRTC (http blocks), and RTSP, RTMP, MQTT behind the stream{}
@@ -640,10 +640,9 @@ setup_tak_certs() {
   tak_helper_env \
     || echo "WARNING: raven-tak-helper has no passwords file; making EUD certificates from the web UI will fail." >&2
 
-  raven_exec "flask raven create-ca"
-  if [ ! -s "$SERVER_CERT" ] || [ ! -s "$SERVER_KEY" ]; then
-    raven_exec "flask raven issue-server-certificate"
-  fi
+  tak_web_cert "$DATA_DIR/tak" "$APP_USER" "${RAVEN_DOMAIN:-}" \
+    "$DATA_DIR/ca/certs/raven/raven.pem" "$DATA_DIR/ca/certs/raven/raven.nopass.key" \
+    || { echo "Could not create the web UI's certificate (see above)." >&2; exit 1; }
 }
 
 # KEEP IN STEP with the mediamtx step of rpm/configure.sh.

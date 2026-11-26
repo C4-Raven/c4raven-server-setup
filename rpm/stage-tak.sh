@@ -63,8 +63,8 @@ stage_tak() {
   # --- data files ---------------------------------------------------------
   subst_tak() {
     sed -e "s~RAVEN_DATA_PLACEHOLDER~$data_dir~g" \
-        -e "s~SERVER_CERT_FILE~$data_dir/ca/certs/raven/raven.pem~g" \
-        -e "s~SERVER_KEY_FILE~$data_dir/ca/certs/raven/raven.nopass.key~g" \
+        -e "s~SERVER_CERT_FILE~$data_dir/tak/web.pem~g" \
+        -e "s~SERVER_KEY_FILE~$data_dir/tak/web.key~g" \
         "$1" > "$2"
     chmod 644 "$2"
   }

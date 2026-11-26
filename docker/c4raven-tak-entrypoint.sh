@@ -22,8 +22,9 @@ set -euo pipefail
 DATA="${RAVEN_DATA_FOLDER:-/opt/raven/data}"
 SHARE=/usr/share/c4raven-tak
 CONF="$DATA/config.yml"
-CERT="$DATA/ca/certs/raven/raven.pem"
-KEY="$DATA/ca/certs/raven/raven.nopass.key"
+# The web UI's and mediamtx's TLS pair (lib/tak.sh tak_web_cert; no Raven CA)
+CERT="$DATA/tak/web.pem"
+KEY="$DATA/tak/web.key"
 SRC=/opt/raven/c4raven-server
 UI_PORT="${RAVEN_UI_PORT:-443}"
 
@@ -87,11 +88,9 @@ web_init() {
   cd "$DATA"
   [ -f "$CONF" ] || as_raven flask raven generate-config
   config_sync
-  # The web UI's certificate: Raven's own CA, as install-tak.sh does.
-  as_raven flask raven create-ca
-  if [ ! -s "$CERT" ] || [ ! -s "$KEY" ]; then
-    as_raven flask raven issue-server-certificate
-  fi
+  # The web UI's certificate, as install-tak.sh makes it (no Raven CA).
+  bash -c '. "$1/lib/installer.sh"; . "$1/lib/tak.sh"; shift; tak_web_cert "$@"' _ "$SHARE" \
+    "$DATA/tak" raven "$RAVEN_PUBLIC_HOST" "$DATA/ca/certs/raven/raven.pem" "$DATA/ca/certs/raven/raven.nopass.key"
   local yml="$DATA/mediamtx/mediamtx.yml"
   if [ ! -f "$yml" ]; then
     install -o raven -g raven -m 644 "$SHARE/mediamtx.yml" "$yml"

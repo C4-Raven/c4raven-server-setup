@@ -193,6 +193,30 @@ t_has "$(cat "$TMP/java.log")" "certmod -a -g Blue -g Red -g __ANON__" "the feed
 t_has "$(tak_revoke_help raven-admin)" "revokeCert.sh files/raven-admin" "uninstall says how to revoke the cert"
 
 # ===========================================================================
+echo "== web UI certificate (no Raven CA)"
+# ===========================================================================
+stub hostname 'case "$1" in -f) echo raven-box.example.lan ;; -s) echo raven-box ;; -I) echo "192.0.2.10 10.8.0.1 fe80::1" ;; *) echo raven-box ;; esac'
+WEB="$TMP/data/tak"
+t_true "tak_web_cert makes a certificate" -- tak_web_cert "$WEB" raven 203.0.113.7
+t_true "web.pem and web.key exist" -- test -s "$WEB/web.pem" -a -s "$WEB/web.key"
+san=$(openssl x509 -in "$WEB/web.pem" -noout -ext subjectAltName 2>/dev/null)
+for want in "IP Address:203.0.113.7" "DNS:raven-box.example.lan" "DNS:raven-box" "IP Address:192.0.2.10" "IP Address:10.8.0.1" "IP Address:127.0.0.1"; do
+  t_has "$san" "$want" "SAN has $want"
+done
+t_true "self-signed (no CA of Raven's)" -- test "$(openssl x509 -in "$WEB/web.pem" -noout -subject -nameopt compat)" = "$(openssl x509 -in "$WEB/web.pem" -noout -issuer -nameopt compat | sed 's/^issuer/subject/')"
+t_hasnt "$(openssl x509 -in "$WEB/web.pem" -noout -ext basicConstraints 2>/dev/null)" "CA:TRUE" "not a CA certificate"
+t_true "key matches the certificate" -- test "$(openssl x509 -in "$WEB/web.pem" -noout -pubkey)" = "$(openssl pkey -in "$WEB/web.key" -pubout)"
+t_eq "$(stat -c %a "$WEB/web.key")" 600 "key is 0600"
+before=$(sha256sum < "$WEB/web.pem")
+tak_web_cert "$WEB" raven 203.0.113.7 >/dev/null 2>&1
+t_eq "$(sha256sum < "$WEB/web.pem")" "$before" "re-run keeps the same certificate"
+OLD="$TMP/oldca"; mkdir -p "$OLD"
+openssl req -x509 -newkey rsa:2048 -nodes -keyout "$OLD/raven.nopass.key" -out "$OLD/raven.pem" -subj /CN=old -days 2 >/dev/null 2>&1
+t_true "a converted install keeps its server certificate" -- tak_web_cert "$TMP/data2/tak" raven "" "$OLD/raven.pem" "$OLD/raven.nopass.key"
+t_true "... copied as web.pem" -- cmp -s "$OLD/raven.pem" "$TMP/data2/tak/web.pem"
+rm -f "$STUBS/hostname"
+
+# ===========================================================================
 echo "== PostgreSQL: one pg_hba line, nothing else"
 # ===========================================================================
 HBA="$TMP/pg_hba.conf"
@@ -231,5 +255,14 @@ for f in install-tak.sh debian/c4raven-tak.postinst; do
 done
 t_has "$(cat "$REPO_DIR/debian/c4raven-tak.control")" "Conflicts: c4raven-server" "c4raven-tak conflicts with c4raven-server"
 t_hasnt "$(grep -v '^#' "$REPO_DIR/debian/c4raven-tak.control")" " postgresql," "c4raven-tak does not pull in a second PostgreSQL"
+
+for f in install-tak.sh debian/c4raven-tak.postinst rpm/configure-tak.sh docker/c4raven-tak-entrypoint.sh; do
+  body=$(grep -v '^[[:space:]]*#' "$REPO_DIR/$f")
+  t_hasnt "$body" "create-ca" "$f makes no Raven CA"
+  t_hasnt "$body" "issue-server-certificate" "$f issues nothing from a Raven CA"
+  t_has "$body" "tak_web_cert" "$f makes the web UI certificate with tak_web_cert"
+done
+t_has "$(sed -n '/location ^~ \/api\/onboard\//,/}/p' "$REPO_DIR/nginx_configs/raven_tak_https")" "return 404" "the TAK web port does not serve Raven's device onboarding"
+t_has "$(sed -n '/location ~ ^\/Marti/,/}/p' "$REPO_DIR/nginx_configs/raven_tak_https")" "return 404" "the TAK web port does not serve a Marti API"
 
 t_summary

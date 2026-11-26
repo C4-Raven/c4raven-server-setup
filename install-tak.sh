@@ -462,17 +462,15 @@ fi
 ih_answers_set "$ANSWERS_FILE" RAVEN_CREATE_ADMIN "$CREATE_ADMIN"
 
 # ---------------------------------------------------------------------------
-# Raven's own CA: the web UI's and mediamtx's TLS certificate (as install.sh)
+# The web UI's and mediamtx's TLS certificate. No Raven CA in TAK mode: TAK
+# Server issues every device certificate.
 # ---------------------------------------------------------------------------
-step "Creating Raven's certificate for the web UI"
-run_as_app "cd '$APP_HOME/c4raven-server' && $FLASK_ENV poetry run flask raven create-ca"
-if ! sudo test -s "$DATA_DIR/ca/certs/raven/raven.pem" || ! sudo test -s "$DATA_DIR/ca/certs/raven/raven.nopass.key"; then
-  run_as_app "cd '$APP_HOME/c4raven-server' && $FLASK_ENV poetry run flask raven issue-server-certificate"
-else
-  echo "${GREEN}Keeping the existing server certificate.${NC}"
-fi
-SERVER_CERT="$DATA_DIR/ca/certs/raven/raven.pem"
-SERVER_KEY="$DATA_DIR/ca/certs/raven/raven.nopass.key"
+step "Creating the web UI's certificate"
+tak_web_cert "$DATA_DIR/tak" "$APP_USER" "${DOMAIN:-}" \
+  "$DATA_DIR/ca/certs/raven/raven.pem" "$DATA_DIR/ca/certs/raven/raven.nopass.key" \
+  || { echo "${RED}Could not create the web UI's certificate (see above).${NC}"; exit 1; }
+SERVER_CERT="$DATA_DIR/tak/web.pem"
+SERVER_KEY="$DATA_DIR/tak/web.key"
 
 # ---------------------------------------------------------------------------
 # TAK Server: the raven-admin client certificate (TAK's own tools, as tak)

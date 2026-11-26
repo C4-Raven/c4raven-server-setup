@@ -119,11 +119,14 @@ existing Raven server in place (its database and data are kept). It asks the
 usual questions plus the web UI port (443 if free, else 9443), whether TAK
 accounts may sign in, whether to create a Raven admin account, and TAK's CA
 password if it is not the default. It makes a `raven-admin` client
-certificate with TAK's own `makeCert.sh`. Offline, use the
+certificate with TAK's own `makeCert.sh`. This build is only the web UI and
+Raven's extras: none of Raven's own TAK server parts (device ports, Marti API,
+certificate authority, device enrollment and onboarding) are installed, since
+TAK Server does all of that. Offline, use the
 `c4raven-tak-offline_<version>_<release>_amd64.tar` bundle the same way as
 below. To remove Raven again (TAK Server is left as it is), run
 `uninstall-tak.sh` or `sudo apt remove c4raven-tak`. Details:
-[Raven on TAK Server](docs/tak-server-mode.md).
+[Raven on TAK Server](https://github.com/C4-Raven/c4raven-server/blob/main/docs/tak-server-mode.md).
 
 ### No internet on the server
 

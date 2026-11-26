@@ -234,17 +234,33 @@ fi
 # a second hand-maintained copy under usr/share/ drifted from the
 # templates within days.
 DATA_DIR=/opt/raven/data
+# c4raven-tak has no CA of its own: the web UI's certificate is
+# lib/tak.sh's tak_web_cert pair.
+if [ "$PKG_NAME" = c4raven-tak ]; then
+  SERVER_CERT_PATH="$DATA_DIR/tak/web.pem"
+  SERVER_KEY_PATH="$DATA_DIR/tak/web.key"
+else
+  SERVER_CERT_PATH="$DATA_DIR/ca/certs/raven/raven.pem"
+  SERVER_KEY_PATH="$DATA_DIR/ca/certs/raven/raven.nopass.key"
+fi
 subst() {
   sed -e "s~RAVEN_DATA_PLACEHOLDER~$DATA_DIR~g" \
-      -e "s~SERVER_CERT_FILE~$DATA_DIR/ca/certs/raven/raven.pem~g" \
-      -e "s~SERVER_KEY_FILE~$DATA_DIR/ca/certs/raven/raven.nopass.key~g" \
+      -e "s~SERVER_CERT_FILE~$SERVER_CERT_PATH~g" \
+      -e "s~SERVER_KEY_FILE~$SERVER_KEY_PATH~g" \
       -e "s~CA_CERT_FILE~$DATA_DIR/ca/ca.pem~g" \
       -e "s~CA_CRL_FILE~$DATA_DIR/ca/ca.crl~g" \
       "$1" > "$2"
 }
 mkdir -p "$PKGDATA/nginx_configs"
-for f in "$HERE"/nginx_configs/*; do
-  subst "$f" "$PKGDATA/nginx_configs/$(basename "$f")"
+if [ "$PKG_NAME" = c4raven-tak ]; then
+  # Only the web UI site and the video/MQTT TLS front ends: TAK Server owns
+  # 8443/8446/8089, so Raven's own CoT server sites are not shipped.
+  NGINX_FILES="raven_tak_https raven_tak_http mediamtx rabbitmq"
+else
+  NGINX_FILES=$(cd "$HERE/nginx_configs" && ls)
+fi
+for f in $NGINX_FILES; do
+  subst "$HERE/nginx_configs/$f" "$PKGDATA/nginx_configs/$f"
 done
 subst "$HERE/mediamtx.yml" "$PKGDATA/mediamtx.yml"
 cp "$HERE/rabbitmq.conf" "$HERE/seed_admin.py" "$HERE/lib/seed_plugin.py" "$HERE/lib/seed_icons.py" \
@@ -282,7 +298,7 @@ fi
 # The one placeholder that is NOT build-time: raven_certificate_enrollment_domain's
 # DOMAIN_NAME is the admin's domain, filled in by the installer only after
 # certbot has a certificate for it. It has to arrive intact.
-if ! grep -q 'DOMAIN_NAME' "$PKGDATA/nginx_configs/raven_certificate_enrollment_domain"; then
+if [ "$PKG_NAME" != c4raven-tak ] && ! grep -q 'DOMAIN_NAME' "$PKGDATA/nginx_configs/raven_certificate_enrollment_domain"; then
   echo "error: staged raven_certificate_enrollment_domain lost its DOMAIN_NAME placeholder" >&2
   exit 1
 fi

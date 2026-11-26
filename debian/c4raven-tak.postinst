@@ -227,15 +227,13 @@ case "$1" in
     echo "Web map: $MAP_ENABLE. Meshtastic: $MESHTASTIC_ENABLE. TAK account sign-in: $TAK_LOGIN."
 
     # -------------------------------------------------------------------
-    # Raven's own CA: the web UI's and mediamtx's TLS certificate
+    # The web UI's and mediamtx's TLS certificate (no Raven CA in TAK mode)
     # -------------------------------------------------------------------
-    echo "Creating Raven's certificate for the web UI..."
-    raven_exec "flask raven create-ca"
-    if [ ! -s "$DATA_DIR/ca/certs/raven/raven.pem" ] || [ ! -s "$DATA_DIR/ca/certs/raven/raven.nopass.key" ]; then
-      raven_exec "flask raven issue-server-certificate"
-    fi
-    SERVER_CERT="$DATA_DIR/ca/certs/raven/raven.pem"
-    SERVER_KEY="$DATA_DIR/ca/certs/raven/raven.nopass.key"
+    tak_web_cert "$DATA_DIR/tak" "$APP_USER" "${DOMAIN:-}" \
+      "$DATA_DIR/ca/certs/raven/raven.pem" "$DATA_DIR/ca/certs/raven/raven.nopass.key" \
+      || { echo "Could not create the web UI's certificate (see above)." >&2; exit 1; }
+    SERVER_CERT="$DATA_DIR/tak/web.pem"
+    SERVER_KEY="$DATA_DIR/tak/web.key"
 
     # -------------------------------------------------------------------
     # TAK Server: raven-admin client certificate (TAK's tools, as tak)

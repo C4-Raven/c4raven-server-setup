@@ -45,6 +45,11 @@
 #                           DIR (owner OWNER, default raven; key 0600).
 #                           Idempotent. RAVEN_TAK_ADMIN_NAME reuses an existing
 #                           TAK admin cert instead.
+#   tak_web_cert DIR [OWNER] [HOST] [OLD_CERT OLD_KEY]
+#                           the web UI / mediamtx certificate DIR/web.pem and
+#                           DIR/web.key: kept if there, else the converted
+#                           install's, else self-signed for HOST, this host's
+#                           names and IPv4 addresses. No CA of Raven's own.
 #   tak_raven_admin_groups [NAME]
 #                           put the admin cert's user in the groups the CoT
 #                           feed must see (RAVEN_TAK_FEED_GROUPS, else every
@@ -618,6 +623,65 @@ tak_make_raven_admin_cert() {
   _tak_copy_pair "$files/$name.pem" "$files/$name.key" "$dir/raven-admin.pem" "$dir/raven-admin.key" "$owner" || return 1
   _tak_install_file 644 "$owner" "$files/ca.pem" "$dir/tak-ca.pem" || return 1
   printf '%s\n' "$name" | _tak_priv tee "$dir/admin-cert-name" >/dev/null
+}
+
+# The web UI's (and mediamtx's) TLS certificate. TAK mode has no CA of its own
+# (Raven's CA is only for Raven's own CoT server): a self-signed certificate
+# for this host's names and addresses, kept across re-runs. A converted Raven
+# install keeps the server certificate browsers already know (OLD_CERT/OLD_KEY).
+tak_web_cert() {
+  local dir=$1 owner="${2:-${APP_USER:-raven}}" host="${3:-}" old_cert="${4:-}" old_key="${5:-}"
+  local cert="$dir/web.pem" key="$dir/web.key" tmp san="" cn ip n
+  if [ -n "${IH_ROOT:-}" ]; then
+    install -d -m 700 "$dir"
+  else
+    _tak_priv install -d -m 700 -o "$owner" -g "$owner" "$dir"
+  fi
+  if _tak_priv test -s "$cert" && _tak_priv test -s "$key"; then
+    echo "Keeping the existing web UI certificate."
+    return 0
+  fi
+  if [ -n "$old_cert" ] && [ -n "$old_key" ] && _tak_priv test -s "$old_cert" && _tak_priv test -s "$old_key"; then
+    echo "Keeping the web UI certificate of the Raven install being converted."
+    _tak_install_file 600 "$owner" "$old_key" "$key" && _tak_install_file 644 "$owner" "$old_cert" "$cert"
+    return
+  fi
+
+  _tak_san_add() {
+    case ",$san," in *",$1,"*) return ;; esac
+    san="${san:+$san,}$1"
+  }
+  if [[ "$host" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then
+    _tak_san_add "IP:$host"
+  elif [ -n "$host" ]; then
+    _tak_san_add "DNS:$host"
+  fi
+  for n in "$(hostname -f 2>/dev/null)" "$(hostname -s 2>/dev/null)" localhost; do
+    case "$n" in ''|*[!A-Za-z0-9.-]*) continue ;; esac
+    _tak_san_add "DNS:$n"
+  done
+  for ip in $(hostname -I 2>/dev/null) 127.0.0.1; do
+    [[ "$ip" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] && _tak_san_add "IP:$ip"
+  done
+  unset -f _tak_san_add
+  cn="${host:-$(hostname -f 2>/dev/null || echo raven)}"
+  cn="${cn//[^A-Za-z0-9.-]/}"
+
+  echo "Creating a self-signed certificate for the web UI ($san)..."
+  tmp=$(mktemp -d) || return 1
+  if ! openssl req -x509 -newkey rsa:3072 -nodes -sha256 -days 825 \
+       -keyout "$tmp/web.key" -out "$tmp/web.pem" -subj "/O=C4 Raven/CN=${cn:-raven}" \
+       -addext "subjectAltName=$san" -addext "basicConstraints=critical,CA:FALSE" \
+       -addext "keyUsage=critical,digitalSignature,keyEncipherment" \
+       -addext "extendedKeyUsage=serverAuth" >/dev/null 2>&1; then
+    rm -rf "$tmp"
+    _tak_say "openssl could not make the web UI certificate."
+    return 1
+  fi
+  _tak_install_file 600 "$owner" "$tmp/web.key" "$key" && _tak_install_file 644 "$owner" "$tmp/web.pem" "$cert"
+  local rc=$?
+  rm -rf "$tmp"
+  return $rc
 }
 
 # Groups for the admin cert. The CoT feed sees only what its groups allow, so
