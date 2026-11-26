@@ -576,25 +576,28 @@ install is upgraded with a newer offline bundle.
 
 ### Upgrading Ubuntu to 26.04 in place
 
-After `do-release-upgrade` to 26.04 (Python 3.14), the backend's venv
-still points at the old `python3.12`/`python3.13` and has to be rebuilt:
+After `do-release-upgrade` to 26.04 (Python 3.14, PostgreSQL 18):
 
-- **Offline install:** run the `resolute` bundle's `install.sh` again.
+- **Offline install:** run the `resolute` bundle's `sudo ./install.sh`.
+  Over an existing install it does the rest itself: it builds a fresh
+  backend venv for Python 3.14, moves the Raven database from the old
+  PostgreSQL cluster (16 on 24.04, 17 on 25.10) to 18 with
+  `pg_upgradecluster` (removing an empty `18 main` the upgrade may have
+  created first), and if RabbitMQ will not start on 24.04's 3.12 data it
+  moves `/var/lib/rabbitmq/mnesia` aside and starts fresh (Raven's broker
+  state is transient). The old cluster is kept, stopped; once Raven
+  checks out, free it with `sudo pg_dropcluster <old> main`. Set
+  `RAVEN_SKIP_MIGRATION=1` to skip these steps.
 - **Online install:** as the `raven` account, remove the app venv and
   Poetry's cache in its home folder (`/crw/raven` or `/opt/raven`):
-  `c4raven-server/.venv` and `.local/share/pypoetry`. Then re-run
-  c4raven-updater (or `install.sh`).
-
-PostgreSQL moves to 18, but the old cluster (16 on 24.04, 17 on 25.10)
-keeps running and serving Raven until you move it. If the upgrade
-created an empty `18 main`, drop that first (`sudo pg_dropcluster --stop
-18 main`), then `sudo pg_upgradecluster <old> main`, check Raven, and
-only then `sudo pg_dropcluster <old> main`.
-
-RabbitMQ: from 24.04, 3.12 to 4.0.5 is not a supported direct upgrade.
-Raven's broker state is transient, so `sudo systemctl stop
-rabbitmq-server`, clear `/var/lib/rabbitmq/mnesia`, and start it again.
-From 25.10 it is already 4.0.5 and needs nothing.
+  `c4raven-server/.venv` and `.local/share/pypoetry`, then re-run
+  c4raven-updater (or `install.sh`). Move PostgreSQL by hand: if the
+  upgrade created an empty `18 main`, `sudo pg_dropcluster --stop 18
+  main`, then `sudo pg_upgradecluster <old> main`, check Raven, and only
+  then `sudo pg_dropcluster <old> main`. From 24.04, also `sudo systemctl
+  stop rabbitmq-server`, clear `/var/lib/rabbitmq/mnesia`, and start it
+  again (3.12 to 4.0.5 is not a supported direct upgrade; 25.10 is
+  already 4.0.5).
 
 ### Quick alternative: `update.sh`
 
