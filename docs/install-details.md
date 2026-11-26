@@ -13,8 +13,7 @@ not what we intend it to be:
 
 | Target | `curl \| bash` | `.deb` | `.rpm` | offline bundle |
 | --- | --- | --- | --- | --- |
-| Ubuntu 24.04 / 25.10, amd64 | supported | supported | n/a | supported |
-| Ubuntu 26.04, amd64 | untested | untested | n/a | built and import-checked, not yet installed on a real 26.04 machine |
+| Ubuntu 24.04 / 25.10 / 26.04, amd64 | supported | supported | n/a | supported |
 | Ubuntu 24.04 / 25.10 / 26.04, arm64 | untested | untested | n/a | untested, arm64-built only |
 | Rocky / Alma / RHEL 9, x86_64 | untested | n/a | untested | not available |
 | Rocky / Alma / RHEL 9, aarch64 | untested | n/a | untested | not available |

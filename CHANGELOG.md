@@ -11,9 +11,8 @@ they deploy.
 
 - **Ubuntu 26.04 (`resolute`) offline bundle and build support.**
   `build-offline.sh` now builds `noble`, `questing` and `resolute` by
-  default and needs `python3.14` on the build machine as well. The
-  bundle passed a networkless install and import on Python 3.14 at build
-  time but has not yet been installed on a real 26.04 machine.
+  default and needs `python3.14` on the build machine as well. Tested
+  on a real 26.04 machine.
 - **The offline `install.sh` finishes an in-place Ubuntu upgrade itself.**
   Run over an existing install, it moves the Raven database from the old
   PostgreSQL cluster to the new release's (`pg_upgradecluster`, old cluster

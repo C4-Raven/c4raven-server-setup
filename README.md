@@ -58,7 +58,7 @@ GPL-3.0. See [License](#license).
 
 | | |
 | --- | --- |
-| **System** | A fresh Ubuntu 24.04, 25.10 or 26.04 server (amd64). 26.04 is not yet tested on a real machine. Rocky / Alma / RHEL 9 and arm64 are untested. |
+| **System** | A fresh Ubuntu 24.04, 25.10 or 26.04 server (amd64). Rocky / Alma / RHEL 9 and arm64 are untested. |
 | **Disk** | At least **20 GB free**. The install itself takes about 4–5 GB (about 2–2.5 GB from the offline bundle); the rest is room for video recordings, data packages and the database. Allow more if you record video. |
 | **Memory** | 4 GB recommended. The web UI build alone needs about 2 GB free. |
 | **User** | A normal user with `sudo`, not `root`. |
