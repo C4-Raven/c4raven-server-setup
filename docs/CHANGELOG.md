@@ -29,7 +29,7 @@ they deploy.
 - **TAK Server mode (preview).** `install-tak.sh` and the `c4raven-tak`
   `.deb` / `.rpm` / Docker image install the Raven web UI and its extras on
   top of an existing TAK Server instead of Raven's own CA and Marti
-  services (contract: `docs/tak-server-mode.md`). Covered by tests but not
+  services (contract: c4raven-server `docs/tak-server-mode.md`). Covered by tests but not
   yet run against a live TAK Server. Normal installs are unchanged.
 
 ## 2.5.22 (26 November 2026)
