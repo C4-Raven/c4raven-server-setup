@@ -544,4 +544,32 @@ for f in "$REPO_DIR/install.sh" "$POST" "$CONFSH"; do
     grep -q 'ih_ensure_db ' "$f"
 done
 
+# ===========================================================================
+echo "== ih_ensure_hostname_resolves"
+# ===========================================================================
+HROOT="$TMP/hroot"; mkdir -p "$HROOT/etc"
+fake_getent_yes() { return 0; }
+fake_getent_no() { return 2; }
+printf '127.0.0.1\tlocalhost\n127.0.1.1\tubuntu-26.04-Template\n' > "$HROOT/etc/hosts"
+out=$(IH_ROOT="$HROOT" IH_HOSTNAME=ubuntu-26.04-Template IH_GETENT=fake_getent_yes ih_ensure_hostname_resolves; echo "rc=$?")
+t_has "$out" "rc=0" "hostname: a resolving short name is left alone"
+t_eq "$(grep -c . "$HROOT/etc/hosts")" 2 "hostname: and /etc/hosts is not touched"
+out=$(IH_ROOT="$HROOT" IH_HOSTNAME=ubuntu-26.04-Template IH_GETENT=fake_getent_no ih_ensure_hostname_resolves; echo "rc=$?")
+t_has "$out" "rc=0" "hostname: an unresolvable short name is fixed"
+t_true "hostname: '127.0.1.1 ubuntu-26' (the part before the first dot) is added" -- \
+  grep -qP '^127\.0\.1\.1\tubuntu-26\t' "$HROOT/etc/hosts"
+t_true "hostname: the original lines are kept" -- grep -qP '^127\.0\.1\.1\tubuntu-26\.04-Template$' "$HROOT/etc/hosts"
+t_true "hostname: a backup is kept" -- compgen -G "$HROOT/etc/hosts.bak-*"
+t_has "$out" "added '127.0.1.1 ubuntu-26' to /etc/hosts" "hostname: and it says so"
+out=$(IH_ROOT="$HROOT" IH_HOSTNAME='bad_name' IH_GETENT=fake_getent_no ih_ensure_hostname_resolves 2>&1; echo "rc=$?")
+t_has "$out" "rc=1" "hostname: a name that is not a plain hostname is not written"
+t_hasnt "$(cat "$HROOT/etc/hosts")" "bad_name" "hostname: and /etc/hosts does not get it"
+t_true "offline/install.sh fixes the hostname before apt installs anything" -- \
+  awk '/^ensure_hostname_resolves$/ { f = 1 } /"\$\{APT\[@\]\}" update/ { exit !f }' "$REPO_DIR/offline/install.sh"
+for f in "$REPO_DIR/install.sh" "$POST" "$CONFSH"; do
+  t_true "$(basename "$f") runs ih_ensure_hostname_resolves" -- grep -q 'ih_ensure_hostname_resolves' "$f"
+done
+t_true "ih_rabbitmq_setup (TAK Server mode) runs it too" -- \
+  bash -c "sed -n '/^ih_rabbitmq_setup() {/,/^}/p' '$LIB' | grep -q ih_ensure_hostname_resolves"
+
 t_summary

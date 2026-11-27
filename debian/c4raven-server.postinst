@@ -584,6 +584,8 @@ stream {
     # RabbitMQ (before the Raven services start: they connect to it on boot)
     # -------------------------------------------------------------------
     echo "Configuring RabbitMQ..."
+    # RabbitMQ will not start unless the short hostname resolves.
+    ih_ensure_hostname_resolves || true
     # Plugins first: RabbitMQ refuses to start on mqtt.*/auth_http.* settings
     # whose plugins aren't enabled yet.
     # Find the directory holding the broker's bundled plugins (rabbitmq_mqtt and

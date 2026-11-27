@@ -68,6 +68,36 @@ fi
 echo "Checking the bundle is intact..."
 (cd "$HERE" && sha256sum --quiet -c SHA256SUMS)
 
+# RabbitMQ names its node rabbit@<short hostname> (the part before the first
+# dot) and will not start unless that name resolves. VMs cloned from a
+# template and renamed, or with dots in the hostname (ubuntu-26.04-Template
+# -> "ubuntu-26"), often lack it in /etc/hosts; rabbitmq-server then fails
+# to start during the install. Add it before apt installs RabbitMQ.
+# KEEP IN STEP with ih_ensure_hostname_resolves in lib/installer.sh (not on
+# disk yet here).
+ensure_hostname_resolves() {
+  local short bak
+  short=$(hostname -s 2>/dev/null || uname -n)
+  short=${short%%.*}
+  [ -n "$short" ] || return 0
+  getent hosts "$short" >/dev/null 2>&1 && return 0
+  case "$short" in
+    *[!A-Za-z0-9-]*|-*)
+      echo "WARNING: the short hostname '$short' does not resolve and RabbitMQ needs it to;" >&2
+      echo "add '127.0.1.1 $short' to /etc/hosts (or set a simple hostname) if RabbitMQ fails to start." >&2
+      return 0 ;;
+  esac
+  bak=""
+  if [ -f /etc/hosts ]; then
+    bak="/etc/hosts.bak-$(date +%Y%m%d%H%M%S)"
+    cp -p /etc/hosts "$bak" || bak=""
+  fi
+  printf '127.0.1.1\t%s\t# added by the C4 Raven installer: RabbitMQ needs the short hostname to resolve\n' "$short" >> /etc/hosts
+  echo "The short hostname '$short' did not resolve, and RabbitMQ will not start without it:"
+  echo "added '127.0.1.1 $short' to /etc/hosts${bak:+ (previous copy: $bak)}."
+}
+ensure_hostname_resolves
+
 LIST=$(mktemp /tmp/c4raven-offline.XXXXXX.list)
 trap 'rm -f "$LIST"' EXIT
 echo "deb [trusted=yes] file:$REPO ./" > "$LIST"

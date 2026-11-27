@@ -88,7 +88,7 @@ for _fn in detect_distro distro_supported pkg_refresh pkg_install \
            setup_extra_repos pg_init node_install firewall_open \
            selinux_fixup selinux_label_like_opt nginx_site_file nginx_disable_default_site \
            nginx_enable_site nginx_remove_site \
-           ih_retry ih_require_systemd ih_clone_repo ih_uri_password ih_uri_user \
+           ih_retry ih_require_systemd ih_ensure_hostname_resolves ih_clone_repo ih_uri_password ih_uri_user \
            ih_env_value ih_heads_match ih_heads_py ih_own_logs ih_print_recovery ih_create_db_sql ih_ensure_db \
            ih_fedhub_step ih_fedhub_guide; do
   command -v "$_fn" >/dev/null 2>&1 || {
@@ -140,6 +140,11 @@ if ! ih_require_systemd; then
   echo "${RED}Nothing on this system has been changed.${NC}"
   exit 1
 fi
+
+# RabbitMQ will not start unless the short hostname resolves (cloned or
+# renamed VMs); fix /etc/hosts before rabbitmq-server is installed, since on
+# some releases its own package setup fails when the first start does.
+ih_ensure_hostname_resolves || true
 
 # ---------------------------------------------------------------------------
 # Progress + failure reporting. step() names what is happening, so that when

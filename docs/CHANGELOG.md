@@ -5,6 +5,33 @@ repo, plus the [c4raven-server](https://github.com/C4-Raven/c4raven-server)
 backend and [c4raven-ui](https://github.com/C4-Raven/c4raven-ui) frontend
 they deploy.
 
+## 2.5.23 (27 November 2026)
+
+### Fixed
+
+- **RabbitMQ no longer fails to start on cloned or renamed machines.**
+  RabbitMQ names itself after the part of the hostname before the first
+  dot (`ubuntu-26.04-Template` -> `rabbit@ubuntu-26`) and will not start
+  unless that short name resolves. VMs made from a template often have only
+  the full name in `/etc/hosts`, so the install stopped at "Job for
+  rabbitmq-server.service failed". The installers (`install.sh`, the
+  offline `install.sh`, the `.deb` and `.rpm` setup, and TAK Server mode)
+  now check it first and, if needed, add `127.0.1.1 <short name>` to
+  `/etc/hosts` (a backup is kept next to it) and say so.
+
+### Added
+
+- **Offline Federation Hub.** The offline bundle still does not ask about
+  Federation Hub; add it with the separate offline Federation Hub bundle,
+  [federation-hub-setup v1.0.0](https://github.com/C4-Raven/federation-hub-setup/releases/tag/v1.0.0)
+  (MongoDB, mongosh, Java 17 and `install-fedhub.sh`; bring the TAK.gov
+  `takserver-fed-hub_<version>_all.deb`).
+- **TAK Server mode (preview).** `install-tak.sh` and the `c4raven-tak`
+  `.deb` / `.rpm` / Docker image install the Raven web UI and its extras on
+  top of an existing TAK Server instead of Raven's own CA and Marti
+  services (contract: `docs/tak-server-mode.md`). Covered by tests but not
+  yet run against a live TAK Server. Normal installs are unchanged.
+
 ## 2.5.22 (26 November 2026)
 
 ### Added

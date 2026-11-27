@@ -10,6 +10,8 @@
 #   ih_container_kind is this a container, and which kind
 #   ih_systemd_booted is systemd PID 1 (sd_booted(3)'s test)
 #   ih_require_systemd  fail early, with the docker/podman flags, if not
+#   ih_ensure_hostname_resolves  add the short hostname to /etc/hosts if it
+#                     does not resolve (RabbitMQ will not start otherwise)
 #   ih_uri_password   the password out of a SQLAlchemy/libpq URI
 #   ih_env_value      KEY's value in a KEY=value file (.raven-secrets.env)
 #   ih_git_checkout_ok  is DIR a usable git checkout (not a half-done clone)
@@ -179,6 +181,49 @@ ih_require_systemd() {
   fi
   echo "(To try anyway: RAVEN_SKIP_SYSTEMD_CHECK=1.)" >&2
   return 1
+}
+
+# ---------------------------------------------------------------------------
+# ih_ensure_hostname_resolves -- RabbitMQ names its node rabbit@<short
+# hostname> (the part before the first dot) and will not start unless that
+# name resolves. A VM cloned from a template and renamed, or one whose
+# hostname has dots (ubuntu-26.04-Template -> "ubuntu-26"), often has only
+# the full name in /etc/hosts, and rabbitmq-server then exits 1 within
+# seconds with nothing in `systemctl status` saying why. If the short name
+# does not resolve, append "127.0.1.1 <short>" to /etc/hosts (a backup is
+# kept next to it) and say so. Run before rabbitmq-server is installed or
+# started. Returns 0 when the name resolves (now), 1 when it could not fix
+# it (having said why); callers treat that as a warning.
+#
+# KEEP IN STEP with the copy in offline/install.sh, which runs before this
+# file is on disk.
+# Tests: IH_ROOT re-roots /etc/hosts, IH_HOSTNAME and IH_GETENT stand in for
+# the hostname and getent.
+# ---------------------------------------------------------------------------
+ih_ensure_hostname_resolves() {
+  local short hosts="${IH_ROOT:-}/etc/hosts" bak
+  short=${IH_HOSTNAME:-$(hostname -s 2>/dev/null || uname -n)}
+  short=${short%%.*}
+  [ -n "$short" ] || return 0
+  "${IH_GETENT:-getent}" hosts "$short" >/dev/null 2>&1 && return 0
+  case "$short" in
+    *[!A-Za-z0-9-]*|-*)
+      echo "${YELLOW:-}WARNING: this machine's short hostname '$short' does not resolve, and RabbitMQ needs it to; it is not a plain name, so /etc/hosts was not changed. Add '127.0.1.1 $short' to /etc/hosts, or set a simple hostname (sudo hostnamectl set-hostname raven), and re-run.${NC:-}" >&2
+      return 1 ;;
+  esac
+  bak="$hosts.bak-$(date +%Y%m%d%H%M%S)"
+  if _ih_priv test -f "$hosts"; then
+    _ih_priv cp -p "$hosts" "$bak" || bak=""
+  else
+    bak=""
+  fi
+  if ! printf '127.0.1.1\t%s\t# added by the C4 Raven installer: RabbitMQ needs the short hostname to resolve\n' "$short" \
+       | _ih_priv tee -a "$hosts" >/dev/null; then
+    echo "${YELLOW:-}WARNING: the short hostname '$short' does not resolve (RabbitMQ needs it to start) and /etc/hosts could not be updated. Add '127.0.1.1 $short' to /etc/hosts and re-run.${NC:-}" >&2
+    return 1
+  fi
+  echo "The short hostname '$short' did not resolve, and RabbitMQ will not start without it:"
+  echo "added '127.0.1.1 $short' to /etc/hosts${bak:+ (previous copy: $bak)}."
 }
 
 # ---------------------------------------------------------------------------
@@ -764,6 +809,7 @@ ih_rabbit_plugins_dir() {
 ih_rabbitmq_setup() {
   local conf="$1" envf=/etc/rabbitmq/rabbitmq-env.conf new dropped=0 line val drop p dir major
   local -a parts
+  ih_ensure_hostname_resolves || true
   if _ih_priv test -f "$envf"; then
     new=$(mktemp)
     while IFS= read -r line || [ -n "$line" ]; do

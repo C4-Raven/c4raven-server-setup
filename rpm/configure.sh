@@ -882,6 +882,8 @@ fi
 # ---------------------------------------------------------------------------
 echo "Configuring RabbitMQ..."
 mkdir -p /etc/rabbitmq
+# RabbitMQ will not start unless the short hostname resolves.
+ih_ensure_hostname_resolves || true
 # Plugins first: RabbitMQ refuses to start on mqtt.*/auth_http.* settings whose
 # plugins aren't enabled yet.
 rabbitmq-plugins enable --offline rabbitmq_mqtt rabbitmq_auth_backend_http
