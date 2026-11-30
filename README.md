@@ -26,6 +26,25 @@
   <a href="https://discord.gg/CxwzMQChP3"><strong>Discord</strong></a>
 </p>
 
+<p align="center">
+  <img src="docs/images/screenshots/dashboard.png" alt="Dashboard: server status tiles and message traffic" width="400">
+  <img src="docs/images/screenshots/euds.png" alt="EUDs: connected TAK devices with platform, version and last event" width="400">
+</p>
+
+<p align="center">
+  <img src="docs/images/screenshots/users.png" alt="Users: roles, active and website access switches, last IP" width="400">
+  <img src="docs/images/screenshots/certificate-revocation.png" alt="Certificate revocation: a user's device certificates with Revoke buttons" width="400">
+</p>
+
+<p align="center">
+  <img src="docs/images/screenshots/federation.png" alt="Federation Hub connection map: this Raven linked to a Raven and two TAK Server partners" width="400">
+  <img src="docs/images/screenshots/federation-connect.png" alt="Connect a server wizard, step 1: choose Raven or TAK Server" width="400">
+</p>
+
+<p align="center">
+  <sub>Dashboard · EUDs · Users · Certificate revocation · Federation Hub · Connect a server</sub>
+</p>
+
 ---
 
 # C4 Raven server setup
