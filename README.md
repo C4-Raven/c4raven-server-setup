@@ -22,6 +22,7 @@
   <a href="#install"><strong>Install</strong></a> ·
   <a href="#connect-devices"><strong>Connect devices</strong></a> ·
   <a href="#update"><strong>Update</strong></a> ·
+  <a href="https://c4-raven.github.io/guide/"><strong>User guide</strong></a> ·
   <a href="docs/CHANGELOG.md"><strong>Changelog</strong></a> ·
   <a href="https://discord.gg/CxwzMQChP3"><strong>Discord</strong></a>
 </p>
@@ -247,7 +248,7 @@ Yes. Raven can [run on top of an existing TAK Server](#on-top-of-an-existing-tak
 and it can federate with TAK Servers through Federation Hub.
 
 **How do I get help?**
-Join the [Discord](https://discord.gg/CxwzMQChP3) or email
+Read the [online user guide](https://c4-raven.github.io/guide/), join the [Discord](https://discord.gg/CxwzMQChP3), or email
 [support@c4raven.net](mailto:support@c4raven.net). Hosting, setup and training
 services are available from [c4raven.net](https://c4raven.net).
 
