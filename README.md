@@ -49,7 +49,22 @@
 
 # C4 Raven server setup
 
-Installers for the C4 Raven TAK server: the
+**C4 Raven is a free, open-source, self-hosted TAK server.** It lets a team
+run its own Team Awareness Kit (TAK) server for ATAK, iTAK, WinTAK, TAKX and
+other TAK clients, managed from a web console, without buying or building a
+server from scratch. It is built for government, defence, emergency services
+and commercial teams, and anyone who wants situational awareness on their own
+hardware, including networks with no internet at all.
+
+- **Free and open source**: GPL-3.0-or-later, no licence fee, no telemetry
+- **One-command install** on Ubuntu 24.04, 25.10 or 26.04, or a fully offline bundle
+- **Secure by default**: mandatory two-factor login, a built-in certificate authority, certificate revocation, audit trail
+- **One-scan device onboarding**: enroll ATAK and iTAK with a QR code
+- **Groups, data packages, missions, live map and video streaming** from the browser
+- **Federation**: link to other Raven servers and to TAK.gov TAK Servers through Federation Hub
+- **Remote Clear**: wipe ATAK on a lost device from the web console
+
+This repo holds the installers for the C4 Raven TAK server: the
 [c4raven-server](https://github.com/C4-Raven/c4raven-server) backend and the
 [C4 Raven UI](https://github.com/C4-Raven/c4raven-ui) web interface, with
 PostgreSQL, RabbitMQ, nginx and MediaMTX set up for you.
@@ -206,6 +221,35 @@ support matrix, unattended installs, how each installer works, the
 offline bundle, device enrollment, the file layout and what each file in
 this repo does. What changed in each release is in
 [CHANGELOG.md](docs/CHANGELOG.md).
+
+## FAQ
+
+**Is there a free TAK server I can host myself?**
+Yes. C4 Raven is free, open-source (GPL-3.0) TAK server software you install
+on your own Ubuntu server, virtual machine or mini PC. [Install it](#install)
+with one command.
+
+**Do I need TAK.gov to use it?**
+No. Raven installs from this repo. A TAK.gov account is only needed for
+optional extras that TAK.gov licenses, such as Federation Hub and ATAK
+plugin downloads.
+
+**Which apps can connect?**
+ATAK (Android), iTAK (iPhone/iPad), WinTAK (Windows), TAKX, TAKAware, CloudTAK
+and PyTAK, over TCP, TLS or UDP.
+
+**Can it run with no internet?**
+Yes. The [offline bundle](#no-internet-on-the-server) installs everything on a
+closed network.
+
+**Can it work with an existing TAK Server?**
+Yes. Raven can [run on top of an existing TAK Server](#on-top-of-an-existing-tak-server),
+and it can federate with TAK Servers through Federation Hub.
+
+**How do I get help?**
+Join the [Discord](https://discord.gg/CxwzMQChP3) or email
+[support@c4raven.net](mailto:support@c4raven.net). Hosting, setup and training
+services are available from [c4raven.net](https://c4raven.net).
 
 ## Community and support
 
