@@ -63,7 +63,7 @@ fetch "$REPO_RAW/lib/tak.sh" -o "$INSTALLER_DIR/tak.sh"
 # the whole surface before touching anything (as install.sh does).
 for _fn in detect_distro distro_supported pkg_refresh pkg_install pkg_install_optional \
            stack_packages stack_packages_optional setup_extra_repos pg_init node_install node_ok \
-           firewall_open selinux_fixup selinux_label_like_opt selinux_fix_webroot selinux_fix_certs \
+           firewall_open selinux_fixup selinux_label_like_opt selinux_fix_webroot selinux_fix_certs selinux_fix_logs \
            nginx_site_file nginx_stream_file nginx_stream_include nginx_enable_site nginx_enable_stream \
            nginx_remove_site nginx_disable_default_site \
            ih_retry ih_require_systemd ih_clone_repo ih_uri_password ih_uri_user ih_answers_set \
@@ -563,6 +563,7 @@ tak_selinux_fixup "$UI_PORT"
 selinux_label_like_opt "$(dirname "$APP_HOME")"
 selinux_fix_webroot "$WEBROOT"
 selinux_fix_certs "$DATA_DIR/ca"
+selinux_fix_logs "$DATA_DIR/logs"
 
 # Only Raven's own ports, and only when a firewall is already running:
 # the web UI, the http redirect, MQTTS (Meshtastic) and the video ports.

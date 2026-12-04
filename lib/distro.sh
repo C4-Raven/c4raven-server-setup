@@ -516,6 +516,26 @@ selinux_fix_certs() {
   return 0
 }
 
+# systemd itself opens the services' log file (StandardOutput=append:), and its
+# policy lets it write var_log_t but not /opt's usr_t: without this every Raven
+# service stops with status=209/STDOUT.
+# selinux_label_like_opt makes /crw an alias of /opt, and semanage then only
+# takes the /opt spelling: hence the second one.
+selinux_fix_logs() {
+  local dir="$1" spec
+  selinux_enforcing || return 0
+  case "${RAVEN_SELINUX_FIXUP:-true}" in [Ff][Aa][Ll][Ss][Ee]) return 0 ;; esac
+  [ -n "$dir" ] || return 0
+  if command -v semanage >/dev/null 2>&1; then
+    for spec in "$dir" "/opt/${dir#/*/}"; do
+      _sudo semanage fcontext -a -t var_log_t "${spec}(/.*)?" 2>/dev/null && break
+      _sudo semanage fcontext -m -t var_log_t "${spec}(/.*)?" 2>/dev/null && break
+    done
+  fi
+  command -v restorecon >/dev/null 2>&1 && _sudo restorecon -R "$dir" || true
+  return 0
+}
+
 # ---------------------------------------------------------------------------
 # Package names
 #
