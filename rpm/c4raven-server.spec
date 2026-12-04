@@ -193,7 +193,12 @@ systemctl daemon-reload >/dev/null 2>&1 || true
 # Recommends (nodejs, firewalld, postgis) may not be installed yet when %post
 # runs. %posttrans runs once the whole transaction is in. It runs on install
 # and upgrade alike, exactly like the .deb's `postinst configure`.
-if ! /usr/libexec/c4raven-server/configure.sh; then
+#
+# RAVEN_DEFER_SETUP=1: the offline bundle's install.sh runs c4raven-setup itself
+# once dnf is done, where a failure can be reported.
+if [ "${RAVEN_DEFER_SETUP:-0}" = 1 ]; then
+    :
+elif ! /usr/libexec/c4raven-server/configure.sh; then
     cat >&2 << 'EOF'
 
 c4raven-server is installed but its setup did not finish. Nothing has been

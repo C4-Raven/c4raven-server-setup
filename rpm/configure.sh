@@ -763,12 +763,19 @@ systemctl daemon-reload
 systemctl enable --now raven-crl-reload.path
 
 if [ -n "$DOMAIN" ]; then
-  echo "Requesting a Let's Encrypt certificate for ${DOMAIN}..."
-  # Not `certbot --nginx` by hand on failure: that would pick its own block
-  # (possibly the 8446 one) -- c4raven-setup redoes it in order.
-  certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos \
-    -m "${RAVEN_CERTBOT_EMAIL:-admin@${DOMAIN}}" --redirect || \
-    echo "certbot failed -- check that ${DOMAIN} already resolves to this server's public IP, then run: sudo c4raven-setup"
+  # The offline bundle's install.sh sets RAVEN_OFFLINE_INSTALL=1: asking Let's
+  # Encrypt would only fail. A certificate from an earlier run still counts below.
+  if [ "${RAVEN_OFFLINE_INSTALL:-0}" = 1 ]; then
+    echo "Offline install: not requesting a Let's Encrypt certificate for ${DOMAIN}."
+    echo "Once this machine is online and ${DOMAIN} resolves to it: sudo c4raven-setup"
+  else
+    echo "Requesting a Let's Encrypt certificate for ${DOMAIN}..."
+    # Not `certbot --nginx` by hand on failure: that would pick its own block
+    # (possibly the 8446 one) -- c4raven-setup redoes it in order.
+    certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos \
+      -m "${RAVEN_CERTBOT_EMAIL:-admin@${DOMAIN}}" --redirect || \
+      echo "certbot failed -- check that ${DOMAIN} already resolves to this server's public IP, then run: sudo c4raven-setup"
+  fi
 
   # Port 8446 for domain users (ATAK Quick Connect): a `server_name $DOMAIN`
   # block with the LE certificate, beside raven_certificate_enrollment's
