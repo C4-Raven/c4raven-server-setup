@@ -108,7 +108,7 @@ fi
 
 # The package's own scriptlet would run the setup inside the rpm transaction and
 # cannot report failure; it is run below instead.
-export RAVEN_DEFER_SETUP=1
+export RAVEN_SETUP_DEFER=1
 
 if [ "$HAVE" = "$VERSION" ]; then
   echo "C4 Raven $VERSION is already installed; reinstalling it to repair it."
@@ -146,6 +146,7 @@ if [ "${RAVEN_SKIP_SETUP:-0}" = 1 ]; then
   echo "Packages installed. RAVEN_SKIP_SETUP=1: finish with  sudo c4raven-setup"
   exit 0
 fi
+unset RAVEN_SETUP_DEFER
 c4raven-setup || die "" \
   "The packages are installed but the setup did not finish (see above). Nothing was" \
   "rolled back. If the error mentions 127.0.0.1:9, a proxy or a download, something" \

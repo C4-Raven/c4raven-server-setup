@@ -4,6 +4,10 @@
 set -euo pipefail
 DNF=(dnf -y --releasever=9 --setopt=reposdir=/repos --setopt=plugins=0 --setopt=install_weak_deps=0
      --setopt=keepcache=0 --exclude='kernel*,*-firmware,microcode_ctl')
+# 9.4 and older have the FIPS provider inside openssl-libs.
+case "$("${DNF[@]}" -q repoquery --latest-limit=1 --qf '%{version}' openssl-libs)" in
+  3.0.*) DNF+=(--exclude='openssl-fips-provider*') ;;
+esac
 if "${DNF[@]}" list --available centos-stream-release >/dev/null 2>&1; then
   "${DNF[@]}" --allowerasing swap rocky-release centos-stream-release
 fi

@@ -27,8 +27,8 @@
 #   SERVER_SRC, UI_SRC, UPDATER_SRC
 #                           use this local checkout instead of cloning from
 #                           GitHub. SERVER_SRC is taken as it stands, uncommitted
-#                           changes included, and so is UPDATER_SRC, which may
-#                           also be a plain folder; UI_SRC is taken at its HEAD.
+#                           changes included; UI_SRC and UPDATER_SRC are taken
+#                           at their HEAD. UPDATER_SRC may be a plain folder.
 #   SERVER_SHA, UI_SHA      commits to package (default: each repo's main tip)
 #   PLUGIN_APK              plugin APK to bundle (default: the newest in
 #                           c4raven-clear-plugin's releases/)
@@ -219,17 +219,19 @@ add_local_edits "$WORK/src/setup" "$HERE"
 clone "$WORK/src/server" "${SERVER_SRC:-$GH/c4raven-server.git}" "${SERVER_SHA:-}"
 [ -z "${SERVER_SRC:-}" ] || [ -n "${SERVER_SHA:-}" ] || add_local_edits "$WORK/src/server" "$SERVER_SRC"
 clone "$WORK/src/ui" "${UI_SRC:-$GH/c4raven-ui.git}" "${UI_SHA:-}"
-if [ -n "${UPDATER_SRC:-}" ] && ! git -C "$UPDATER_SRC" rev-parse HEAD >/dev/null 2>&1; then
+if [ -n "${UPDATER_SRC:-}" ] && [ ! -e "$UPDATER_SRC/.git" ]; then
   cp -r "$UPDATER_SRC" "$WORK/src/updater"
   echo "local folder" > "$WORK/src/updater.origin"
 else
   clone "$WORK/src/updater" "${UPDATER_SRC:-$GH/c4raven-updater.git}"
-  [ -z "${UPDATER_SRC:-}" ] || add_local_edits "$WORK/src/updater" "$UPDATER_SRC"
-  { git -C "$WORK/src/updater" rev-parse HEAD
-    [ -z "$(git -C "$WORK/src/updater" status --porcelain)" ] || echo "-dirty"; } | tr -d '\n' > "$WORK/src/updater.origin"
+  git -C "$WORK/src/updater" rev-parse HEAD > "$WORK/src/updater.origin"
+  # git archive stamps the SNAPSHOT file. No .git: a server updates this from a
+  # newer bundle, never with git pull.
+  mv "$WORK/src/updater" "$WORK/src/updater.git"
+  mkdir "$WORK/src/updater"
+  git -C "$WORK/src/updater.git" archive HEAD | tar -xf - -C "$WORK/src/updater"
 fi
 [ -f "$WORK/src/updater/update.sh" ] || die "UPDATER_SRC is not a c4raven-updater checkout (no update.sh)"
-# Not .git: a server updates this from a newer bundle, never with git pull.
 rm -rf "$WORK/src/updater/.git" "$WORK/src/updater/.github"
 if [ -n "${PLUGIN_APK:-}" ]; then
   cp "$PLUGIN_APK" "$WORK/src/plugin/"

@@ -16,6 +16,19 @@
 # number of times.
 set -euo pipefail
 
+# The online installer (online/install-el9.sh) sets this for its `dnf install`
+# and then runs c4raven-setup itself: dnf hides a scriptlet's output until it
+# ends, and this takes ten minutes.
+if [ "${RAVEN_SETUP_DEFER:-}" = 1 ]; then
+  echo "c4raven-server: setup left to the installer (or run: sudo c4raven-setup)."
+  exit 0
+fi
+
+# Everything below runs commands as the app user, which cannot read the
+# directory an admin usually starts c4raven-setup from (/root, a 0700 home):
+# poetry dies there with "Permission denied".
+cd /
+
 APP_USER="raven"
 APP_HOME="/opt/raven"
 DATA_DIR="$APP_HOME/data"

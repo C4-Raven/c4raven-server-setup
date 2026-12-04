@@ -6,7 +6,8 @@
 For `bwrap --seccomp FD`. An unprivileged user namespace maps one uid, so
 inside it chown() to any other uid fails, and rpm gives up on every package
 that owns a file as someone else ("cpio: chown failed"). With this filter those
-calls, and the set*id ones rpm scriptlets make, return 0 and do nothing. Only
+calls, the set*id ones rpm scriptlets make and file capabilities (setxattr)
+return 0 and do nothing. Only
 for build and test roots: file ownership in them is meaningless.
 """
 import platform
@@ -21,12 +22,14 @@ ARCHES = {
         "setuid": 105, "setgid": 106, "setreuid": 113, "setregid": 114,
         "setgroups": 116, "setresuid": 117, "setresgid": 119,
         "setfsuid": 122, "setfsgid": 123,
+        "setxattr": 188, "lsetxattr": 189, "fsetxattr": 190,
     }),
     "aarch64": (0xC00000B7, {
         "fchown": 55, "fchownat": 54, "mknodat": 33,
         "setuid": 146, "setgid": 144, "setreuid": 145, "setregid": 143,
         "setgroups": 159, "setresuid": 147, "setresgid": 149,
         "setfsuid": 151, "setfsgid": 152,
+        "setxattr": 5, "lsetxattr": 6, "fsetxattr": 7,
     }),
 }
 

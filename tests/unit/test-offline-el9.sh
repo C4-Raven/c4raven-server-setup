@@ -53,8 +53,8 @@ src=$(cat "$INST")
 t_has "$src" "--disablerepo='*'" "no repository configured on the machine is used"
 t_has "$src" "module_hotfixes=1" "an enabled module stream cannot hide the bundled packages"
 t_has "$src" "best=0" "a newer package already installed is acceptable"
-t_has "$(cat "$REPO_DIR/rpm/c4raven-server.spec")" 'RAVEN_DEFER_SETUP:-0' \
-      "the spec honours the RAVEN_DEFER_SETUP install.sh exports"
+t_has "$(cat "$REPO_DIR/rpm/configure.sh")" 'RAVEN_SETUP_DEFER:-' \
+      "the package's setup honours the RAVEN_SETUP_DEFER install.sh exports"
 
 # ===========================================================================
 echo "== verify-rpms.sh"
