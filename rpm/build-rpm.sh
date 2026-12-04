@@ -29,6 +29,7 @@
 # Raven beside an existing TAK Server, no Raven CoT listeners, answers in
 # /etc/c4raven-tak/setup.conf, setup in rpm/configure-tak.sh. EL9 and EL10.
 set -euo pipefail
+umask 022   # the installed files must be readable by the raven user
 
 : "${PKG_VERSION:?Set PKG_VERSION, e.g. PKG_VERSION=2.3.0 ./build-rpm.sh}"
 # RPM forbids '-' in Version (it is the Version-Release separator).
@@ -292,6 +293,7 @@ chmod 644 "$STAGE/usr/share/c4raven-server/SERVER_SHA" "$STAGE/usr/share/c4raven
 if [ -n "$OFFLINE_PAYLOAD" ]; then
   cp -a "$OFFLINE_PAYLOAD" "$STAGE/usr/share/c4raven-server/offline"
   printf '%s' "$PKG_VERSION" > "$STAGE/usr/share/c4raven-server/offline/VERSION"
+  chmod -R u=rwX,go=rX "$STAGE/usr/share/c4raven-server/offline"   # whatever the build machine's umask was
 fi
 fi  # FLAVOR
 

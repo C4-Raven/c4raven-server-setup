@@ -33,6 +33,7 @@
 #                           c4raven-clear-plugin's releases/)
 #   ROCKY_REPOS             Rocky package mirror
 set -euo pipefail
+umask 022   # the installed files must be readable by the raven user
 
 : "${PKG_VERSION:?Set PKG_VERSION, e.g. PKG_VERSION=2.5.24 ./tools/build-offline-el9.sh}"
 case "$PKG_VERSION" in

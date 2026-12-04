@@ -107,6 +107,7 @@
 #                         amd64/i386 only, every other arch is on
 #                         ports.ubuntu.com)
 set -euo pipefail
+umask 022   # the installed files must be readable by the raven user
 
 : "${PKG_VERSION:?Set PKG_VERSION, e.g. PKG_VERSION=2.3.0 ./tools/build-offline.sh}"
 SUITES="${SUITES:-noble questing resolute}"
