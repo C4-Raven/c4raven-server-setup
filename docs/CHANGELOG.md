@@ -5,6 +5,42 @@ repo, plus the [c4raven-server](https://github.com/C4-Raven/c4raven-server)
 backend and [c4raven-ui](https://github.com/C4-Raven/c4raven-ui) frontend
 they deploy.
 
+## 2.5.24 (5 December 2026)
+
+### Security
+
+- **The default admin password only lets you change it.** The first
+  administrator must set a new password at the first sign-in, but until then
+  a session signed in with the default password could still change things,
+  such as adding another administrator. Those requests are now refused before
+  they run, and the default password is no longer accepted for device
+  enrollment, streaming, MQTT, video or Mumble. If a server was reachable by
+  others before its first password was changed, check its list of users.
+
+### Added
+
+- **Rocky / Alma / RHEL 9 downloads**, with and without internet, both with
+  the updater (`c4raven-update`). See [Rocky / RHEL 9](rocky-el9.md).
+- **Raven in a container**, with Podman or Docker. It runs on any 64-bit x86
+  processor, so a VM's processor type does not have to be `host`. See
+  [Raven in containers](containers.md).
+- **Federation Hub on Podman, and on processors without AVX.** There it uses
+  MongoDB 4.4, which no longer gets security updates: it needs a password and
+  is not reachable from the network. Setting the VM's processor type to
+  `host` is still better where you can.
+
+### Changed
+
+- **The first administrator account is named `Admin`** in every installer.
+  Servers that already have `administrator` keep it.
+
+### Fixed
+
+- **Raven's services start on Rocky 9 with SELinux enforcing.** The log folder
+  had the wrong label; `c4raven-update` repairs it on servers that have it.
+- **A Federation Hub keeps its container engine and MongoDB version** when the
+  installer runs again, so a second hub can't open the same database.
+
 ## 2.5.23 (27 November 2026)
 
 ### Fixed
