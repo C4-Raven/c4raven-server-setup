@@ -78,7 +78,7 @@ own=""
 tak_check_raven_ports $own || { echo "Nothing was changed." >&2; exit 1; }
 RAVEN_UI_PORT=$(tak_pick_ui_port "${RAVEN_UI_PORT:-}") || { echo "Nothing was changed." >&2; exit 1; }
 if [ -n "${RAVEN_ADMIN_CREATE:-}" ]; then RAVEN_ADMIN_CREATE=$(as_bool "$RAVEN_ADMIN_CREATE")
-else RAVEN_ADMIN_CREATE=$(yes_no "Create the first Raven web admin account ('administrator')?" y); fi
+else RAVEN_ADMIN_CREATE=$(yes_no "Create the first Raven web admin account ('Admin')?" y); fi
 if [ -n "${RAVEN_TAK_LOGIN_ENABLE:-}" ]; then RAVEN_TAK_LOGIN_ENABLE=$(as_bool "$RAVEN_TAK_LOGIN_ENABLE")
 else RAVEN_TAK_LOGIN_ENABLE=$(yes_no "Let TAK accounts sign in to the web UI (TAK admins become Raven admins)?" y); fi
 if [ -n "${RAVEN_MAP_ENABLE:-}" ]; then RAVEN_MAP_ENABLE=$(as_bool "$RAVEN_MAP_ENABLE")

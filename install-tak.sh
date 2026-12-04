@@ -449,7 +449,7 @@ ih_answers_set "$ANSWERS_FILE" RAVEN_TAK_LOGIN_ENABLE "$TAK_LOGIN"
 CREATE_ADMIN=""
 if [ -z "${RAVEN_CREATE_ADMIN+x}" ] && has_answer RAVEN_CREATE_ADMIN; then
   CREATE_ADMIN=$(answer RAVEN_CREATE_ADMIN)
-elif ask_yn "Create a new Raven admin account for the web UI ('administrator'; you set its password at the first sign-in)?" RAVEN_CREATE_ADMIN; then
+elif ask_yn "Create a new Raven admin account for the web UI ('Admin'; you set its password at the first sign-in)?" RAVEN_CREATE_ADMIN; then
   CREATE_ADMIN=true
 else
   CREATE_ADMIN=false
@@ -674,7 +674,8 @@ run_as_app "curl -fsSL $CURL_RETRY '$REPO_RAW/seed_admin.py' -o '$APP_HOME/seed_
 SEED_ARGS=""
 [ "$CREATE_ADMIN" = true ] || SEED_ARGS="--disable-default"
 SEEDED=0
-run_as_app "cd '$APP_HOME/c4raven-server' && $FLASK_ENV poetry run python '$APP_HOME/seed_admin.py' $SEED_ARGS" || SEEDED=$?
+SEED_OUT=$(run_as_app "cd '$APP_HOME/c4raven-server' && $FLASK_ENV poetry run python '$APP_HOME/seed_admin.py' $SEED_ARGS") || SEEDED=$?
+printf '%s\n' "$SEED_OUT"
 
 # ---------------------------------------------------------------------------
 # Final health check
@@ -736,7 +737,7 @@ echo "${GREEN}Setup complete. Raven is running on top of TAK Server ${TAK_VERSIO
 echo "${GREEN}Web UI: $UI_URL${NC}"
 if [ "$CREATE_ADMIN" = true ]; then
   case "$SEEDED" in
-    0) echo "${GREEN}First login: username 'administrator', password 'password' -- you'll be required to set a real password immediately.${NC}" ;;
+    0) echo "${GREEN}$(ih_first_login "$SEED_OUT")${NC}" ;;
     3) echo "${YELLOW}Existing accounts were left untouched -- log in with your usual administrator credentials.${NC}" ;;
   esac
 fi

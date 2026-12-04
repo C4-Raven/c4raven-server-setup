@@ -746,14 +746,15 @@ EOF
     ih_fedhub_guide
 
     # -------------------------------------------------------------------
-    # First admin account. The server creates `administrator`/`password`
+    # First admin account. The server creates `Admin`/`password`
     # itself on first start; seed_admin.py makes that account change its
     # password on first login (or creates it that way if it doesn't exist
     # yet). Exit 3 = real accounts already exist, nothing touched.
     # -------------------------------------------------------------------
     echo "Hardening the first administrator account..."
     SEEDED=0
-    raven_exec "python '$PKGDATA/seed_admin.py'" || SEEDED=$?
+    SEED_OUT=$(raven_exec "python '$PKGDATA/seed_admin.py'") || SEEDED=$?
+    printf '%s\n' "$SEED_OUT"
 
     # -------------------------------------------------------------------
     # Bundled ATAK plugin(s) (offline build): publish into the package repo
@@ -808,7 +809,7 @@ EOF
       echo "Web UI: https://$(hostname -I | awk '{print $1}')"
     fi
     case "$SEEDED" in
-      0) echo "First login: username 'administrator', password 'password' -- you'll be required to set a real password immediately." ;;
+      0) echo "$(ih_first_login "$SEED_OUT")" ;;
       3) echo "Existing accounts were left untouched -- log in with your usual administrator credentials." ;;
       *)
         if offline; then

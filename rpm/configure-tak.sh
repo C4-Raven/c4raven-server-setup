@@ -495,13 +495,16 @@ EOF
   fi
 
   # --- 12. First web admin account ---------------------------------------
-  local seeded=skip
-  if is_true "$RAVEN_ADMIN_CREATE"; then
-    seeded=0
-    raven_exec "python '$PKGDATA/seed_admin.py'" || seeded=$?
-  fi
+  # The server makes its default account either way; without a Raven admin it
+  # is switched off, unless nobody at all could sign in then.
+  local seeded=0 seed_out first_login seed_args=--disable-default
+  if is_true "$RAVEN_ADMIN_CREATE" || ! is_true "$RAVEN_TAK_LOGIN_ENABLE"; then seed_args=""; fi
+  seed_out=$(raven_exec "python '$PKGDATA/seed_admin.py' $seed_args") || seeded=$?
+  printf '%s\n' "$seed_out"
+  first_login=$(ih_first_login "$seed_out")
+  if [ "$seeded" = 0 ] && [ -z "$first_login" ]; then seeded=skip; fi
 
-  print_summary "$ui_port" "$public_host" "$seeded"
+  print_summary "$ui_port" "$public_host" "$seeded" "$first_login"
 }
 
 # ---------------------------------------------------------------------------
@@ -867,16 +870,16 @@ check_migrations() {
 }
 
 print_summary() {
-  local ui_port="$1" host="$2" seeded="$3" url
+  local ui_port="$1" host="$2" seeded="$3" first_login="$4" url
   url="https://$host"
   [ "$ui_port" = 443 ] || url="$url:$ui_port"
   echo
   echo "Setup complete. Raven is running on top of TAK Server ${TAK_VERSION:-}."
   echo "Web UI: $url"
   case "$seeded" in
-    0) echo "First login: 'administrator' / 'password' -- you must set a real password at once." ;;
+    0) echo "$first_login" ;;
     3) echo "Existing Raven accounts were left untouched." ;;
-    skip) echo "No Raven admin account was created. TAK admins can sign in when RAVEN_TAK_LOGIN_ENABLE is on." ;;
+    skip) echo "The default Raven admin account is switched off. TAK admins sign in with their TAK accounts." ;;
     *) echo "Could not check the administrator account (seed_admin.py exit $seeded); re-run c4raven-tak-setup once raven is up." ;;
   esac
   echo "TAK Server was not restarted or reconfigured. EUDs keep connecting to TAK."

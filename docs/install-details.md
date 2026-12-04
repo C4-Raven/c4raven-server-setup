@@ -355,14 +355,14 @@ cd c4raven-updater
 schema is at the latest migration, the login settings (no secrets), each
 account's flags, a scripted login straight to the backend and through
 nginx, the nginx sites and certificates, and recent errors. It tests
-`administrator` / `password` unless you set `LOGIN_USER` and
-`LOGIN_PASS`.
+the first administrator (`Admin`, or `administrator` on older servers) with
+the default password unless you set `LOGIN_USER` and `LOGIN_PASS`.
 
 `finish-install.sh` walks the install in order and repairs only what is
 missing or broken: backend, `config.yml`, the PostgreSQL role and
 database, migrations, the CA, mediamtx, the nginx sites, the web UI,
-RabbitMQ, the secrets file, the systemd units, and finally an
-`administrator` login test. It never drops the database and never
+RabbitMQ, the secrets file, the systemd units, and finally a login test
+of the first administrator. It never drops the database and never
 regenerates an existing CA, `config.yml` or nginx site. The updater's
 `update.sh` runs it by itself when it finds an install that never
 finished.
@@ -685,10 +685,12 @@ from source. Like c4raven-updater, it always pulls the latest `main`.
   maintain. Not meant to be used standalone.
 - **`seed_admin.py`** — run automatically at the end of both installs.
   The server creates its own first administrator the first time it starts
-  on an empty database (`administrator` / `password`); this script makes
-  that account set a real password on first login (or creates it that way
-  if the server hasn't yet). Leaves the database alone — exit 3 — if any
-  other accounts already exist, so it's safe to keep around. Can also be
+  on an empty database (`Admin` / `password`; `administrator` before v2.5.24,
+  and existing servers keep that name). This script makes sure an account
+  still on that default password must set a real one on first login (or
+  creates it that way if the server hasn't yet), and prints which account to
+  sign in with. Leaves the database alone — exit 3 — once the password was
+  changed, so it's safe to keep around. Can also be
   run by hand as the `raven` user:
   `cd /crw/raven/c4raven-server && FLASK_APP=raven.app RAVEN_DATA_FOLDER=/crw/raven/data poetry run python /crw/raven/seed_admin.py`
   (`/opt/raven` on a server installed before the move, or from a package)
