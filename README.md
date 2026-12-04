@@ -174,10 +174,10 @@ cd c4raven-server-offline_<version>_<release>_amd64
 sudo ./install.sh
 ```
 
-### Docker
+### Podman or Docker
 
-Raven needs systemd, so it runs in a systemd container rather than a
-single-process image. See [Running in Docker](docs/install-details.md#running-in-docker).
+`docker/build-server-image.sh` and `docker/run-server.sh` run the whole server
+in one container. See [Raven in containers](docs/containers.md).
 
 ## Federation Hub
 
