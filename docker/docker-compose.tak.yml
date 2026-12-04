@@ -15,16 +15,22 @@
 #     docker/setup-tak-docker.sh
 #     docker compose -f docker/docker-compose.tak.yml --env-file docker/.env up -d
 #
+# With podman: the same, as root, with podman-compose (EPEL 9) in place of
+# "docker compose"; setup-tak-docker.sh prints the commands.
+#
 # Every Raven role shares the web container's network namespace, so the
 # loopback addresses of a package install (8081 API, 5672 RabbitMQ, 9997
 # mediamtx API) hold. Raven publishes only its UI port and the video ports;
 # none of TAK's (8089, 8443, 8444, 8446, 9000, 9001).
+#
+# ":z" is the SELinux label containers may read (shared, so TAK's own
+# containers keep their access); it does nothing without SELinux.
 
 name: c4raven-tak
 
 x-raven: &raven
   image: ${RAVEN_IMAGE:-c4raven-tak:latest}
-  restart: unless-stopped
+  restart: ${RAVEN_RESTART:-unless-stopped}
   network_mode: "service:web"
   depends_on: [web]
   environment: &raven-env
@@ -43,15 +49,15 @@ x-raven: &raven
     RAVEN_RABBITMQ_USERNAME: guest
     RAVEN_RABBITMQ_PASSWORD: guest
   volumes: &raven-volumes
-    - ${RAVEN_DATA_DIR:?}:/opt/raven/data
+    - ${RAVEN_DATA_DIR:?}:/opt/raven/data:z
     - helper-run:/run/raven-tak-helper
-    - ${TAK_DIR:?}/certs/files:/opt/tak/certs/files:ro
-    - ${TAK_DIR:?}/version.txt:/opt/tak/version.txt:ro
+    - ${TAK_DIR:?}/certs/files:/opt/tak/certs/files:ro,z
+    - ${TAK_DIR:?}/version.txt:/opt/tak/version.txt:ro,z
 
 services:
   web:
     image: ${RAVEN_IMAGE:-c4raven-tak:latest}
-    restart: unless-stopped
+    restart: ${RAVEN_RESTART:-unless-stopped}
     command: ["web"]
     depends_on:
       raven-db:
@@ -90,11 +96,11 @@ services:
     <<: *raven
     command: ["nginx"]
     volumes:
-      - ${RAVEN_DATA_DIR:?}:/opt/raven/data:ro
+      - ${RAVEN_DATA_DIR:?}:/opt/raven/data:ro,z
 
   helper:
     image: ${RAVEN_IMAGE:-c4raven-tak:latest}
-    restart: unless-stopped
+    restart: ${RAVEN_RESTART:-unless-stopped}
     command: ["helper"]
     network_mode: none
     environment:
@@ -103,22 +109,22 @@ services:
     volumes:
       - helper-run:/run/raven-tak-helper
       - helper-state:/var/lib/raven-tak-helper
-      - ${TAK_DIR:?}/certs:/opt/tak/certs
-      - ${TAK_DIR:?}/version.txt:/opt/tak/version.txt:ro
+      - ${TAK_DIR:?}/certs:/opt/tak/certs:z
+      - ${TAK_DIR:?}/version.txt:/opt/tak/version.txt:ro,z
 
   rabbitmq:
-    image: ${RABBITMQ_IMAGE:-rabbitmq:3.13}
-    restart: unless-stopped
+    image: ${RABBITMQ_IMAGE:-docker.io/library/rabbitmq:3.13}
+    restart: ${RAVEN_RESTART:-unless-stopped}
     network_mode: "service:web"
     depends_on: [web]
     volumes:
-      - ../rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
-      - ./rabbitmq_enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
+      - ../rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro,z
+      - ./rabbitmq_enabled_plugins:/etc/rabbitmq/enabled_plugins:ro,z
       - rabbitmq-data:/var/lib/rabbitmq
 
   raven-db:
-    image: ${POSTGRES_IMAGE:-postgres:16-bookworm}
-    restart: unless-stopped
+    image: ${POSTGRES_IMAGE:-docker.io/library/postgres:16-bookworm}
+    restart: ${RAVEN_RESTART:-unless-stopped}
     environment:
       POSTGRES_USER: raven
       POSTGRES_PASSWORD: ${RAVEN_DB_PASSWORD:?}

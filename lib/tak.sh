@@ -117,10 +117,16 @@ _tak_priv() {
   fi
 }
 
+# The engine TAK's container runs on (TAK_ENGINE, set by tak_detect). Podman
+# shows a root container only to root.
+_tak_engine() {
+  if [ "${TAK_ENGINE:-docker}" = podman ]; then _tak_priv podman "$@"; else docker "$@"; fi
+}
+
 # Run as the TAK user, or inside TAK's container for the Docker release.
 _tak_as_tak() {
   if [ "${TAK_PKG:-}" = docker ] && [ -n "${TAK_CONTAINER:-}" ]; then
-    docker exec -i "$TAK_CONTAINER" "$@"
+    _tak_engine exec -i "$TAK_CONTAINER" "$@"
   elif [ -n "${IH_ROOT:-}" ] || [ "${TAK_RUNAS:-}" = self ]; then
     "$@"
   elif [ "$(id -u)" -eq 0 ]; then
@@ -216,20 +222,22 @@ tak_detect() {
 
   # The Docker release: a running takserver-<version> container (not the
   # takserver-db one). Its /opt/tak is a bind mount of the unzipped release.
-  if [ "$TAK_PKG" = none ] && command -v docker >/dev/null 2>&1; then
-    line=$(docker ps --format '{{.Names}} {{.Image}}' 2>/dev/null \
-           | awk '$1 !~ /-db/ && $2 !~ /takserver-db/ && ($2 ~ /^takserver(:|$)/ || $1 ~ /^takserver(-[0-9].*)?$/) { print; exit }' || true)
+  for TAK_ENGINE in docker podman; do
+    { [ "$TAK_PKG" = none ] && command -v "$TAK_ENGINE" >/dev/null 2>&1; } || continue
+    line=$(_tak_engine ps --format '{{.Names}} {{.Image}}' 2>/dev/null \
+           | awk '{ i = $2; sub(/^.*\//, "", i) } $1 !~ /-db/ && i !~ /^takserver-db/ && (i ~ /^takserver(:|$)/ || $1 ~ /^takserver(-[0-9].*)?$/) { print; exit }' || true)
     if [ -n "$line" ]; then
       TAK_PKG=docker
       TAK_CONTAINER=${line%% *}
       TAK_SERVICE_ACTIVE=yes
       TAK_EXEC_HOME=/opt/tak
-      p=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/opt/tak"}}{{.Source}}{{end}}{{end}}' "$TAK_CONTAINER" 2>/dev/null || true)
+      p=$(_tak_engine inspect -f '{{range .Mounts}}{{if eq .Destination "/opt/tak"}}{{.Source}}{{end}}{{end}}' "$TAK_CONTAINER" 2>/dev/null || true)
       [ -n "$p" ] && [ -z "${RAVEN_TAK_HOME:-}" ] && home=$p
       pkgver=${line##*:}
       [ "$pkgver" = "$line" ] && pkgver=""
+      break
     fi
-  fi
+  done
 
   if _tak_priv test -f "$home/CoreConfig.xml" || _tak_priv test -f "$home/CoreConfig.example.xml" \
      || _tak_priv test -f "$home/certs/makeCert.sh"; then

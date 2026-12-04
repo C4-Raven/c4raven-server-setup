@@ -369,9 +369,13 @@ finished.
 
 ### Running in Docker
 
+To run Raven in a container, use the images in
+[Raven in containers](containers.md). The rest of this section is for running
+one of the normal installers inside a container, as the tests do.
+
 The stack is a set of systemd services (PostgreSQL, RabbitMQ, nginx,
 mediamtx and the five Raven units), so the container has to run systemd
-as PID 1. There is no single-process image. Start from an image whose
+as PID 1. Start from an image whose
 `CMD` is `/sbin/init` and give it what systemd needs. The test matrix
 uses these images, in [`tests/images/`](../tests/images):
 

@@ -20,7 +20,7 @@
 set -euo pipefail
 
 DATA="${RAVEN_DATA_FOLDER:-/opt/raven/data}"
-SHARE=/usr/share/c4raven-tak
+SHARE=/usr/share/c4raven-setup
 CONF="$DATA/config.yml"
 # The web UI's and mediamtx's TLS pair (lib/tak.sh tak_web_cert; no Raven CA)
 CERT="$DATA/tak/web.pem"
@@ -28,28 +28,8 @@ KEY="$DATA/tak/web.key"
 SRC=/opt/raven/c4raven-server
 UI_PORT="${RAVEN_UI_PORT:-443}"
 
-say() { printf 'c4raven-tak: %s\n' "$*" >&2; }
-
-as_raven() {
-  if [ "$(id -u)" -eq 0 ]; then
-    setpriv --reuid=raven --regid=raven --init-groups -- "$@"
-  else
-    "$@"
-  fi
-}
-
-wait_for() {  # DESC CMD... -- up to 10 minutes
-  local desc=$1 i; shift
-  for i in $(seq 1 300); do
-    if "$@" >/dev/null 2>&1; then return 0; fi
-    [ "$i" = 1 ] && say "waiting for $desc..."
-    sleep 2
-  done
-  say "gave up waiting for $desc"
-  return 1
-}
-
-raven_up() { curl -fsS -o /dev/null http://127.0.0.1:8081/api/health; }
+# shellcheck source=docker/entrypoint-common.sh
+. "$SHARE/docker/entrypoint-common.sh"
 
 # The settings docker-compose passes, written into config.yml (which
 # otherwise wins over the environment).
