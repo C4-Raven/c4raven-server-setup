@@ -81,6 +81,8 @@ RUN apt-get update \
 
 COPY --from=backend /opt/raven/c4raven-server /opt/raven/c4raven-server
 COPY --from=ui /src/c4raven-ui/dist/ /var/www/html/raven/
+# GPLv3: the web UI's source, LICENSE and NOTICE go with the built files
+COPY c4raven-ui/ /usr/share/c4raven-ui-source/
 COPY --from=mediamtx /opt/mediamtx /opt/raven/mediamtx
 COPY setup/ /usr/share/c4raven-setup/
 COPY setup/docker/nginx.conf /etc/nginx/nginx.conf

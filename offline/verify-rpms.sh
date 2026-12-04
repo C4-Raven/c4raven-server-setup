@@ -19,9 +19,13 @@ done
 
 # One line per package: "<file>: digests signatures OK". An unsigned package
 # says only "digests OK", so it is not enough to look for "OK".
-BAD=$(find "$REPO" -maxdepth 1 -name '*.rpm' ! -name 'c4raven-server-*' -print0 | sort -z \
-  | LC_ALL=C xargs -0 rpmkeys --define "_dbpath $DB" --checksig 2>/dev/null \
-  | grep -v ': digests signatures OK$' || true)
+OUT=$(find "$REPO" -maxdepth 1 -name '*.rpm' ! -name 'c4raven-server-*' -print0 | sort -z \
+  | LC_ALL=C xargs -0 rpmkeys --define "_dbpath $DB" --checksig 2>/dev/null || true)
+BAD=$(grep -v ': digests signatures OK$' <<< "$OUT" || true)
+# One good line per package, or the check itself failed.
+WANT=$(find "$REPO" -maxdepth 1 -name '*.rpm' ! -name 'c4raven-server-*' | wc -l)
+GOOD=$(grep -c ': digests signatures OK$' <<< "$OUT" || true)
+[ "$GOOD" = "$WANT" ] || BAD="${BAD:-only $GOOD of $WANT packages could be checked}"
 if [ -n "$BAD" ]; then
   echo "These packages are not signed by a key in $KEYS:" >&2
   printf '%s\n' "$BAD" | sed 's/^/  /' >&2

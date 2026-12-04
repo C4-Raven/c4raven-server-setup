@@ -80,7 +80,11 @@ sudo podman start c4raven
 A container whose PostgreSQL is a newer major version than the one that made
 the database stops with a message and changes nothing. Start the previous
 image (`RAVEN_IMAGE=localhost/c4raven-server:<version>`), which made the dump
-above, and restore that dump into a new volume.
+above, and copy `/data/backup/raven.dump` out of the volume. Then, in the same
+volume, rename the old database folder (`/data/postgres/<old version>`), start
+the new image, and restore the dump with `pg_restore`. Keep the volume: it also
+holds the certificate authority, and a new volume would mean enrolling every
+device again.
 
 ## Processor types
 

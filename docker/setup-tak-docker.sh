@@ -147,7 +147,7 @@ cat << EOF
 
 Ready. Build the image (once per version) and start Raven:
 
-    ${SUDO}docker/build-tak-image.sh
+    ${SUDO}RAVEN_ENGINE=$(engine_is_podman "$TAK_ENGINE" && echo podman || echo docker) docker/build-tak-image.sh
     ${SUDO}$COMPOSE -f docker/docker-compose.tak.yml --env-file docker/.env up -d
 $([ -z "$SUDO" ] || echo "    sudo systemctl enable podman-restart.service   # start again after a reboot")
 

@@ -233,7 +233,7 @@ health_check() {
 }
 
 main() {
-  local arg domain ip
+  local arg domain ip log first
   for arg in "$@"; do
     case "$arg" in
       -y|--yes) ASK=0 ;;
@@ -266,7 +266,10 @@ main() {
   step "Setting up the server (about 10 minutes: it builds the backend and the web UI)"
   # What was asked or set is in setup.conf now; the environment would keep
   # winning over it either way.
-  c4raven-setup
+  log=$(mktemp)
+  c4raven-setup 2>&1 | tee "$log"
+  first=$(sed -n 's/^ *First login: *//p' "$log" | tail -n 1)
+  rm -f "$log"
   step "Installing the updater"
   install_updater
   echo "Installed in $UPDATER_DIR."
@@ -282,7 +285,7 @@ main() {
   echo
   echo "C4 Raven @VERSION@ is running."
   echo "  Web UI:          https://${domain:-$ip}"
-  echo "  First login:     Admin / password (until you have set your own)"
+  [ -z "$first" ] || echo "  First login:     $first"
   echo "  Update later:    c4raven-update   (as your normal user; it asks for sudo)"
   echo "  Change answers:  sudo c4raven-setup --edit"
   echo "  Federation Hub:  bash $UPDATER_DIR/install-fedhub.sh"

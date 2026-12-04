@@ -18,8 +18,7 @@
 #   * anywhere, as a normal user: in an unprivileged Rocky 9 root (bwrap, see
 #     lib/el9_sandbox.sh), which is downloaded and kept in BUILD_DIR/rootfs
 #   * on an EL9 machine or container, as root: directly
-# Sources are fetched outside it, where the git credentials are (the repos are
-# private). Needs git, curl, python3, rsync, bwrap, ~10 GB and the internet.
+# Sources are fetched outside it, with any git credentials you have. Needs git, curl, python3, rsync, bwrap, ~10 GB and the internet.
 # Builds only for this machine's architecture.
 #
 # Optional overrides:

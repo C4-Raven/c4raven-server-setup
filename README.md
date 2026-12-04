@@ -93,7 +93,7 @@ GPL-3.0. See [License](#license).
 
 | | |
 | --- | --- |
-| **System** | A fresh Ubuntu 24.04, 25.10 or 26.04 server (amd64). Rocky / Alma / RHEL 9 and arm64 are untested. |
+| **System** | A fresh Ubuntu 24.04, 25.10 or 26.04 server (amd64). Or Rocky / Alma / RHEL 9 (x86_64). arm64 is untested. |
 | **Disk** | At least **20 GB free**. The install itself takes about 4–5 GB (about 2–2.5 GB from the offline bundle); the rest is room for video recordings, data packages and the database. Allow more if you record video. |
 | **Memory** | 4 GB recommended. The web UI build alone needs about 2 GB free. |
 | **User** | A normal user with `sudo`, not `root`. |
@@ -122,14 +122,23 @@ sudo apt install ./c4raven-server_*_all.deb
 On Ubuntu 24.04, install Node.js 22 first
 ([how](docs/install-details.md#option-1-deb-package)).
 
-### Rocky / Alma / RHEL 9 (untested)
+### Rocky / Alma / RHEL 9
+
+Download one of these from
+[Releases](https://github.com/C4-Raven/c4raven-server-setup/releases); both
+include the updater:
+
+- **With internet:** `c4raven-server-online_*_el9.tar.gz`
+- **Without internet:** `c4raven-server-offline_*_el9_x86_64.tar`
 
 ```
-sudo ./rpm/c4raven-el9-repos.sh
-sudo dnf install ./c4raven-server-*.el9.*.rpm
+tar -xf <the file you downloaded>
+cd c4raven-server-*/
+sudo ./install.sh
 ```
 
-Read [Rocky / RHEL 9 notes](docs/rocky-el9.md) first.
+More in the [Rocky / RHEL 9 notes](docs/rocky-el9.md). To run Raven in Podman or
+Docker instead, see [Raven in containers](docs/containers.md).
 
 ### On top of an existing TAK Server
 

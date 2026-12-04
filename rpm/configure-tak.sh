@@ -550,6 +550,7 @@ install_backend() {
     mv -T "$APP_HOME/venv.new" "$APP_HOME/venv"
     return 0
   fi
+  cd /   # poetry fails in a folder the app user can't read (/root, a 0700 home)
   if [ ! -d "$APP_HOME/c4raven-server" ]; then
     run_as_app "git clone https://github.com/C4-Raven/c4raven-server.git '$APP_HOME/c4raven-server'"
   fi
