@@ -718,10 +718,15 @@ if [ "${RAVEN_SELINUX_FIXUP,,}" = "true" ] && command -v selinuxenabled >/dev/nu
     # default_t, which httpd_t cannot read; cert_t it can.
     semanage fcontext -a -t cert_t '/opt/raven/data/ca(/.*)?' 2>/dev/null \
       || semanage fcontext -m -t cert_t '/opt/raven/data/ca(/.*)?' 2>/dev/null || true
+    # systemd itself opens the services' log file (StandardOutput=append:), and
+    # its policy lets it write var_log_t but not /opt's usr_t: every Raven
+    # service would stop with status=209/STDOUT.
+    semanage fcontext -a -t var_log_t '/opt/raven/data/logs(/.*)?' 2>/dev/null \
+      || semanage fcontext -m -t var_log_t '/opt/raven/data/logs(/.*)?' 2>/dev/null || true
   fi
 
   if command -v restorecon >/dev/null 2>&1; then
-    restorecon -RF /opt/raven/data/ca 2>/dev/null || true
+    restorecon -RF /opt/raven/data/ca /opt/raven/data/logs 2>/dev/null || true
     # /var/www/html(/.*)? is httpd_sys_content_t in the shipped policy even
     # though EL's nginx doesn't use it, so this is just a relabel of what we
     # created above.

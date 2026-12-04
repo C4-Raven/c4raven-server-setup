@@ -111,7 +111,7 @@ units.
 ## SELinux
 
 This is the one most likely to cost you an afternoon. EL9 is Enforcing
-out of the box and three separate things bite:
+out of the box and four separate things bite:
 
 1. **`httpd_can_network_connect` is off by default.** nginx (`httpd_t`)
    may not open outbound sockets at all, so every `proxy_pass` to
@@ -133,8 +133,11 @@ out of the box and three separate things bite:
    it to, so nginx 403s every asset — and that is true again after every
    rsync of a new UI build. The CA's cert and key live under `/opt`,
    which `httpd_t` cannot read either; they are labelled `cert_t`.
+4. **The log folder.** systemd opens the services' log file itself and may
+   not write files labelled like the rest of `/opt`, so every Raven service
+   would stop with `status=209/STDOUT`. The folder is labelled `var_log_t`.
 
-The setup script does all three (`setsebool -P`, `semanage port`,
+The setup script does all four (`setsebool -P`, `semanage port`,
 `semanage fcontext` + `restorecon`) when `RAVEN_SELINUX_FIXUP=true`,
 which is the default. Checking by hand:
 
