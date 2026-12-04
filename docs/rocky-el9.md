@@ -240,8 +240,9 @@ folder and on USB drives. Running the same version again repairs an install.
   newer 9.x than the one the bundle was built on works. On an older 9.x, some of
   the machine's packages are upgraded along with the dependency that needs it.
 - An enabled module stream (`postgresql:16`, `nginx:1.24`) does not hide the
-  bundled packages (`module_hotfixes=1`). `postgis` and `ffmpeg-free` are
-  optional: if one cannot be installed, the install carries on without it.
+  bundled packages (`module_hotfixes=1`). `postgis`, `ffmpeg-free`
+  and certbot are optional: if one cannot be installed, the install goes on
+  without it.
 - **Trust:** every Rocky, EPEL and RabbitMQ package is checked against its
   project's signing key when the bundle is built and again before installing. The
   keys are in `keys/` and are not added to the system. `c4raven-server` itself is

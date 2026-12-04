@@ -11,10 +11,11 @@ ok "no network"
 rpm -qa | sort > /root/before
 export RAVEN_SKIP_SYSTEMD_CHECK=1 RAVEN_SKIP_SETUP=1
 bash /bundle/install.sh < /dev/null
-rpm -q c4raven-server nginx nginx-mod-stream postgresql-server rabbitmq-server certbot python3.12 policycoreutils-python-utils
+rpm -q c4raven-server nginx nginx-mod-stream postgresql-server rabbitmq-server python3.12 policycoreutils-python-utils
 ok "packages installed"
-rpm -q ffmpeg-free >/dev/null && ok "ffmpeg-free installed" || echo "ok - (without ffmpeg-free)"
-rpm -q postgis >/dev/null && ok "postgis installed" || echo "ok - (without postgis)"
+for p in ffmpeg-free postgis python3-certbot-nginx; do
+  if rpm -q $p >/dev/null; then ok "$p installed"; else ok "WITHOUT $p"; fi
+done
 rpm -qa | sort > /root/after
 rpm -Va --nofiles --nodigest && ok "no broken dependencies"
 # Anything of the machine's own that was replaced: upgrades and downgrades.

@@ -56,7 +56,14 @@ die() { echo "error: $*" >&2; exit 1; }
 # Build tools on EL9, beyond what a minimal system has.
 BUILD_PKGS=(git-core gcc gcc-c++ make binutils python3.12 python3.12-devel libpq-devel
             libffi-devel openssl-devel nodejs npm rpm-build systemd-rpm-macros
-            createrepo_c unzip findutils diffutils tar gzip xz rsync)
+            createrepo_c dnf-plugins-core unzip findutils diffutils tar gzip xz rsync)
+
+# On a machine at an older 9.x, installing Raven upgrades some of the system's own
+# libraries, and dnf can only do that when every other installed package built
+# from the same source comes along. So all of these are in the bundle (not the
+# languages of glibc). tests/offline-el9.sh "older" shows what gets upgraded.
+FAMILIES='^(glibc|openssl|libselinux|libsemanage|libsepol|audit|acl|sqlite|policycoreutils|systemd|util-linux)-[0-9]'
+NOT_FAMILY='^glibc-(langpack|doc|benchtests)|-static$'
 
 # Packages the bundle leaves out: kernels and firmware come with every machine,
 # are most of a gigabyte, and nothing here can need a newer one.
@@ -118,18 +125,21 @@ on_el9() {
   B="$W/bundle/$NAME"
   rm -rf "$W/bundle"
   mkdir -p "$B/repo"
-  # Resolved against an EMPTY system, so the bundle holds the whole closure. The
-  # minimal install's own packages are in it too: on a machine at an older 9.x,
-  # a dependency that needs a newer glibc or openssl takes their siblings
-  # (glibc-langpack-*, openssl-fips-provider, systemd-udev, ...) up with it.
-  # Every package there must match its siblings' exact version.
+  # Resolved against an EMPTY system, so the bundle holds the whole closure, with
+  # the minimal install's own packages (see FAMILIES).
   ir="$W/installroot"
   rm -rf "$ir"; mkdir -p "$ir"
   local DNF=(dnf -y --installroot="$ir" --releasever=9 --setopt=install_weak_deps=0 --setopt=plugins=0
              --setopt=cachedir="$W/dnf-cache" install --downloadonly)
   "${DNF[@]}" --setopt=reposdir="$W/repos.d" --downloaddir="$B/repo" \
-    "$RPM" postgis ffmpeg-free @minimal-environment glibc-langpack-en glibc-all-langpacks > "$W/resolve.log" 2>&1 \
+    "$RPM" postgis ffmpeg-free python3-certbot-nginx @minimal-environment glibc-langpack-en glibc-all-langpacks > "$W/resolve.log" 2>&1 \
     || { tail -30 "$W/resolve.log" >&2; die "could not resolve the package's dependencies"; }
+  local Q=(dnf -q --setopt=reposdir="$W/repos.d" --setopt=cachedir="$W/dnf-cache")
+  "${Q[@]}" repoquery --repo=BaseOS --repo=AppStream --latest-limit=1 --arch="$ARCH,noarch" --qf '%{sourcerpm} %{name}' \
+    | awk -v fam="$FAMILIES" -v no="$NOT_FAMILY" '$1 ~ fam && $2 !~ no {print $2}' | sort -u > "$W/families"
+  [ -s "$W/families" ] || die "found no packages for FAMILIES"
+  xargs "${Q[@]}" download --arch="$ARCH" --arch=noarch --destdir="$B/repo" < "$W/families" > "$W/families.log" 2>&1 \
+    || { tail -20 "$W/families.log" >&2; die "could not download the related packages"; }
   find "$B/repo" -name '*.rpm' -printf '%f\n' | { grep -E "$NOT_BUNDLED" || true; } \
     | while IFS= read -r p; do rm -f "$B/repo/$p"; done
   # A modular build has no module metadata here, and dnf refuses to install it.
@@ -145,7 +155,7 @@ on_el9() {
   rm -rf "$ir"; mkdir -p "$ir" "$W/repos-check.d"
   printf '[c4raven-offline]\nname=offline\nbaseurl=file://%s\ngpgcheck=0\n' "$B/repo" > "$W/repos-check.d/offline.repo"
   "${DNF[@]}" --setopt=reposdir="$W/repos-check.d" --setopt=cachedir="$W/dnf-check" \
-    c4raven-server postgis ffmpeg-free > "$W/check.log" 2>&1 \
+    c4raven-server postgis ffmpeg-free python3-certbot-nginx > "$W/check.log" 2>&1 \
     || { tail -30 "$W/check.log" >&2; die "the bundle is missing packages"; }
   rm -rf "$ir" "$W/dnf-check"
 

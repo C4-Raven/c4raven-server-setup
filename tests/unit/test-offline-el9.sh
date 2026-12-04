@@ -50,6 +50,9 @@ else
   t_has "$out" "Nothing was changed" "before touching anything"
 fi
 src=$(cat "$INST")
+# /etc/os-release sets VERSION ("9.9 (Blue Onyx)") and more; reusing one of its
+# names after sourcing it once made every upgrade look like one to "9.9".
+t_eq "$(grep -cE '^(NAME|VERSION|ID|VARIANT|PRETTY_NAME)=' "$INST")" 0 "none of os-release's variable names are reused"
 t_has "$src" "--disablerepo='*'" "no repository configured on the machine is used"
 t_has "$src" "module_hotfixes=1" "an enabled module stream cannot hide the bundled packages"
 t_has "$src" "best=0" "a newer package already installed is acceptable"

@@ -10,7 +10,8 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VERSION="@VERSION@"
+# Not $VERSION: os-release, sourced below, sets that.
+BUNDLE_VERSION="@VERSION@"
 ARCH="@ARCH@"
 # The default home; a source install (install.sh) uses another one.
 APP_HOME=/opt/raven
@@ -53,9 +54,9 @@ esac
 # An older bundle over a newer install would run old setup on new data.
 HAVE=$(rpm -q --qf '%{VERSION}\n' c4raven-server 2>/dev/null | head -1) || HAVE=""
 if [ -n "$HAVE" ]; then
-  CMP=$(rpm --eval "%{lua: print(rpm.vercmp('$HAVE', '$VERSION'))}")
+  CMP=$(rpm --eval "%{lua: print(rpm.vercmp('$HAVE', '$BUNDLE_VERSION'))}")
   [ "$CMP" != 1 ] \
-    || die "C4 Raven $HAVE is installed, which is newer than this bundle ($VERSION). Nothing was changed."
+    || die "C4 Raven $HAVE is installed, which is newer than this bundle ($BUNDLE_VERSION). Nothing was changed."
 fi
 
 echo "Checking the bundle is intact..."
@@ -86,7 +87,7 @@ gpgcheck=0
 CONF
 cat > "$T/repos.d/c4raven-offline.repo" << CONF
 [c4raven-offline]
-name=C4 Raven $VERSION offline bundle
+name=C4 Raven $BUNDLE_VERSION offline bundle
 baseurl=file://$T/repo
 enabled=1
 gpgcheck=0
@@ -110,23 +111,25 @@ fi
 # cannot report failure; it is run below instead.
 export RAVEN_SETUP_DEFER=1
 
-if [ "$HAVE" = "$VERSION" ]; then
-  echo "C4 Raven $VERSION is already installed; reinstalling it to repair it."
+if [ "$HAVE" = "$BUNDLE_VERSION" ]; then
+  echo "C4 Raven $BUNDLE_VERSION is already installed; reinstalling it to repair it."
   "${DNF[@]}" reinstall c4raven-server || die "The packages could not be reinstalled (see above)."
 elif [ -n "$HAVE" ]; then
-  echo "Upgrading C4 Raven $HAVE to $VERSION. Config, certificates, database and uploads are kept."
+  echo "Upgrading C4 Raven $HAVE to $BUNDLE_VERSION. Config, certificates, database and uploads are kept."
 fi
 "${DNF[@]}" install c4raven-server || die "" \
   "The packages could not be installed (see above), and Raven was not set up." \
   "If dnf reports conflicts with packages this machine already has, please report" \
   "it with the output above."
 
-# Raven runs without these two: PostGIS is not used yet, ffmpeg-free only makes
-# stream thumbnails and YouTube restreams. They pull in many libraries, so they
-# must not be able to stop the install.
-for p in postgis ffmpeg-free; do
-  "${DNF[@]}" install "$p" \
-    || echo "WARNING: $p could not be installed (see above). Raven works without it." >&2
+# Raven runs without these: PostGIS is not used yet, ffmpeg-free only makes stream
+# thumbnails and YouTube restreams, and certbot needs the internet. They pull in
+# many libraries, so they must not be able to stop the install.
+for p in postgis ffmpeg-free python3-certbot-nginx; do
+  "${DNF[@]}" install "$p" > "$T/optional.log" 2>&1 || {
+    tail -5 "$T/optional.log" >&2
+    echo "WARNING: $p could not be installed (see above). Raven works without it." >&2
+  }
 done
 
 # The updater and its command (see README.txt). Beside, then swapped in.
@@ -154,5 +157,5 @@ c4raven-setup || die "" \
   "Otherwise fix the cause and re-run:  sudo $0"
 
 echo
-echo "C4 Raven $VERSION installed from the offline bundle."
+echo "C4 Raven $BUNDLE_VERSION installed from the offline bundle."
 echo "To update later, copy a newer bundle here and run:  sudo c4raven-update <bundle.tar>"

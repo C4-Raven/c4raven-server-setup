@@ -88,9 +88,14 @@ Recommends:     postgis
 Requires:       nginx
 # Debian: libnginx-mod-stream
 Requires:       nginx-mod-stream
-# EPEL 9
+# EPEL 9. Offline it has nothing to talk to, and its Python libraries are the
+# most likely to clash with a machine on another 9.x release.
+%if %{without offline}
 Requires:       certbot
 Requires:       python3-certbot-nginx
+%else
+Recommends:     python3-certbot-nginx
+%endif
 # Third-party: yum1.rabbitmq.com / yum2.rabbitmq.com (noarch), plus erlang from
 # EPEL 9. See rpm/c4raven-el9-repos.sh -- the repo must exist before dnf can
 # resolve this, which is why it can't be shipped inside the package.
