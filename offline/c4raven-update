@@ -1,0 +1,63 @@
+#!/bin/bash
+# c4raven-update -- update a C4 Raven server that was installed from the offline
+# bundle. Nothing here uses the network: new code comes from a newer bundle.
+#
+#   sudo c4raven-update BUNDLE.tar     install that bundle (or an unpacked one)
+#   sudo c4raven-update                find the newest bundle in this folder, your
+#                                      home folder or a USB drive, and ask first
+#   sudo c4raven-update --check-config only apply config and nginx fixes
+set -euo pipefail
+
+UPDATER=/usr/local/lib/c4raven-updater
+
+usage() { sed -n '2,/^set -/{/^set -/d;s/^# \{0,1\}//;p}' "$0"; }
+die() { printf '%s\n' "$@" >&2; exit 1; }
+
+case "${1:-}" in
+  -h|--help) usage; exit 0 ;;
+esac
+[ "$(id -u)" = 0 ] || die "Run as root: sudo c4raven-update $*"
+
+case "${1:-}" in
+  --check-config)
+    RAVEN_UPDATER_SELF_CHECK=0 exec bash "$UPDATER/update.sh" ;;
+  -*) usage >&2; exit 2 ;;
+esac
+
+INSTALLED=$(rpm -q --qf '%{VERSION}' c4raven-server 2>/dev/null) || INSTALLED=none
+BUNDLE=${1:-}
+if [ -z "$BUNDLE" ]; then
+  LOGIN_HOME=$(getent passwd "${SUDO_USER:-root}" | cut -d: -f6)
+  BUNDLE=$(find "$PWD" "$LOGIN_HOME" /run/media /media /mnt -maxdepth 4 -type f \
+             -name "c4raven-server-offline_*_el9_$(uname -m).tar" -printf '%f\t%p\n' 2>/dev/null \
+           | sort -V | tail -1 | cut -f2- || true)
+  [ -n "$BUNDLE" ] || die "Installed: C4 Raven $INSTALLED. No offline bundle found here, in $LOGIN_HOME or on a USB drive." \
+    "Copy a newer c4raven-server-offline_<version>_el9_$(uname -m).tar to this machine, then:" \
+    "    sudo c4raven-update <that file>"
+  echo "Installed: C4 Raven $INSTALLED"
+  echo "Found:     $BUNDLE"
+  read -r -p "Install it? [y/N] " answer || answer=n
+  case "$answer" in [yY]*) ;; *) exit 0 ;; esac
+fi
+
+if [ -d "$BUNDLE" ]; then
+  [ -f "$BUNDLE/install.sh" ] || die "$BUNDLE is not an unpacked offline bundle (no install.sh)."
+  exec bash "$BUNDLE/install.sh"
+fi
+[ -f "$BUNDLE" ] || die "No such file: $BUNDLE"
+
+# The checksum file travels beside the .tar; the bundle's contents are checked
+# by its own install.sh either way.
+SUMS=$(dirname "$BUNDLE")/SHA256SUMS
+if [ -f "$SUMS" ] && grep -q "  $(basename "$BUNDLE")\$" "$SUMS"; then
+  echo "Checking $(basename "$BUNDLE")..."
+  (cd "$(dirname "$BUNDLE")" && sha256sum --quiet --ignore-missing -c SHA256SUMS) \
+    || die "The bundle does not match SHA256SUMS; copy it again."
+fi
+
+T=$(mktemp -d /var/tmp/c4raven-update.XXXXXX)
+trap 'rm -rf "$T"' EXIT
+echo "Unpacking..."
+tar -xf "$BUNDLE" -C "$T" --strip-components=1 --no-same-owner
+[ -f "$T/install.sh" ] || die "$BUNDLE is not a C4 Raven offline bundle."
+bash "$T/install.sh"

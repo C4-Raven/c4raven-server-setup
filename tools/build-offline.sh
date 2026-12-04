@@ -82,6 +82,12 @@
 #                         backend change before it is pushed. Not for releases.
 #   PLUGIN_APK            plugin APK to bundle (default: the newest APK in
 #                         c4raven-clear-plugin's releases/ at its main tip)
+#   PLUGIN_SRC            what MANIFEST says PLUGIN_APK is (default: its path)
+#   PAYLOAD_ONLY=1        stop once the payload is staged in
+#                         $BUILD_DIR/offline-work/payload: no .deb, no apt
+#                         bundles, no apt/dpkg tools needed. This is how
+#                         tools/build-offline-el9.sh builds the same payload
+#                         on EL9.
 #   ALLOW_DEV_SIGNED_PLUGIN=1  accept a plugin not signed by the TAK Product
 #                         Center (it won't load on store/tak.gov ATAK)
 #   TARGET_ARCH           dpkg architecture to build for: amd64 or arm64
@@ -115,8 +121,15 @@ unset _p
 PY_VERSIONS="${PY_VERSIONS:-3.12 3.13 3.14}"
 
 # --- target architecture ------------------------------------------------
-command -v dpkg >/dev/null || { echo "error: missing build tool: dpkg" >&2; exit 1; }
-HOST_ARCH="$(dpkg --print-architecture)"
+PAYLOAD_ONLY="${PAYLOAD_ONLY:-0}"
+if command -v dpkg >/dev/null; then
+  HOST_ARCH="$(dpkg --print-architecture)"
+elif [ "$PAYLOAD_ONLY" = 1 ]; then
+  # An EL build host: same names dpkg would print.
+  case "$(uname -m)" in x86_64) HOST_ARCH=amd64 ;; aarch64) HOST_ARCH=arm64 ;; *) HOST_ARCH=$(uname -m) ;; esac
+else
+  echo "error: missing build tool: dpkg" >&2; exit 1
+fi
 TARGET_ARCH="${TARGET_ARCH:-$HOST_ARCH}"
 
 # Per-arch names for the three vocabularies this script has to speak: dpkg's
@@ -237,12 +250,13 @@ log() { printf '\n==> %s\n' "$*"; }
 die() { echo "error: $*" >&2; exit 1; }
 need() { command -v "$1" >/dev/null 2>&1 || die "missing build tool: $1"; }
 
-for t in git curl node corepack apt-get apt-ftparchive dpkg dpkg-deb objdump sha256sum python3; do need "$t"; done
+for t in git curl node corepack objdump sha256sum python3; do need "$t"; done
+[ "$PAYLOAD_ONLY" = 1 ] || for t in apt-get apt-ftparchive dpkg-deb; do need "$t"; done
 node -e '
   const [a, b] = process.versions.node.split(".").map(Number);
   process.exit((a === 20 && b >= 19) || (a === 22 && b >= 12) || a >= 23 ? 0 : 1);' \
   || die "Node.js 20.19+ is needed to build the UI (found $(node --version))"
-[ -r /usr/share/keyrings/ubuntu-archive-keyring.gpg ] \
+[ "$PAYLOAD_ONLY" = 1 ] || [ -r /usr/share/keyrings/ubuntu-archive-keyring.gpg ] \
   || die "missing /usr/share/keyrings/ubuntu-archive-keyring.gpg (apt install ubuntu-keyring)"
 
 find_python() {
@@ -687,7 +701,7 @@ log "CROW Remote Clear ATAK plugin"
 if [ -n "${PLUGIN_APK:-}" ]; then
   [ -f "$PLUGIN_APK" ] || die "no such APK: $PLUGIN_APK"
   APK_SRC="$PLUGIN_APK"
-  PLUGIN_SRC="$PLUGIN_APK"
+  PLUGIN_SRC="${PLUGIN_SRC:-$PLUGIN_APK}"
 else
   PLUGIN_SHA=$(git ls-remote "$PLUGIN_REPO" refs/heads/main | cut -f1)
   clone_at "$PLUGIN_REPO" "$PLUGIN_SHA" "$WORK/src/plugin"
@@ -738,6 +752,11 @@ cp "$APK_SRC" "$PAYLOAD/plugins/"
   echo "python       $PY_VERSIONS"
   echo "iconsets     $ICONSETS_SHA256"
 } > "$PAYLOAD/MANIFEST"
+
+if [ "$PAYLOAD_ONLY" = 1 ]; then
+  log "Payload staged in $PAYLOAD"
+  exit 0
+fi
 
 # One payload, one .deb per PACKAGES entry (c4raven-tak shares everything
 # but its maintainer scripts, units and Depends; see build-deb.sh).

@@ -163,7 +163,7 @@ EOF
       unzip -qq -o "$whl" -d "$AUDIT_TMP/x" '*.so' '*.so.*' 2>/dev/null || true
       while IFS= read -r so; do
         [ -n "$so" ] || continue
-        v=$(readelf -V "$so" 2>/dev/null | grep -oE 'GLIBC_[0-9]+\.[0-9]+(\.[0-9]+)?' | sed 's/GLIBC_//' | sort -V | tail -1)
+        v=$(readelf -V "$so" 2>/dev/null | grep -oE 'GLIBC_[0-9]+\.[0-9]+(\.[0-9]+)?' | sed 's/GLIBC_//' | sort -V | tail -1) || true   # no glibc symbols at all is fine
         [ -n "$v" ] || continue
         if ! glibc_le "$v" "$WORST"; then WORST="$v"; WORST_FILE="$(basename "$whl"):$(basename "$so")"; fi
       done < <(find "$AUDIT_TMP/x" -name '*.so' -o -name '*.so.*' 2>/dev/null)

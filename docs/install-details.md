@@ -15,8 +15,8 @@ not what we intend it to be:
 | --- | --- | --- | --- | --- |
 | Ubuntu 24.04 / 25.10 / 26.04, amd64 | supported | supported | n/a | supported |
 | Ubuntu 24.04 / 25.10 / 26.04, arm64 | untested | untested | n/a | untested, arm64-built only |
-| Rocky / Alma / RHEL 9, x86_64 | untested | n/a | untested | not available |
-| Rocky / Alma / RHEL 9, aarch64 | untested | n/a | untested | not available |
+| Rocky / Alma / RHEL 9, x86_64 | untested | n/a | untested | untested |
+| Rocky / Alma / RHEL 9, aarch64 | untested | n/a | untested | untested, arm64-built only |
 | Debian 12 | untested | untested | n/a | not available |
 
 **"Untested" means exactly that.** Everything outside the Ubuntu/amd64
@@ -38,12 +38,12 @@ Three limits that are structural rather than a to-do list:
   result; a cross-build compiles them with zig for the target and checks
   each `.so` is the right architecture, but cannot import them — see
   [`docs/architectures.md`](architectures.md).
-- **An EL9 offline payload cannot be built on Ubuntu** for the same
+- **An EL9 offline payload must be compiled on EL9** for the same
   reason in the other direction: Rocky 9 is glibc 2.34, Ubuntu 24.04 is
   2.39, 25.10 is 2.42 and 26.04 is 2.43, so wheels compiled on Ubuntu
-  fail at *import* on Rocky. `rpm/build-rpm.sh` refuses it. Nothing
-  stages an EL9 offline payload today, which is why those cells read "not available" rather
-  than "untested".
+  fail at *import* on Rocky. `rpm/build-rpm.sh` refuses it.
+  `tools/build-offline-el9.sh` runs on any Linux machine but compiles in a
+  Rocky 9 root filesystem; see [`docs/rocky-el9.md`](rocky-el9.md#offline).
 - **Federation Hub needs a TAK.gov download.** On Ubuntu/Debian either
   the `.deb` or the Docker release works; on Rocky/RHEL 9 only the Docker
   release does. See [Federation Hub](#federation-hub).

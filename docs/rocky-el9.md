@@ -250,17 +250,62 @@ a note saying so. Lift it once EPEL's erlang reaches 27.
 
 ## Offline
 
-There is no EL9 offline bundle. `rpm/build-rpm.sh` supports an offline
-payload (`--with offline`, arch-specific RPM), but nothing stages one for
-EL9 today — `build-offline.sh` builds Ubuntu bundles only.
+`c4raven-server-offline_<version>_el9_x86_64.tar` installs the server, and
+everything it needs, on a machine that has no internet access:
 
-Even once something does, it will have to be built **on EL9**: Rocky 9 is
-glibc 2.34 against Ubuntu 24.04's 2.39, 25.10's 2.42 and 26.04's 2.43,
-and two locked dependencies (`mutf8`, `unishox2-py3`) are compiled from sdist in every
-build because they publish no wheel for Python 3.12–3.14 on any
-architecture. Wheels compiled on Ubuntu link against a newer glibc than
-EL9 provides and fail at *import* on the target. `build-rpm.sh` refuses
-the build rather than shipping that.
+```
+sha256sum -c --ignore-missing SHA256SUMS
+tar -xf c4raven-server-offline_<version>_el9_x86_64.tar
+cd c4raven-server-offline_<version>_el9_x86_64
+sudo ./install.sh
+```
+
+It asks nothing. Log in at `https://<this machine's IP>` as `Admin` with the
+password `password`, which you must change straight away. Settings (domain name,
+web map, Meshtastic, firewall, SELinux) are changed with
+`sudo c4raven-setup --edit`.
+
+**Updating** needs no internet either. Copy the newer `.tar` to the server and run
+
+```
+sudo c4raven-update c4raven-server-offline_<version>_el9_x86_64.tar
+```
+
+With no file name it looks for the newest bundle in the current folder, your home
+folder and on USB drives. Running the same version again repairs an install.
+`sudo c4raven-update --check-config` applies only config and nginx fixes.
+
+### How it installs
+
+- dnf sees only the bundle: the machine's own repositories, plugins, excludes and
+  proxy are ignored, so a missing mirror cannot hang it.
+- A package the machine already has at a newer version is kept (`best=0`), so a
+  newer 9.x than the one the bundle was built on works. On an older 9.x, some of
+  the machine's packages are upgraded along with the dependency that needs it.
+- An enabled module stream (`postgresql:16`, `nginx:1.24`) does not hide the
+  bundled packages (`module_hotfixes=1`). `postgis`, `ffmpeg-free`
+  and certbot are optional: if one cannot be installed, the install goes on
+  without it.
+- **Trust:** every Rocky, EPEL and RabbitMQ package is checked against its
+  project's signing key when the bundle is built and again before installing. The
+  keys are in `keys/` and are not added to the system. `c4raven-server` itself is
+  not signed; `SHA256SUMS` covers it.
+- A server that was installed online is refused: update that one online.
+
+### Building the bundle
+
+```
+PKG_VERSION=2.5.24 ./tools/build-offline-el9.sh
+```
+
+The wheels must be compiled **on EL9**: it has glibc 2.34, and two locked
+dependencies (`mutf8`, `unishox2-py3`) have no wheel on PyPI, so one compiled on
+Ubuntu fails at import on the target. The script therefore works in a Rocky 9 root
+filesystem under `bwrap`, as a normal user, on any Linux machine; as root on an EL9
+machine or container it builds there directly. The payload comes from
+`build-offline.sh`, the same as Ubuntu's. `tests/offline-el9.sh BUNDLE.tar` installs
+the result into minimal systems of the same, an older and a newer 9.x with the
+network cut off.
 
 ## Uninstall
 
