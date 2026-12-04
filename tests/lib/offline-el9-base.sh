@@ -2,11 +2,12 @@
 # Run by tests/offline-el9.sh inside a Rocky 9 container image: turn it into a
 # minimal install of the release whose repositories are in /repos.
 set -euo pipefail
+# sssd and filesystem cannot be installed or replaced inside the sandbox.
 DNF=(dnf -y --releasever=9 --setopt=reposdir=/repos --setopt=plugins=0 --setopt=install_weak_deps=0
-     --setopt=keepcache=0 --exclude='kernel*,*-firmware,microcode_ctl')
+     --setopt=keepcache=0 --exclude='kernel*,*-firmware,microcode_ctl,sssd*,filesystem')
 # 9.4 and older have the FIPS provider inside openssl-libs.
 case "$("${DNF[@]}" -q repoquery --latest-limit=1 --qf '%{version}' openssl-libs)" in
-  3.0.*) DNF+=(--exclude='openssl-fips-provider*') ;;
+  3.0.*) rpm -q openssl-fips-provider && rpm -e --nodeps openssl-fips-provider ;;
 esac
 if "${DNF[@]}" list --available centos-stream-release >/dev/null 2>&1; then
   "${DNF[@]}" --allowerasing swap rocky-release centos-stream-release

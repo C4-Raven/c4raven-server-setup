@@ -260,7 +260,7 @@ else
   . "$HERE/lib/el9_sandbox.sh"
   if [ ! -x "$BUILD_DIR/rootfs/usr/bin/dnf" ]; then
     log "Fetching a Rocky 9 root filesystem"
-    rm -rf "$BUILD_DIR/rootfs"
+    el9_rm "$BUILD_DIR/rootfs"
     el9_rootfs "$BUILD_DIR/rootfs" "$BUILD_DIR/cache"
   fi
   log "Building in the Rocky 9 sandbox"

@@ -37,6 +37,17 @@ for l in json.load(open(sys.argv[1]))["layers"]: print(l["digest"].replace(":", 
   rm -rf "$tmp"
 }
 
+# el9_rm DIR... -- packages ship read-only folders, which rm -rf stops at.
+el9_rm() {
+  local d
+  for d in "$@"; do
+    [ -d "$d" ] || continue
+    find "$d" -type d ! -perm -u+rwx -exec chmod u+rwx {} + 2>/dev/null || true
+    chmod -R u+rwX "$d" 2>/dev/null || true
+    rm -rf "$d"
+  done
+}
+
 # el9_run ROOT [BWRAP-OPTION...] -- COMMAND...
 # Run COMMAND as (namespace) root inside ROOT, sharing the network unless
 # --unshare-net is among the options. /tmp is the rootfs's own.

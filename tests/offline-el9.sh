@@ -33,13 +33,14 @@ FAILED=()
 minimal() {
   local dir="$WORK_DIR/base-$1" url=$2 r
   [ ! -f "$WORK_DIR/base-$1.ready" ] || return 0
-  rm -rf "$dir"; mkdir -p "$WORK_DIR/repos-$1"
+  el9_rm "$dir"; mkdir -p "$WORK_DIR/repos-$1"
   for r in BaseOS AppStream; do
     printf '[%s]\nname=%s\nbaseurl=%s/%s/%s/os/\ngpgcheck=0\n' "$r" "$r" "$url" "$r" "$ARCH"
   done > "$WORK_DIR/repos-$1/base.repo"
   el9_rootfs "$dir" "$WORK_DIR/cache"
   cp "$HERE/tests/lib/offline-el9-base.sh" "$dir/root/"
   el9_run "$dir" --ro-bind "$WORK_DIR/repos-$1" /repos -- bash /root/offline-el9-base.sh > "$WORK_DIR/base-$1.log" 2>&1 || return 1
+  chmod -R u+rwX "$dir"          # so that it can be copied
   touch "$WORK_DIR/base-$1.ready"
 }
 
@@ -53,7 +54,7 @@ run_scenario() {
   esac
   minimal "$base" "$url" || { tail -5 "$WORK_DIR/base-$base.log"; return 1; }
   root="$WORK_DIR/run-$s"
-  rm -rf "$root"
+  el9_rm "$root"
   cp -a "$WORK_DIR/base-$base" "$root"
   if [ "$s" = modules ]; then
     # Enabled, with the module metadata dnf keeps for later (modulefailsafe).
@@ -72,7 +73,7 @@ for s in "$@"; do
   if run_scenario "$s" > "$WORK_DIR/$s.log" 2>&1; then
     grep '^ok' "$WORK_DIR/$s.log" || true
     echo "PASS $s"
-    rm -rf "$WORK_DIR/run-$s"
+    el9_rm "$WORK_DIR/run-$s"
   else
     tail -25 "$WORK_DIR/$s.log"
     echo "FAIL $s (log: $WORK_DIR/$s.log)"
