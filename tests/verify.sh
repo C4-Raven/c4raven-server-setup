@@ -515,10 +515,10 @@ if [ -n "${PSQL_URI:-}" ]; then
     fail "an administrator account was seeded" "the user table is empty"
   else
     printf '%s\n' "$row" | sed 's/^/       /'
-    if printf '%s\n' "$row" | grep -qx 'administrator|t'; then
-      pass "'administrator' exists and is flagged force_password_change"
+    if printf '%s\n' "$row" | grep -qx 'Admin|t'; then
+      pass "'Admin' exists and is flagged force_password_change"
     else
-      fail "'administrator' exists and is flagged force_password_change" \
+      fail "'Admin' exists and is flagged force_password_change" \
            "seed_admin.py did not harden the default account"
     fi
   fi
@@ -530,12 +530,12 @@ if [ "$SKIP_LOGIN" = 0 ]; then
   # patch are all wired together -- not just that files are on disk.
   login=$(curl -sS --max-time 20 -X POST \
             -H 'Content-Type: application/json' \
-            -d '{"username":"administrator","password":"password"}' \
+            -d '{"username":"Admin","password":"password"}' \
             'http://127.0.0.1:8081/api/login?include_auth_token' 2>&1 || true)
   if printf '%s' "$login" | grep -q '"force_password_change": *true'; then
-    pass "POST /api/login as administrator succeeds and demands a password change"
+    pass "POST /api/login as Admin succeeds and demands a password change"
   else
-    fail "POST /api/login as administrator succeeds and demands a password change" \
+    fail "POST /api/login as Admin succeeds and demands a password change" \
          "response: ${login:0:200}"
   fi
 fi

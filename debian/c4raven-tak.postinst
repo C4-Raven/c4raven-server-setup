@@ -447,7 +447,8 @@ case "$1" in
     SEED_ARGS=""
     [ "$CREATE_ADMIN" = true ] || SEED_ARGS="--disable-default"
     SEEDED=0
-    raven_exec "python '$PKGDATA/seed_admin.py' $SEED_ARGS" || SEEDED=$?
+    SEED_OUT=$(raven_exec "python '$PKGDATA/seed_admin.py' $SEED_ARGS") || SEEDED=$?
+    printf '%s\n' "$SEED_OUT"
 
     if offline; then
       for apk in "$OFFLINE_DIR"/plugins/*.apk; do
@@ -484,7 +485,7 @@ case "$1" in
     echo "Web UI: $UI_URL"
     if [ "$CREATE_ADMIN" = true ]; then
       case "$SEEDED" in
-        0) echo "First login: username 'administrator', password 'password' -- you'll be required to set a real password immediately." ;;
+        0) echo "$(ih_first_login "$SEED_OUT")" ;;
         3) echo "Existing accounts were left untouched -- log in with your usual administrator credentials." ;;
         *) echo "Could not verify the administrator account (seed_admin.py exit $SEEDED)." ;;
       esac

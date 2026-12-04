@@ -39,7 +39,7 @@ Template: c4raven-tak/create-admin
 Type: boolean
 Default: true
 Description: Create a new Raven admin account for the web UI?
- The account is 'administrator'; you set its password at the first
+ The account is 'Admin'; you set its password at the first
  sign-in. Say no if TAK administrators will sign in with their TAK
  accounts instead (then TAK sign-in must be on).
 

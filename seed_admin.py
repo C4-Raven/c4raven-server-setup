@@ -1,41 +1,41 @@
 """
-Raven server -- first-admin hardening script.
+Raven server -- first-admin check.
 
-The server creates its own first administrator the first time it starts
-against an empty database (see main() in raven/app.py): username
-`administrator`, password `password`, with NO forced password change. Both
-installers (install.sh and the .deb postinst) start the server before this
-script runs, because the database tables are only created by the
-migrations the server itself applies on startup -- so by the time this
-runs, that default account normally already exists.
-
-The server also creates a disabled system account for Federation Hub
-(RAVEN_FEDHUB_FEDERATE_USERNAME, `Server` by default) on every start. Nobody
-logs in as it, so it is left out of the counting below.
-
-This script therefore does one of three things, and nothing else:
+The server creates its own first administrator the first time it starts on
+an empty database (see main() in raven/app.py): username `Admin`, password
+`password`, to be changed at the first sign-in. Servers before v2.5.24 named
+it `administrator`, and older ones did not force the password change. The
+installers start the server before this script runs, because the database
+tables are only created by the migrations the server itself applies on
+startup -- so by the time this runs, that account normally already exists.
 
   * no users yet (server not started, or migrations ran without main()):
-      create `administrator` / `password` with force_password_change=True
-  * exactly one user, the server's default `administrator` still on the
-    default password and not yet forced to change it:
-      set force_password_change=True on it
-  * anything else (real accounts exist, or the default one is already
-    hardened):
+      create `Admin` / `password` with force_password_change=True
+  * a first administrator (under either name) is still on the default
+    password: make sure it must be changed at the first sign-in. The account
+    keeps the name it has.
+  * anything else (the default password was changed, real accounts exist):
       leave the database alone and exit 3
 
 force_password_change locks the account out of everything except changing
-its own password until a real one is set (custom column on User plus the
-enforcement hook in app.py).
+its own password until a real one is set.
+
+Whenever somebody can sign in with the default password, the last line
+printed is "First login: username '...', password '...' ...". The installers
+repeat that line at their end, so it always names the account that exists.
+
+The server also creates a disabled system account for Federation Hub
+(RAVEN_FEDHUB_FEDERATE_USERNAME, `Server` by default) on every start. Nobody
+logs in as it, so it does not count as a user here.
 
 With --disable-default (TAK Server mode, when the installer was told not
 to create a Raven admin account: TAK administrators sign in with their TAK
-accounts instead) the untouched default `administrator` is switched off
+accounts instead) a default account that is the only user is switched off
 (inactive, still holding its role so the server does not make a new one),
 and an empty user table gets that same inactive account.
 
 Exit codes: 0 done, 2 database tables not ready (server not up yet),
-3 nothing to do. Never touches an existing, populated deployment.
+3 nothing to do.
 
 Usage (from the server checkout, with the app's virtualenv):
     RAVEN_DATA_FOLDER=/opt/raven/data poetry run python seed_admin.py [--disable-default]
@@ -55,7 +55,9 @@ from raven.extensions import db  # noqa: E402
 from raven.models.role import Role  # noqa: E402
 from raven.models.user import User  # noqa: E402
 
-ADMIN_USERNAME = "administrator"  # must match what raven/app.py main() creates
+ADMIN_USERNAME = "Admin"
+# Every name the server gives its first administrator: FIRST_ADMIN_USERNAMES in raven/app.py
+DEFAULT_USERNAMES = (ADMIN_USERNAME, "administrator", "RavenAdmin")
 ADMIN_PASSWORD = "password"
 WAIT_SECONDS = 120
 DISABLE_DEFAULT = "--disable-default" in sys.argv[1:]
@@ -83,11 +85,19 @@ def wait_for_tables():
             time.sleep(2)
 
 
+def first_login(username):
+    print(
+        f"First login: username '{username}', password '{ADMIN_PASSWORD}' -- you'll be required "
+        "to set a real password immediately."
+    )
+    sys.exit(0)
+
+
 with app.app_context():
     users = wait_for_tables()
-    datastore = SQLAlchemyUserDatastore(db, User, Role, None)
 
     if not users:
+        datastore = SQLAlchemyUserDatastore(db, User, Role, None)
         admin_role = datastore.find_role("administrator")
         if not admin_role:
             admin_role = datastore.create_role(name="administrator", permissions={"administrator"})
@@ -103,36 +113,32 @@ with app.app_context():
         if DISABLE_DEFAULT:
             print(f"Created the default account '{ADMIN_USERNAME}' switched off; nobody can sign in with it.")
             sys.exit(0)
-        print(f"Created admin account '{ADMIN_USERNAME}' with password '{ADMIN_PASSWORD}'.")
-        print("It must set a real password on first login before it can do anything else.")
+        print(f"Created admin account '{ADMIN_USERNAME}'.")
+        first_login(ADMIN_USERNAME)
+
+    defaults = [
+        u
+        for u in users
+        if u.username in DEFAULT_USERNAMES
+        and u.has_role("administrator")
+        and u.password
+        and verify_password(ADMIN_PASSWORD, u.password)
+    ]
+    for user in defaults:
+        user.force_password_change = True
+    if DISABLE_DEFAULT and len(users) == 1 and defaults and defaults[0].active:
+        defaults[0].active = False
+        db.session.commit()
+        print(f"Switched off the default account '{defaults[0].username}' (password '{ADMIN_PASSWORD}').")
         sys.exit(0)
+    db.session.commit()
 
-    if DISABLE_DEFAULT and len(users) == 1:
-        (user,) = users
-        if user.username == ADMIN_USERNAME and user.active and verify_password(ADMIN_PASSWORD, user.password):
-            user.active = False
-            user.force_password_change = True
-            db.session.commit()
-            print(f"Switched off the server-created default account '{ADMIN_USERNAME}' (password '{ADMIN_PASSWORD}').")
-            sys.exit(0)
-
-    if len(users) == 1:
-        (user,) = users
-        if (
-            user.username == ADMIN_USERNAME
-            and not user.force_password_change
-            and verify_password(ADMIN_PASSWORD, user.password)
-        ):
-            user.force_password_change = True
-            db.session.commit()
-            print(
-                f"Server-created default account '{ADMIN_USERNAME}' (password "
-                f"'{ADMIN_PASSWORD}') is now required to set a real password on first login."
-            )
-            sys.exit(0)
+    for user in defaults:
+        if user.active:
+            first_login(user.username)
 
     print(
-        f"Nothing to do: {len(users)} account(s) already exist and none is the untouched "
-        "default -- leaving the database alone."
+        f"Nothing to do: {len(users)} account(s) already exist and nobody can sign in as an "
+        "administrator with the default password -- leaving the database alone."
     )
     sys.exit(3)

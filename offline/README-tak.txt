@@ -42,7 +42,7 @@ place: its database and data are kept, eud_handler is switched off and TAK
 Server serves the devices.
 
 Web UI: https://<this machine's IP> (or :9443). With a Raven admin account,
-the first login is username "administrator", password "password", and you
+the first login is username "Admin", password "password", and you
 must set a real password straight away. TAK administrators can sign in with
 their TAK accounts when TAK sign-in is on.
 

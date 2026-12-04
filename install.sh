@@ -1171,7 +1171,7 @@ ih_fedhub_step "$APP_USER" "$APP_HOME" "$DATA_DIR" "$DOMAIN" "$UPDATER_DIR" || F
 echo
 
 # ---------------------------------------------------------------------------
-# First admin account. The server creates `administrator`/`password` itself
+# First admin account. The server creates `Admin`/`password` itself
 # on first start; seed_admin.py makes that account change its password on
 # first login (or creates it that way if it doesn't exist yet). Exit 3 =
 # real accounts already exist, nothing touched.
@@ -1179,7 +1179,8 @@ echo
 step "Hardening the first administrator account"
 run_as_app "curl -fsSL $CURL_RETRY '$REPO_RAW/seed_admin.py' -o '$APP_HOME/seed_admin.py'"
 SEEDED=0
-run_as_app "cd '$APP_HOME/c4raven-server' && $FLASK_ENV poetry run python '$APP_HOME/seed_admin.py'" || SEEDED=$?
+SEED_OUT=$(run_as_app "cd '$APP_HOME/c4raven-server' && $FLASK_ENV poetry run python '$APP_HOME/seed_admin.py'") || SEEDED=$?
+printf '%s\n' "$SEED_OUT"
 
 # ---------------------------------------------------------------------------
 # Final health check: prove the install works instead of assuming it. Every
@@ -1247,7 +1248,7 @@ else
   echo "${GREEN}Web UI: https://$(hostname -I | awk '{print $1}')${NC}"
 fi
 case "$SEEDED" in
-  0) echo "${GREEN}First login: username 'administrator', password 'password' -- you'll be required to set a real password immediately.${NC}" ;;
+  0) echo "${GREEN}$(ih_first_login "$SEED_OUT")${NC}" ;;
   3) echo "${YELLOW}Existing accounts were left untouched -- log in with your usual administrator credentials.${NC}" ;;
   *) echo "${RED}Could not verify the administrator account (seed_admin.py exit $SEEDED). Once raven is running: sudo -u $APP_USER -H bash -lc \"cd $APP_HOME/c4raven-server && $FLASK_ENV poetry run python $APP_HOME/seed_admin.py\"${NC}" ;;
 esac

@@ -342,6 +342,17 @@ ih_own_logs() {
 }
 
 # ---------------------------------------------------------------------------
+# First administrator
+# ---------------------------------------------------------------------------
+
+# ih_first_login "SEED_ADMIN_OUTPUT" -- the line seed_admin.py prints with the
+# account to sign in with first (empty when there is none), to repeat it at
+# the end of an install. Never fails.
+ih_first_login() {
+  printf '%s\n' "$1" | sed -n '/^First login:/p' | tail -n 1
+}
+
+# ---------------------------------------------------------------------------
 # Migrations
 # ---------------------------------------------------------------------------
 

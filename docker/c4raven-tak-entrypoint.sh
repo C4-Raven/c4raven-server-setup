@@ -101,10 +101,16 @@ web_init() {
 }
 
 seed_admin_later() {
-  case "${RAVEN_ADMIN_CREATE:-true}" in 1|true|True|yes|on) ;; *) return 0 ;; esac
+  # Without a Raven admin the server's default account is switched off, unless
+  # nobody at all could sign in then.
+  local args=()
+  case "${RAVEN_ADMIN_CREATE:-true}:${RAVEN_TAK_LOGIN_ENABLE:-True}" in
+    1:*|true:*|True:*|yes:*|on:*) ;;
+    *:1|*:true|*:True|*:yes|*:on) args=(--disable-default) ;;
+  esac
   (
     wait_for "the Raven API" raven_up || exit 0
-    cd "$DATA" && as_raven python "$SHARE/seed_admin.py" || true
+    cd "$DATA" && as_raven python "$SHARE/seed_admin.py" "${args[@]}" || true
   ) &
 }
 

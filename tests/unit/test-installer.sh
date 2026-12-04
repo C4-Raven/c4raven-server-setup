@@ -572,4 +572,16 @@ done
 t_true "ih_rabbitmq_setup (TAK Server mode) runs it too" -- \
   bash -c "sed -n '/^ih_rabbitmq_setup() {/,/^}/p' '$LIB' | grep -q ih_ensure_hostname_resolves"
 
+# ===========================================================================
+echo "== first administrator"
+# ===========================================================================
+t_eq "$(ih_first_login "$(printf 'noise\nFirst login: username '"'Admin'"', x\n')")" \
+  "First login: username 'Admin', x" "ih_first_login picks seed_admin.py's line"
+t_eq "$(ih_first_login 'Nothing to do'; echo "rc=$?")" "rc=0" "ih_first_login: nothing, and no failure, when there is none"
+for f in install.sh install-tak.sh rpm/configure.sh rpm/configure-tak.sh debian/c4raven-server.postinst debian/c4raven-tak.postinst; do
+  t_true "$f repeats seed_admin.py's First login line" -- grep -qF 'ih_first_login "$' "$REPO_DIR/$f"
+done
+t_false "no installer names the first account 'administrator' itself" -- \
+  grep -rnE "['\"]administrator['\"]" "$REPO_DIR"/install.sh "$REPO_DIR"/install-tak.sh "$REPO_DIR"/rpm "$REPO_DIR"/debian "$REPO_DIR"/docker "$REPO_DIR"/offline
+
 t_summary

@@ -33,7 +33,7 @@ the certificate authority, mediamtx video streaming, the ATAK icon sets,
 and the CROW Remote Clear ATAK plugin already published in the server's
 plugin repository, so devices are offered it when they enrol.
 
-First login: username "administrator", password "password". You must set a
+First login: username "Admin", password "password". You must set a
 real password straight away.
 
 This bundle only installs on @ARCH@ and only on Ubuntu @SUITE@; install.sh
