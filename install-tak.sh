@@ -144,7 +144,10 @@ ask_yn() {
     esac
   fi
   while true; do
-    read -rp "${GREEN}$1${NC} [y/n] " reply < /dev/tty
+    # `if ask_yn` turns set -e off in here: without the exit, a terminal that
+    # has gone away would make this loop forever.
+    read -rp "${GREEN}$1${NC} [y/n] " reply < /dev/tty \
+      || { echo "${RED}No answer: the terminal closed. Run this again.${NC}" >&2; exit 1; }
     case "$reply" in
       [yY]|[yY][eE][sS]) return 0 ;;
       [nN]|[nN][oO]) return 1 ;;

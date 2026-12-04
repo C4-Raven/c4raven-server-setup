@@ -115,11 +115,17 @@ check_network() {
 }
 
 # --- questions ---------------------------------------------------------------
+# ask VARIABLE "prompt" [READ-OPTION]: a terminal that has gone away (a dropped
+# SSH session) ends the install, it is never asked again.
+ask() {
+  read -r ${3:+"$3"} -p "$2" "$1" < "$TTY" \
+    || refuse "The terminal closed before every question was answered. Run this again, or use --yes."
+}
 ask_yn() {  # ask_yn VARIABLE "question" y|n  (default)
   local reply
   [ -z "${!1+x}" ] || return 0
   while :; do
-    read -rp "$2 [$([ "$3" = y ] && echo Y/n || echo y/N)] " reply < "$TTY"
+    ask reply "$2 [$([ "$3" = y ] && echo Y/n || echo y/N)] "
     case "${reply:-$3}" in
       [yY]|[yY][eE][sS]) export "$1=true"; return 0 ;;
       [nN]|[nN][oO]) export "$1=false"; return 0 ;;
@@ -131,7 +137,7 @@ ask_questions() {
     echo "If a public domain name already points at this server, type it to get a"
     echo "trusted certificate from Let's Encrypt. Press Enter for none."
     while :; do
-      read -rp "Domain name: " RAVEN_DOMAIN < "$TTY"
+      ask RAVEN_DOMAIN "Domain name: "
       domain_ok "$RAVEN_DOMAIN" && break
       echo "That is not a domain name (example: tak.example.org)."
     done
@@ -141,8 +147,8 @@ ask_questions() {
   ask_yn RAVEN_ENABLE_MESHTASTIC "Enable Meshtastic radio support?" n
   ask_yn RAVEN_TURNSTILE_ENABLE "Add Cloudflare Turnstile (a human check) to the login page? You need its keys." n
   if [ "$RAVEN_TURNSTILE_ENABLE" = true ]; then
-    [ -n "${RAVEN_TURNSTILE_SITE_KEY:-}" ] || read -rp "Turnstile site key: " RAVEN_TURNSTILE_SITE_KEY < "$TTY"
-    [ -n "${RAVEN_TURNSTILE_SECRET_KEY:-}" ] || { read -rsp "Turnstile secret key: " RAVEN_TURNSTILE_SECRET_KEY < "$TTY"; echo; }
+    [ -n "${RAVEN_TURNSTILE_SITE_KEY:-}" ] || ask RAVEN_TURNSTILE_SITE_KEY "Turnstile site key: "
+    [ -n "${RAVEN_TURNSTILE_SECRET_KEY:-}" ] || { ask RAVEN_TURNSTILE_SECRET_KEY "Turnstile secret key: " -s; echo; }
     export RAVEN_TURNSTILE_SITE_KEY RAVEN_TURNSTILE_SECRET_KEY
   fi
 }
@@ -179,7 +185,9 @@ install_package() {
   # proj-data-*: 760 MB of map-projection grids that come along with PostGIS
   # and that nothing here uses.
   # RAVEN_SETUP_DEFER: setup runs next, from here, where its output is visible.
-  retry env RAVEN_SETUP_DEFER=1 dnf -y install -x 'proj-data-*' "$rpm"
+  # rabbitmq-server by name: if only it fails to install, dnf has still put our
+  # package on, and the next try would find "nothing to do".
+  retry env RAVEN_SETUP_DEFER=1 dnf -y install -x 'proj-data-*' "$rpm" rabbitmq-server
 }
 
 # Newer copies win: the updater on this server may have updated itself since.

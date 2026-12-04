@@ -40,7 +40,7 @@ in_installer() {
   env PATH="$W/bin:$PATH" OS_RELEASE="$W/rocky9" UNIT_DIR="$W/run" SYSTEMD_RUN="$W/run" \
       RAVEN_SETUP_CONF="$W/setup.conf" RAVEN_UPDATER_DIR="$W/lib/c4raven-updater" \
       RAVEN_UPDATER_CMD="$W/sbin/c4raven-update" "${env[@]}" \
-      bash -c '. "$0/dl/install.sh"; '"$2" "$W" 2>&1
+      timeout 20 bash -c '. "$0/dl/install.sh"; '"$2" "$W" 2>&1
 }
 
 echo "== checks before anything changes"
@@ -84,6 +84,18 @@ t_eq "$(in_installer -- 'domain_ok tak.example.org && domain_ok "" && ! domain_o
 printf 'nonsense spaces\ntak.example.org\n\ny\nn\n' > "$W/tty"
 out=$(in_installer -- 'exec 8< <(cat "$0/tty"); TTY=/dev/fd/8; ask_questions >/dev/null 2>&1; echo "$RAVEN_DOMAIN|$RAVEN_MAP_ENABLE|$RAVEN_ENABLE_MESHTASTIC|$RAVEN_TURNSTILE_ENABLE"')
 t_eq "$out" "tak.example.org|true|true|false" "questions: a wrong domain is asked again, Enter takes the default"
+
+# A terminal that goes away mid-question (here: input that ends) must stop it.
+out=$(printf 'tak.example.org\n' > "$W/tty"
+      in_installer -- 'trap "" PIPE; export -f ask ask_yn ask_questions domain_ok refuse
+        TTY=/dev/fd/8 timeout 10 bash -c "ask_questions || true" 8< <(cat "$0/tty") || echo "exit $?"')
+t_has "$out" "terminal closed" "input that ends stops the questions"
+t_has "$out" "exit 1" "  ... with an error, not a loop"
+for f in install.sh install-tak.sh uninstall-tak.sh; do
+  fn=$(sed -n '/^ask_yn()/,/^}/p' "$REPO_DIR/$f" | sed 's#/dev/tty#/dev/null#')
+  timeout 10 bash -c "GREEN= RED= NC=; $fn"$'\n''if ask_yn "Sure?"; then :; fi' >/dev/null 2>&1
+  t_eq "$?" "1" "$f: a question with no terminal left ends, it does not loop"
+done
 
 echo "== package"
 out=$(in_installer -- 'install_package')
