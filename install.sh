@@ -86,7 +86,7 @@ fetch "$REPO_RAW/lib/installer.sh" -o "$INSTALLER_DIR/installer.sh"
 for _fn in detect_distro distro_supported pkg_refresh pkg_install \
            pkg_install_optional apt_noninteractive stack_packages stack_packages_optional \
            setup_extra_repos pg_init node_install firewall_open \
-           selinux_fixup selinux_label_like_opt nginx_site_file nginx_disable_default_site \
+           selinux_fixup selinux_label_like_opt selinux_fix_logs nginx_site_file nginx_disable_default_site \
            nginx_enable_site nginx_remove_site \
            ih_retry ih_require_systemd ih_ensure_hostname_resolves ih_clone_repo ih_uri_password ih_uri_user \
            ih_env_value ih_heads_match ih_heads_py ih_own_logs ih_print_recovery ih_create_db_sql ih_ensure_db \
@@ -188,7 +188,10 @@ ask_yn() {
     esac
   fi
   while true; do
-    read -rp "${GREEN}$1${NC} [y/n] " reply < /dev/tty
+    # `if ask_yn` turns set -e off in here: without the exit, a terminal that
+    # has gone away would make this loop forever.
+    read -rp "${GREEN}$1${NC} [y/n] " reply < /dev/tty \
+      || { echo "${RED}No answer: the terminal closed. Run this again.${NC}" >&2; exit 1; }
     case "$reply" in
       [yY]|[yY][eE][sS]) return 0 ;;
       [nN]|[nN][oO]) return 1 ;;
@@ -773,6 +776,7 @@ selinux_fixup
 selinux_label_like_opt "$(dirname "$APP_HOME")"
 selinux_fix_webroot "$WEBROOT"
 selinux_fix_certs "$DATA_DIR/ca"
+selinux_fix_logs "$DATA_DIR/logs"
 
 # firewalld runs enforcing and default-deny on Rocky/RHEL, where none of this
 # is reachable until the ports are opened; on Ubuntu ufw ships inactive and

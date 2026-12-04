@@ -765,7 +765,10 @@ selinux_apply() {
     || semanage fcontext -m -t cert_t "$DATA_DIR/ca(/.*)?" 2>/dev/null || true
   semanage fcontext -a -t httpd_sys_content_t "$WEBROOT(/.*)?" 2>/dev/null \
     || semanage fcontext -m -t httpd_sys_content_t "$WEBROOT(/.*)?" 2>/dev/null || true
-  restorecon -RF "$DATA_DIR/ca" "$WEBROOT" 2>/dev/null || true
+  # systemd opens the services' log file and may not write /opt's usr_t.
+  semanage fcontext -a -t var_log_t "$DATA_DIR/logs(/.*)?" 2>/dev/null \
+    || semanage fcontext -m -t var_log_t "$DATA_DIR/logs(/.*)?" 2>/dev/null || true
+  restorecon -RF "$DATA_DIR/ca" "$DATA_DIR/logs" "$WEBROOT" 2>/dev/null || true
 }
 
 run_certbot() {
