@@ -97,7 +97,8 @@ FROM runtime AS server
 # in the next image. The packages make a database cluster, an Erlang cookie
 # and a TLS key when they are installed; none may be shared by every install
 # of the image, so the cluster is not made and the two secrets are deleted in
-# the same layer.
+# the same layer. The deprecated_features line is for RabbitMQ 4 (see
+# ih_rabbitmq_setup in lib/installer.sh).
 RUN groupadd --system --gid 991 postgres \
  && useradd --system --uid 991 --gid postgres --home-dir /var/lib/postgresql --shell /bin/bash postgres \
  && mkdir -p /etc/postgresql-common/createcluster.d \
@@ -106,6 +107,9 @@ RUN groupadd --system --gid 991 postgres \
  && apt-get install -y --no-install-recommends postgresql rabbitmq-server \
  && rm -rf /var/lib/apt/lists/* /var/lib/rabbitmq/.erlang.cookie /var/lib/rabbitmq/mnesia \
       /etc/ssl/private/ssl-cert-snakeoil.key /etc/ssl/certs/ssl-cert-snakeoil.pem \
+ && cp /usr/share/c4raven-setup/docker/rabbitmq_enabled_plugins /etc/rabbitmq/enabled_plugins \
+ && cp /usr/share/c4raven-setup/rabbitmq.conf /etc/rabbitmq/rabbitmq.conf \
+ && echo 'deprecated_features.permit.transient_nonexcl_queues = true' >> /etc/rabbitmq/rabbitmq.conf \
  && install -m 755 /usr/share/c4raven-setup/docker/c4raven-server-entrypoint.sh /usr/local/bin/c4raven-server-entrypoint
 ENV RAVEN_DATA_FOLDER=/data/raven
 VOLUME ["/data"]

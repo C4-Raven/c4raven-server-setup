@@ -37,6 +37,12 @@ if [ "${1:-}" = after-api ]; then
   shift
   wait_for "the Raven API" raven_up
   exec "$@"
+# backup: dump the database into the volume (run-server.sh, before an upgrade).
+elif [ "${1:-}" = backup ]; then
+  install -d -m 700 "$VOL/backup"
+  (cd / && as_user postgres pg_dump -U postgres -Fc raven) > "$VOL/backup/raven.dump.new"
+  mv "$VOL/backup/raven.dump.new" "$VOL/backup/raven.dump"
+  exit 0
 elif [ $# -gt 0 ]; then
   exec "$@"
 fi
