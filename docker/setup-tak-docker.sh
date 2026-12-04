@@ -32,7 +32,8 @@ RAVEN_UID=990
 # shellcheck source=lib/tak.sh
 . "$REPO/lib/tak.sh"
 
-command -v docker >/dev/null 2>&1 || { echo "docker is not installed here." >&2; exit 1; }
+command -v docker >/dev/null 2>&1 || command -v podman >/dev/null 2>&1 \
+  || { echo "Neither docker nor podman is installed here." >&2; exit 1; }
 
 # Earlier answers (.env) count as defaults; the environment beats them.
 env_get() { [ -f "$ENV_FILE" ] && sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1 || true; }
@@ -60,14 +61,23 @@ if ! tak_detect || [ "$TAK_PKG" != docker ]; then
   exit 1
 fi
 echo "TAK Server ${TAK_VERSION:-?} in container $TAK_CONTAINER (tak folder: $TAK_HOME)."
-TAK_NETWORK=$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{"\n"}}{{end}}' "$TAK_CONTAINER" \
-              | grep -vxE 'bridge|host|none|' | head -n 1 || true)
-[ -n "$TAK_NETWORK" ] || { echo "$TAK_CONTAINER is on no user-defined docker network (TAK's guide: docker network create takserver-<version>)." >&2; exit 1; }
-echo "TAK's docker network: $TAK_NETWORK"
+TAK_NETWORK=$(_tak_engine inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{"\n"}}{{end}}' "$TAK_CONTAINER" \
+              | grep -vxE 'bridge|podman|host|none|' | head -n 1 || true)
+[ -n "$TAK_NETWORK" ] || { echo "$TAK_CONTAINER is on no user-defined container network (TAK's guide: $TAK_ENGINE network create takserver-<version>)." >&2; exit 1; }
+echo "TAK's container network: $TAK_NETWORK"
 
 if existing=$(raven_detect_existing 2>/dev/null); then
   echo "Note: a Raven install exists on this host at $existing. The Docker setup starts with its own"
   echo "database; to convert that install in place instead, use install-tak.sh."
+fi
+
+# docker and podman differ in three things here: the compose command, who may
+# run it, and the restart policy that counts at boot.
+COMPOSE="docker compose" SUDO="" RAVEN_RESTART=unless-stopped
+# shellcheck source=docker/engine.sh
+. "$HERE/engine.sh"
+if engine_is_podman "$TAK_ENGINE"; then
+  COMPOSE="podman-compose" SUDO="sudo " RAVEN_RESTART=always
 fi
 
 # --- questions ------------------------------------------------------------------
@@ -109,6 +119,7 @@ tmp=$(mktemp)
   echo "TAK_CONTAINER=$TAK_CONTAINER"
   echo "TAK_NETWORK=$TAK_NETWORK"
   echo "TAK_DIR=$TAK_HOME"
+  echo "RAVEN_RESTART=$RAVEN_RESTART"
   echo "RAVEN_DATA_DIR=$RAVEN_DATA_DIR"
   echo "RAVEN_UI_PORT=$RAVEN_UI_PORT"
   echo "RAVEN_PUBLIC_HOST=$RAVEN_PUBLIC_HOST"
@@ -136,8 +147,9 @@ cat << EOF
 
 Ready. Build the image (once per version) and start Raven:
 
-    docker/build-tak-image.sh
-    docker compose -f docker/docker-compose.tak.yml --env-file docker/.env up -d
+    ${SUDO}docker/build-tak-image.sh
+    ${SUDO}$COMPOSE -f docker/docker-compose.tak.yml --env-file docker/.env up -d
+$([ -z "$SUDO" ] || echo "    sudo systemctl enable podman-restart.service   # start again after a reboot")
 
 Web UI: $url
 TAK Server was not restarted or reconfigured. raven-admin stays listed in TAK;

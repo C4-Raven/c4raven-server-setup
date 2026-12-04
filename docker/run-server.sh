@@ -50,6 +50,11 @@ if ! "$ENGINE" image inspect "$IMAGE" >/dev/null 2>&1; then
 fi
 
 if "$ENGINE" container inspect "$NAME" >/dev/null 2>&1; then
+  # 8088 was asked for earlier: publish it on the new container too.
+  if [ -z "${RAVEN_ENABLE_TCP_STREAMING_PORT:-}" ] \
+     && "$ENGINE" container inspect -f '{{.HostConfig.PortBindings}}' "$NAME" | grep -q 8088; then
+    RAVEN_ENABLE_TCP_STREAMING_PORT=True
+  fi
   if [ "$("$ENGINE" container inspect -f '{{.State.Running}}' "$NAME")" = true ]; then
     echo "Backing up the database (/data/backup in the volume)..."
     "$ENGINE" exec "$NAME" /usr/local/bin/c4raven-server-entrypoint backup

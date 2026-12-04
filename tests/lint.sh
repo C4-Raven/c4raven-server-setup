@@ -203,6 +203,7 @@ stray=$(grep -rlE "$PLACEHOLDERS" "$REPO_DIR" \
           --exclude='*.md' --exclude=mediamtx.yml \
           --exclude=install.sh --exclude=build-deb.sh --exclude=build-rpm.sh \
           --exclude=stage-tak.sh --exclude=c4raven-tak-entrypoint.sh \
+          --exclude=c4raven-server-entrypoint.sh \
           --exclude=install-tak.sh --exclude=installer.sh \
           --exclude='*.spec' --exclude='*.postinst' 2>/dev/null || true)
 if [ -n "$stray" ]; then

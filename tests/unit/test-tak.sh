@@ -31,6 +31,7 @@ stub() {  # stub NAME BODY
 stub dpkg-query 'exit 1'
 stub rpm 'exit 1'
 stub docker 'exit 0'
+stub podman 'exit 0'
 stub systemctl 'exit 3'
 # ss: a port is "listening" when it is listed in $TMP/listening.
 stub ss 'p=$(printf "%s" "$*" | grep -oE ":[0-9]+" | tr -d :); grep -qx "$p" "'"$TMP"'/listening" 2>/dev/null && echo "LISTEN 0 0 *:$p *:*"; exit 0'
@@ -237,6 +238,17 @@ t_eq "$(grep -v '# C4 Raven' "$HBA")" "$(cat "$TMP/hba.orig")" "TAK's own lines 
 t_true "a copy of the original is kept" -- cmp -s "$HBA.raven-bak" "$TMP/hba.orig"
 tak_pg_hba_ensure raven pw 5432 >/dev/null 2>&1
 t_eq "$(grep -c '# C4 Raven' "$HBA")" 1 "re-run: still one line"
+
+# ===========================================================================
+echo "== TAK Server in podman"
+# ===========================================================================
+PODTAK="$TMP/podtak"; mkdir -p "$PODTAK/certs"; : > "$PODTAK/certs/makeCert.sh"
+stub podman 'case "$1" in ps) echo "takserver-db-5.8 localhost/takserver-db:5.8"; echo "takserver-5.8 localhost/takserver:5.8" ;; inspect) echo "'"$PODTAK"'" ;; exec) echo "podman $*" ;; esac'
+tak_detect
+t_eq "$TAK_PKG/$TAK_ENGINE/$TAK_CONTAINER" "docker/podman/takserver-5.8" "finds TAK's container on podman"
+t_eq "$TAK_HOME" "$PODTAK" "and its tak folder"
+t_eq "$(_tak_as_tak ls)" "podman exec -i takserver-5.8 ls" "runs TAK's tools through podman"
+stub podman 'exit 0'
 
 # ===========================================================================
 echo "== static checks on the install paths"
