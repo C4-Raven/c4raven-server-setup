@@ -9,30 +9,70 @@ should be treated as a bring-up.
 
 ## Install
 
-Repositories first, package second. `dnf` has to be able to resolve
-`rabbitmq-server` and `certbot` *before* the package is installed, so
-that step cannot live inside the package:
+Download `c4raven-server-online_<version>_el9.tar.gz` and its `.sha256` from
+the release, then, as a user who can run `sudo`:
 
 ```
-sudo ./rpm/c4raven-el9-repos.sh
-sudo dnf install ./c4raven-server-*.el9.*.rpm
+sha256sum -c c4raven-server-online_<version>_el9.tar.gz.sha256
+tar -xzf c4raven-server-online_<version>_el9.tar.gz
+cd c4raven-server-online_<version>_el9
+sudo ./install.sh
+```
+
+It checks the machine before changing anything, asks up to four questions, adds
+the package repositories, installs the `c4raven-server` package, sets the server
+up and checks that it works. Log in as `Admin` with the password `password` and
+set your own. If it stops, fix what it names and run it again. Without questions:
+`sudo RAVEN_DOMAIN=tak.example.org ./install.sh --yes` (`--help` lists every
+answer).
+
+The server downloads the backend and UI source from the public C4-Raven
+repositories on GitHub during setup. No GitHub account or token is needed.
+
+The [one-command installer](../README.md) (`curl ... install.sh | bash`) works on
+Rocky 9 too. It installs the same server in `/crw/raven` instead of
+`/opt/raven`. Use one or the other, not both.
+
+### Updating
+
+The download installs the updater. As your normal user:
+
+```
+c4raven-update
+```
+
+With `sudo`, write the full path (`sudo /usr/local/sbin/c4raven-update`): Rocky's
+`sudo` does not look in `/usr/local`. The updater offers to update itself first.
+Its other tools are in `/usr/local/lib/c4raven-updater`.
+
+### Package by hand
+
+`dnf` has to be able to resolve `rabbitmq-server` and `certbot` *before* the
+package is installed, so repositories come first:
+
+```
+sudo ./c4raven-el9-repos.sh
+sudo dnf install -x 'proj-data-*' ./c4raven-server-*.el9.noarch.rpm
 ```
 
 `c4raven-el9-repos.sh` enables EPEL 9 and CRB (`crb` on the rebuilds,
 `codeready-builder-for-rhel-9-$arch-rpms` on RHEL), writes
 `/etc/yum.repos.d/rabbitmq.repo`, and resets the `nodejs` module stream
 to 22. EL9's default `nodejs` stream is 18, and the UI build (vite 8)
-needs 20.19+/22.12+.
+needs 20.19+/22.12+. `proj-data-*` is 760 MB of map-projection grids that
+PostGIS suggests and nothing here uses.
 
-Build the RPM with:
+### Building the download
 
 ```
-PKG_VERSION=2.3.0 ./rpm/build-rpm.sh
+PKG_VERSION=2.5.24 tools/build-online-el9.sh      # build/c4raven-server-online_2.5.24_el9.tar.gz
+PKG_VERSION=2.5.24 rpm/build-rpm.sh               # only the RPM
 ```
 
-It is `noarch` — like the `.deb`, it compiles nothing at package-build
-time and builds the backend venv and the UI on the target machine. Only
-an offline build (`--with offline`, a staged payload) is
+`UPDATER_SRC=/path/to/c4raven-updater` packs that checkout's commit instead of
+the newest one on GitHub. The RPM is `noarch` — like the `.deb`, it compiles
+nothing at package-build time and builds the backend venv and the UI on the
+target machine. Only an offline build (`--with offline`, a staged payload) is
 architecture-specific.
 
 ### Where each dependency comes from

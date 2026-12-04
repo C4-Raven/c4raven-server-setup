@@ -16,6 +16,19 @@
 # number of times.
 set -euo pipefail
 
+# The online installer (online/install-el9.sh) sets this for its `dnf install`
+# and then runs c4raven-setup itself: dnf hides a scriptlet's output until it
+# ends, and this takes ten minutes.
+if [ "${RAVEN_SETUP_DEFER:-}" = 1 ]; then
+  echo "c4raven-server: setup left to the installer (or run: sudo c4raven-setup)."
+  exit 0
+fi
+
+# Everything below runs commands as the app user, which cannot read the
+# directory an admin usually starts c4raven-setup from (/root, a 0700 home):
+# poetry dies there with "Permission denied".
+cd /
+
 APP_USER="raven"
 APP_HOME="/opt/raven"
 DATA_DIR="$APP_HOME/data"
@@ -170,6 +183,37 @@ raven_exec() {
   fi
 }
 
+# source_checkout NAME SHA_FILE STAMP -- clone c4raven-NAME if needed and put it
+# on the commit this package was built against, once per package version.
+# A checkout the updater has since moved further is left alone: going back
+# would put old code on a database that is already migrated past it.
+# STAMP is the version file the build rewrites; git refuses to switch commits
+# over it. No prompts: without a terminal git's "Username:" only confuses.
+source_checkout() {
+  local name="$1" sha="" stamp="$3" dir="$APP_HOME/$1" mark="$APP_HOME/$1/.git/c4raven-package"
+  export GIT_TERMINAL_PROMPT=0
+  if ! ih_clone_repo run_as_app "https://github.com/C4-Raven/$name.git" "$dir"; then
+    echo "Could not download $name from GitHub (see above). Check this server's internet access, DNS and proxy." >&2
+    return 1
+  fi
+  [ ! -f "$PKGDATA/$2" ] || sha=$(cat "$PKGDATA/$2")
+  [ -n "$sha" ] || return 0
+  if [ "$(cat "$mark" 2>/dev/null || true)" = "$sha" ]; then return 0; fi
+  # No secrets file: the services never ran here, so this is a first install,
+  # and it gets exactly the packaged commit.
+  if [ ! -f "$APP_HOME/.raven-secrets.env" ] \
+     || ! run_as_app "git -C '$dir' merge-base --is-ancestor '$sha' HEAD 2>/dev/null"; then
+    run_as_app "git -C '$dir' checkout -- '$stamp' 2>/dev/null || true"
+    # The second fetch is for a commit no branch leads to any more.
+    ih_retry -n 3 run_as_app "git -C '$dir' cat-file -e '$sha^{commit}' 2>/dev/null || git -C '$dir' fetch --quiet --tags --force origin; git -C '$dir' cat-file -e '$sha^{commit}' 2>/dev/null || git -C '$dir' fetch --quiet origin '$sha'" || {
+      echo "The $name version this package installs ($sha) is no longer on GitHub. Download the newest C4 Raven release and install that." >&2
+      return 1
+    }
+    run_as_app "git -C '$dir' checkout --quiet '$sha'" || return 1
+  fi
+  run_as_app "printf '%s\n' '$sha' > '$mark'"
+}
+
 node_ok() {
   command -v node >/dev/null 2>&1 && node -e '
     const [a, b] = process.versions.node.split(".").map(Number);
@@ -277,27 +321,31 @@ if offline; then
   chown -h "$APP_USER:$APP_USER" "$APP_HOME/venv.new"
   mv -T "$APP_HOME/venv.new" "$APP_HOME/venv"
 else
-  if [ ! -d "$APP_HOME/c4raven-server" ]; then
-    run_as_app "git clone https://github.com/C4-Raven/c4raven-server.git '$APP_HOME/c4raven-server'"
-  fi
-  if [ -f "$PKGDATA/SERVER_SHA" ]; then
-    SERVER_SHA=$(cat "$PKGDATA/SERVER_SHA")
-    # raven/__init__.py is a version stamp poetry-dynamic-versioning rewrites on
-    # every install; discard it first or git refuses to switch commits.
-    run_as_app "cd '$APP_HOME/c4raven-server' && git checkout -- raven/__init__.py 2>/dev/null; git fetch origin && git checkout '$SERVER_SHA'"
-  fi
+  source_checkout c4raven-server SERVER_SHA raven/__init__.py
 
   if ! run_as_app "test -x '$APP_HOME/.local/bin/poetry'"; then
-    run_as_app "curl -sSL https://install.python-poetry.org | '$RAVEN_PYTHON' -"
+    ih_retry run_as_app "set -o pipefail; curl -fsSL https://install.python-poetry.org | '$RAVEN_PYTHON' -"
   fi
   run_as_app "poetry config virtualenvs.in-project true"
   # Without this the in-project .venv is built from whatever `python3` poetry
   # finds first, which on EL9 is 3.9 and below the project's floor.
-  run_as_app "cd '$APP_HOME/c4raven-server' && poetry env use '$(command -v "$RAVEN_PYTHON")'"
-  run_as_app "cd '$APP_HOME/c4raven-server' && poetry install"
+  backend_venv_install() {
+    run_as_app "cd '$APP_HOME/c4raven-server' && poetry env use '$(command -v "$RAVEN_PYTHON")'"
+    ih_retry run_as_app "cd '$APP_HOME/c4raven-server' && PYTHON_KEYRING_BACKEND=keyring.backends.null.Keyring poetry install --no-interaction"
+  }
+  backend_venv_install
 fi
 
-raven_exec "flask raven generate-config"
+if ! raven_exec "flask raven generate-config"; then
+  # An install killed while poetry was unpacking a wheel leaves a package half
+  # on disk that poetry then counts as installed. Same as install.sh: rebuild
+  # the venv once.
+  if offline; then exit 1; fi
+  echo "The backend's Python environment does not load (an earlier install was probably interrupted); rebuilding it."
+  run_as_app "rm -rf '$APP_HOME/c4raven-server/.venv'"
+  backend_venv_install
+  raven_exec "flask raven generate-config"
+fi
 echo "Raven backend installed."
 
 # ---------------------------------------------------------------------------
@@ -530,10 +578,17 @@ if offline; then
   fi
   run_as_app "tar -xzf '$MTX_TARBALL' -C '$DATA_DIR/mediamtx' mediamtx LICENSE"
 elif [ ! -f "$DATA_DIR/mediamtx/mediamtx" ]; then
-  # lastversion is one of the backend's own dependencies, so it's in the Poetry
-  # venv already; run it from there (`poetry run` needs the cwd).
-  run_as_app "cd '$APP_HOME/c4raven-server' && poetry run lastversion --filter '~*linux_$MTX_ARCH' --only 1.13.0 -o '$DATA_DIR/mediamtx/mediamtx.tar.gz' --assets download bluenviron/mediamtx"
-  run_as_app "cd '$DATA_DIR/mediamtx' && tar -xf mediamtx.tar.gz && rm -f mediamtx.tar.gz"
+  # The pinned release, straight from its URL: the GitHub API that lastversion
+  # asks allows 60 anonymous requests an hour per address.
+  # KEEP IN STEP with install.sh (version and checksums).
+  MTX_VERSION=1.13.0
+  case "$MTX_ARCH" in
+    amd64) MTX_SHA256=a5d54f97265f2caf5822877b31f5ea86afedf17f489566dab5a8dd6c43f5acda ;;
+    arm64) MTX_SHA256=c8d62a28bb0a9a94b41e1e6df930c02b24c57f0f0c0005ef841e84071058cf22 ;;
+  esac
+  MTX_TGZ="$DATA_DIR/mediamtx/mediamtx.tar.gz.part"
+  ih_retry run_as_app "curl -fsSL 'https://github.com/bluenviron/mediamtx/releases/download/v$MTX_VERSION/mediamtx_v${MTX_VERSION}_linux_$MTX_ARCH.tar.gz' -o '$MTX_TGZ' && echo '$MTX_SHA256  $MTX_TGZ' | sha256sum -c --quiet -"
+  run_as_app "cd '$DATA_DIR/mediamtx' && tar -xzf '$MTX_TGZ' mediamtx LICENSE && rm -f '$MTX_TGZ'"
 fi
 # Cert/data paths were substituted at package-build time (build-rpm.sh runs the
 # same sed over the same templates; APP_HOME/DATA_DIR are constants). Only the
@@ -822,15 +877,7 @@ if offline; then
   chown -R "$APP_USER:$APP_USER" "$WEBROOT"
 else
   echo "Building and deploying the C4 Raven UI frontend..."
-  if [ ! -d "$APP_HOME/c4raven-ui" ]; then
-    run_as_app "git clone https://github.com/C4-Raven/c4raven-ui.git '$APP_HOME/c4raven-ui'"
-  fi
-  if [ -f "$PKGDATA/UI_SHA" ]; then
-    UI_SHA=$(cat "$PKGDATA/UI_SHA")
-    # src/_versions.ts is a build stamp `yarn build` rewrites; discard it first
-    # or git refuses to switch commits.
-    run_as_app "cd '$APP_HOME/c4raven-ui' && git checkout -- src/_versions.ts 2>/dev/null; git fetch origin && git checkout '$UI_SHA'"
-  fi
+  source_checkout c4raven-ui UI_SHA src/_versions.ts
   # The UI build (vite 8) needs Node 20.19+ / 22.12+. Unlike the .deb this is
   # not expressible as a hard Requires: EL9's nodejs is a DNF module whose
   # default stream is still 18, so `Requires: nodejs >= 20.19` makes the package
@@ -855,7 +902,7 @@ else
       echo "  sudo c4raven-setup" >&2
       exit 1
     fi
-    npm install -g corepack
+    ih_retry npm install -g corepack
     # By its full path: npm's global prefix on EL is /usr/local, and
     # /usr/local/bin is on neither rpm's scriptlet PATH nor the app user's
     # login PATH (EL's /etc/profile adds it for nobody).
@@ -864,8 +911,11 @@ else
   # c4raven-ui pins yarn 4 (packageManager in package.json) -- npm doesn't
   # understand its lockfile and will silently downgrade/corrupt it.
   # `corepack yarn` runs the pinned version directly.
-  run_as_app "cd '$APP_HOME/c4raven-ui' && COREPACK_ENABLE_DOWNLOAD_PROMPT=0 '$COREPACK' yarn install --immutable"
-  run_as_app "cd '$APP_HOME/c4raven-ui' && COREPACK_ENABLE_DOWNLOAD_PROMPT=0 '$COREPACK' yarn build"
+  ih_retry run_as_app "cd '$APP_HOME/c4raven-ui' && COREPACK_ENABLE_DOWNLOAD_PROMPT=0 '$COREPACK' yarn install --immutable"
+  if ! run_as_app "cd '$APP_HOME/c4raven-ui' && COREPACK_ENABLE_DOWNLOAD_PROMPT=0 '$COREPACK' yarn build"; then
+    echo "The UI build failed. If the log above ends in 'Killed' or 'heap out of memory', this machine needs about 2 GB of free memory for the build: add swap and re-run." >&2
+    exit 1
+  fi
   # Deploy as root: whatever previously owned files are in the webroot might not
   # be deletable by $APP_USER even though the directory is world-writable
   # (confirmed live against a server whose webroot had www-data-owned files).

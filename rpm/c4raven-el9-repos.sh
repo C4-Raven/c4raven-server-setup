@@ -128,6 +128,9 @@ dnf -y module enable nodejs:22 2>/dev/null || dnf -y module enable nodejs:20 2>/
 
 dnf -y makecache
 
+# The online installer carries on from here by itself.
+[ "${RAVEN_SETUP_DEFER:-}" != 1 ] || exit 0
+
 cat << 'EOF'
 
 Repositories configured. Next:
