@@ -833,6 +833,26 @@ tak_render_unit() {
   rm -f "$tmp"
 }
 
+# tak_helper_from_package APP_USER APP_HOME PKGDATA OFFLINE OUT -- the
+# .deb/.rpm's copy of raven_tak_helper.py, written to OUT, taken from
+# nothing the app account can change: OFFLINE=1 reads it from the raven
+# wheel in PKGDATA/offline (root's), else from the checkout's HEAD commit,
+# which must be the commit the package names (PKGDATA/SERVER_SHA) or, with
+# none, GitHub's main, or an ancestor, every object checked
+# (PKGDATA/lib/git_verified_blob.py).
+tak_helper_from_package() {
+  local user=$1 app_home=$2 pkgdata=$3 from_wheel=$4 out=$5 wheel tip
+  if [ "$from_wheel" = 1 ]; then
+    for wheel in "$pkgdata"/offline/wheelhouse/common/raven-*.whl; do
+      [ -f "$wheel" ] && ih_wheel_file "$wheel" raven/tak/helper/raven_tak_helper.py "$out"
+      return
+    done
+  fi
+  tip=$(cat "$pkgdata/SERVER_SHA" 2>/dev/null || true)
+  [[ "$tip" =~ ^[0-9a-f]{40}$ ]] || tip=$(ih_remote_tip https://github.com/C4-Raven/c4raven-server.git main) || tip=""
+  ih_verified_checkout_file "$user" "$app_home/c4raven-server" "$tip" raven/tak/helper/raven_tak_helper.py "$out" "$pkgdata/lib/git_verified_blob.py"
+}
+
 # tak_helper_install SRC -- raven-tak-helper runs as the TAK user, which can
 # sign certificates, so the code it runs must not be writable by raven: a
 # root-owned copy, not the raven-owned checkout.

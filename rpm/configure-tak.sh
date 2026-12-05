@@ -107,10 +107,11 @@ load_answers() {
 # packaging error; say so instead of failing halfway.
 LIB_FUNCS="tak_detect tak_pick_ui_port tak_check_raven_ports tak_cert_password
   tak_make_raven_admin_cert tak_raven_admin_groups tak_pg_hba_ensure
-  tak_write_mode_config tak_helper_install tak_helper_env tak_revoke_help
+  tak_write_mode_config tak_helper_install tak_helper_from_package tak_helper_env tak_revoke_help
   raven_convert_existing_to_tak_mode
   ih_config_set ih_db_ensure_role ih_ensure_db ih_db_password_works
   ih_mediamtx_fill ih_rabbitmq_setup ih_mediamtx_sha256 ih_require_systemd ih_python_ok ih_poetry_install
+  ih_remote_tip ih_verified_checkout_file ih_wheel_file
   ih_own_logs ih_heads_py ih_heads_match ih_print_recovery"
 lib_missing() {
   local f missing=""
@@ -409,12 +410,20 @@ EOF
   install_backend
   raven_exec "flask raven generate-config"
 
-  # raven-tak-helper runs as tak: root-owned copy, never the raven-writable one.
-  local helper_src
-  helper_src=$(raven_exec "python -c 'import os, raven; print(os.path.join(os.path.dirname(raven.__file__), \"tak\", \"helper\", \"raven_tak_helper.py\"))'")
-  helper_src="${helper_src##*$'\n'}"
+  # raven-tak-helper runs as tak: a root-owned copy, taken from the package's
+  # wheel or the checkout's checked commit, never from the raven-writable
+  # venv or working tree (nor from a path the app's Python names).
+  local helper_src off=0
+  offline && off=1
+  helper_src=$(mktemp)
+  if ! tak_helper_from_package "$APP_USER" "$APP_HOME" "$PKGDATA" "$off" "$helper_src" || ! [ -s "$helper_src" ]; then
+    rm -f "$helper_src"
+    echo "Could not take raven_tak_helper.py from the package's Raven build (above); is this Raven build too old for TAK Server mode?" >&2
+    exit 1
+  fi
   tak_helper_install "$helper_src" \
-    || { echo "This Raven build is too old for TAK Server mode." >&2; exit 1; }
+    || { rm -f "$helper_src"; echo "This Raven build is too old for TAK Server mode." >&2; exit 1; }
+  rm -f "$helper_src"
 
   # --- 4. Database: a raven role + database in TAK's cluster ---------------
   local db_uri

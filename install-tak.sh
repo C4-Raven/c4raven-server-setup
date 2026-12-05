@@ -58,6 +58,8 @@ fetch "$REPO_RAW/lib/installer.sh" -o "$INSTALLER_DIR/installer.sh"
 # Poetry and its dependencies, each wheel pinned by sha256 (ih_poetry_install).
 fetch "$REPO_RAW/lib/poetry-requirements.txt" -o "$INSTALLER_DIR/poetry-requirements.txt"
 fetch "$REPO_RAW/lib/tak.sh" -o "$INSTALLER_DIR/tak.sh"
+# Reads raven_tak_helper.py from the checkout's commit, checked against GitHub.
+fetch "$REPO_RAW/lib/git_verified_blob.py" -o "$INSTALLER_DIR/git_verified_blob.py"
 # shellcheck source=lib/tak.sh
 . "$INSTALLER_DIR/tak.sh"
 
@@ -68,7 +70,7 @@ for _fn in detect_distro distro_supported pkg_refresh pkg_install pkg_install_op
            firewall_open firewall_record_start selinux_fixup selinux_label_like_opt selinux_fix_webroot selinux_fix_certs selinux_fix_logs \
            nginx_site_file nginx_stream_file nginx_stream_include nginx_enable_site nginx_enable_stream \
            nginx_remove_site nginx_disable_default_site \
-           ih_retry ih_require_systemd ih_clone_repo ih_poetry_install ih_python_check ih_uri_password ih_uri_user ih_answers_set \
+           ih_retry ih_require_systemd ih_clone_repo ih_remote_tip ih_verified_checkout_file ih_poetry_install ih_python_check ih_uri_password ih_uri_user ih_answers_set \
            ih_heads_match ih_heads_py ih_own_logs ih_print_recovery ih_ensure_db \
            ih_config_set ih_db_ensure_role ih_mediamtx_sha256 ih_mediamtx_fill ih_rabbitmq_setup \
            tak_detect raven_detect_existing tak_pick_ui_port tak_check_raven_ports tak_is_tak_port \
@@ -341,9 +343,17 @@ if ! run_as_app "cd '$APP_HOME/c4raven-server' && $FLASK_ENV poetry run flask ra
   backend_venv_install
   run_as_app "cd '$APP_HOME/c4raven-server' && $FLASK_ENV poetry run flask raven generate-config"
 fi
-HELPER_SRC="$APP_HOME/c4raven-server/raven/tak/helper/raven_tak_helper.py"
-if ! sudo test -f "$HELPER_SRC"; then
-  echo "${RED}This Raven backend has no TAK Server support ($HELPER_SRC is missing); it is too old for this installer.${NC}"
+# raven-tak-helper runs as tak, from a root-owned copy: take it from the
+# checkout's commit (checked against GitHub's main), never its working tree,
+# which the raven account can change.
+if ! sudo test -f "$APP_HOME/c4raven-server/raven/tak/helper/raven_tak_helper.py"; then
+  echo "${RED}This Raven backend has no TAK Server support (raven/tak/helper/raven_tak_helper.py is missing); it is too old for this installer.${NC}"
+  exit 1
+fi
+HELPER_SRC="$INSTALLER_DIR/raven_tak_helper.py"
+if ! ih_verified_checkout_file "$APP_USER" "$APP_HOME/c4raven-server" "$(ih_remote_tip https://github.com/C4-Raven/c4raven-server.git main)" \
+     raven/tak/helper/raven_tak_helper.py "$HELPER_SRC" "$INSTALLER_DIR/git_verified_blob.py"; then
+  echo "${RED}Could not take raven_tak_helper.py from a commit of c4raven-server's main branch (see above). Bring $APP_HOME/c4raven-server up to date (git pull --ff-only as $APP_USER) and re-run.${NC}"
   exit 1
 fi
 CONFIG="$DATA_DIR/config.yml"

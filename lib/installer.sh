@@ -323,6 +323,52 @@ ih_clone_repo() {
   ih_retry "$runner" "rm -rf '$dir.partial' && git clone --quiet '$url' '$dir.partial' && mv '$dir.partial' '$dir'"
 }
 
+# ih_remote_tip URL BRANCH -> the commit URL's BRANCH is at, asked of URL
+# itself (not of a checkout's remote, which its owner could point elsewhere).
+ih_remote_tip() {
+  local tip
+  tip=$(GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote "$1" "refs/heads/$2" </dev/null 2>/dev/null | awk 'NR == 1 {print $1}') || tip=""
+  [[ "$tip" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] || return 1
+  printf '%s' "$tip"
+}
+
+# ih_verified_checkout_file APP_USER DIR TIP PATH OUT VERIFIER -- copy PATH
+# from the git checkout DIR (owned by APP_USER) to OUT, for root to install
+# where another account runs it, without trusting the checkout: PATH is read
+# from DIR's HEAD commit, not its working tree, and only if that commit is
+# TIP (ih_remote_tip, or a commit the package names) or one of its
+# ancestors; VERIFIER (lib/git_verified_blob.py) checks every git object it
+# reads against its id. Returns 1, saying why, when refused.
+ih_verified_checkout_file() {
+  local user=$1 dir=$2 tip=$3 path=$4 out=$5 verifier=$6 head
+  head=$(sudo -u "$user" -H git -C "$dir" rev-parse --verify --quiet 'HEAD^{commit}' 2>/dev/null) || head=""
+  if ! [[ "$tip" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]]; then
+    echo "No known-good commit to check $dir against; $path was not installed from it." >&2
+    return 1
+  fi
+  if ! [[ "$head" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]]; then
+    echo "$dir has no readable HEAD commit; $path was not installed from it." >&2
+    return 1
+  fi
+  python3 -I "$verifier" --tip "$tip" --commit "$head" --path "$path" --out "$out" -- \
+    sudo -u "$user" -H git -C "$dir" cat-file --batch \
+    || { echo "$dir's commit $head is not $tip or one of its ancestors, or its objects do not match; $path was not installed from it." >&2; return 1; }
+}
+
+# ih_wheel_file WHEEL PATH OUT -- copy PATH out of the wheel WHEEL (a file
+# root owns, in the package's offline payload) to OUT, rather than from the
+# venv it was installed into, which the app account can change.
+ih_wheel_file() {
+  python3 -I -c '
+import sys, zipfile
+whl, path, out = sys.argv[1:4]
+with zipfile.ZipFile(whl) as z:
+    data = z.read(path)
+with open(out, "wb") as fh:
+    fh.write(data)
+' "$1" "$2" "$3" 2>/dev/null
+}
+
 # ---------------------------------------------------------------------------
 # ih_python_ok PYTHON -- 0 if PYTHON (a name on PATH or a path) is in
 # c4raven-server's range, python = ">=3.11.5, <3.15"; 1 if it is outside it;

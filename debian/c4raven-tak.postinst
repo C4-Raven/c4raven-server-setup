@@ -153,14 +153,14 @@ case "$1" in
     fi
     raven_exec "flask raven generate-config"
 
-    # The helper's code: from the checkout, or from the installed wheel.
-    if offline; then
-      HELPER_SRC=$(find "$(readlink -f "$APP_HOME/venv")"/lib -path '*/site-packages/raven/tak/helper/raven_tak_helper.py' 2>/dev/null | head -n 1 || true)
-    else
-      HELPER_SRC="$APP_HOME/c4raven-server/raven/tak/helper/raven_tak_helper.py"
-    fi
-    [ -n "$HELPER_SRC" ] && [ -f "$HELPER_SRC" ] \
-      || not_configured "This Raven backend has no TAK Server support (raven/tak/helper/raven_tak_helper.py is missing)."
+    # The helper's code, for a root-owned copy (it runs as tak): from the
+    # package's wheel, or from the checkout's checked commit; never from the
+    # raven-writable venv or working tree.
+    HELPER_OFF=0
+    offline && HELPER_OFF=1
+    HELPER_SRC=$(mktemp)
+    tak_helper_from_package "$APP_USER" "$APP_HOME" "$PKGDATA" "$HELPER_OFF" "$HELPER_SRC" && [ -s "$HELPER_SRC" ] \
+      || not_configured "Could not take raven/tak/helper/raven_tak_helper.py from this Raven build (above); it may have no TAK Server support."
     echo "Raven backend installed."
 
     if [ "$CONVERT" = 1 ]; then
@@ -259,6 +259,7 @@ case "$1" in
 
     echo "Installing raven-tak-helper (runs TAK's certificate scripts as $TAK_USER)..."
     tak_helper_install "$HELPER_SRC"
+    rm -f "$HELPER_SRC"
     if [ "$HAVE_PASS" = 1 ]; then
       tak_helper_env || not_configured "Could not write the helper's password file (above)."
     fi

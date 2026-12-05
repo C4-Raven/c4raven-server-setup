@@ -288,6 +288,7 @@ install -D -m 644 "$HERE/lib/poetry-requirements.txt" "$PKGDATA/lib/poetry-requi
 if [ "$PKG_NAME" = c4raven-tak ]; then
   [ -f "$HERE/lib/tak.sh" ] || { echo "error: lib/tak.sh is missing from this checkout" >&2; exit 1; }
   install -D -m 644 "$HERE/lib/tak.sh" "$PKGDATA/lib/tak.sh"
+  install -D -m 644 "$HERE/lib/git_verified_blob.py" "$PKGDATA/lib/git_verified_blob.py"
 fi
 # The X-Ssl-Cert patcher: postinst runs it over the site files it does not
 # overwrite (certbot-modified ones), so an upgrade fixes those too -- with

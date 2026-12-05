@@ -727,4 +727,71 @@ t_true "uninstall-tak.sh removes the firewall record" -- grep -q 'sudo rm -f "$(
 t_eq "$(bash -c '. "$1/lib/distro.sh"; unset RAVEN_FIREWALL_RECORD; firewall_record_file' _ "$REPO_DIR")" /var/lib/c4raven-server/firewall-opened \
   "  ... the path the postrms remove is distro.sh's default"
 
+# ===========================================================================
+echo "== files root installs from the raven-owned checkout (git_verified_blob.py)"
+# ===========================================================================
+VB="$REPO_DIR/lib/git_verified_blob.py"
+mkdir -p "$TMP/vb/shims"
+# sudo -u USER -H CMD...: run CMD as this user (the test never escalates).
+printf '#!/bin/bash\n[ "$1" = -u ] && shift 2\n[ "$1" = -H ] && shift\nexec "$@"\n' > "$TMP/vb/shims/sudo"
+chmod +x "$TMP/vb/shims/sudo"
+VBG=(env GIT_CONFIG_NOSYSTEM=1 HOME="$TMP/vb" git -c user.email=t@example.invalid -c user.name=t -c init.defaultBranch=main)
+CO="$TMP/vb/checkout"
+"${VBG[@]}" init -q "$CO"
+mkdir -p "$CO/raven/tak/helper"
+echo 'print("v1")' > "$CO/raven/tak/helper/raven_tak_helper.py"
+"${VBG[@]}" -C "$CO" add -A && "${VBG[@]}" -C "$CO" commit -qm one
+VB_C1=$("${VBG[@]}" -C "$CO" rev-parse HEAD)
+echo 'print("v2")' > "$CO/raven/tak/helper/raven_tak_helper.py"
+"${VBG[@]}" -C "$CO" commit -qam two
+VB_TIP=$("${VBG[@]}" -C "$CO" rev-parse HEAD)
+vcf() {  # vcf TIP OUT -> ih_verified_checkout_file as this user
+  PATH="$TMP/vb/shims:$PATH" HOME="$TMP/vb" ih_verified_checkout_file "$(id -un)" "$CO" "$1" raven/tak/helper/raven_tak_helper.py "$2" "$VB"
+}
+t_true "HEAD is the tip: the file from that commit" -- vcf "$VB_TIP" "$TMP/vb/out1"
+t_eq "$(cat "$TMP/vb/out1" 2>/dev/null)" 'print("v2")' "  ... its content"
+echo 'print("planted")' > "$CO/raven/tak/helper/raven_tak_helper.py"
+vcf "$VB_TIP" "$TMP/vb/out2" 2>/dev/null
+t_eq "$(cat "$TMP/vb/out2" 2>/dev/null)" 'print("v2")' "a changed working tree is not what gets installed"
+"${VBG[@]}" -C "$CO" checkout -q -f "$VB_C1"
+vcf "$VB_TIP" "$TMP/vb/out3" 2>/dev/null
+t_eq "$(cat "$TMP/vb/out3" 2>/dev/null)" 'print("v1")' "HEAD an ancestor of the tip: the file from HEAD's commit"
+"${VBG[@]}" -C "$CO" checkout -q --orphan evil
+echo 'print("evil")' > "$CO/raven/tak/helper/raven_tak_helper.py"
+"${VBG[@]}" -C "$CO" add -A && "${VBG[@]}" -C "$CO" commit -qm evil
+out=$(vcf "$VB_TIP" "$TMP/vb/out4" 2>&1); rc=$?
+t_eq "$rc" 1 "HEAD not the tip nor an ancestor of it: refused"
+t_has "$out" "is not $VB_TIP or one of its ancestors" "  ... and says so"
+t_false "  ... nothing written" -- test -e "$TMP/vb/out4"
+"${VBG[@]}" -C "$CO" checkout -q -f main
+VB_BLOB=$("${VBG[@]}" -C "$CO" rev-parse "$VB_TIP:raven/tak/helper/raven_tak_helper.py")
+VB_EVIL=$(echo 'print("swapped")' | "${VBG[@]}" -C "$CO" hash-object -w --stdin)
+"${VBG[@]}" -C "$CO" replace "$VB_BLOB" "$VB_EVIL"
+t_false "an object swapped in the checkout (git replace) is refused" -- vcf "$VB_TIP" "$TMP/vb/out5"
+t_false "  ... nothing written" -- test -e "$TMP/vb/out5"
+"${VBG[@]}" -C "$CO" replace -d "$VB_BLOB" >/dev/null
+t_false "no known-good commit: refused" -- vcf "" "$TMP/vb/out6"
+t_false "a path that leaves the tree is a usage error" -- \
+  python3 -I "$VB" --tip "$VB_TIP" --commit "$VB_TIP" --path ../x --out "$TMP/vb/out7" -- git -C "$CO" cat-file --batch
+t_false "a folder where a file is expected: refused" -- \
+  python3 -I "$VB" --tip "$VB_TIP" --commit "$VB_TIP" --path raven/tak --out "$TMP/vb/out8" -- git -C "$CO" cat-file --batch
+
+python3 -I -c 'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1], "w"); z.writestr("raven/tak/helper/raven_tak_helper.py", "print(\"wheel\")\n"); z.close()' "$TMP/vb/raven-2.5.25-py3-none-any.whl"
+t_true "ih_wheel_file reads the file out of the wheel" -- ih_wheel_file "$TMP/vb/raven-2.5.25-py3-none-any.whl" raven/tak/helper/raven_tak_helper.py "$TMP/vb/w.py"
+t_eq "$(cat "$TMP/vb/w.py" 2>/dev/null)" 'print("wheel")' "  ... its content"
+t_false "  ... a wheel without it: fails" -- ih_wheel_file "$TMP/vb/raven-2.5.25-py3-none-any.whl" raven/nope.py "$TMP/vb/w2.py"
+
+# No root-run install straight from the checkout or the venv.
+t_false "update.sh does not install the helper from the working tree" -- \
+  grep -qE 'install .*\$APP_HOME/c4raven-server/raven/tak/helper|HELPER_SRC="\$APP_HOME' "$REPO_DIR/update.sh"
+t_true "update.sh takes it from the checked commit" -- grep -q 'helper_from_commit "$TMP/raven_tak_helper.py"' "$REPO_DIR/update.sh"
+t_true "install-tak.sh takes it from the checked commit" -- grep -q 'ih_verified_checkout_file "$APP_USER" "$APP_HOME/c4raven-server"' "$REPO_DIR/install-tak.sh"
+t_false "install-tak.sh does not install it from the working tree" -- grep -q '^HELPER_SRC="$APP_HOME' "$REPO_DIR/install-tak.sh"
+for f in rpm/configure-tak.sh debian/c4raven-tak.postinst; do
+  t_true "$f takes it from the wheel or the checked commit" -- grep -q 'tak_helper_from_package "$APP_USER" "$APP_HOME" "$PKGDATA"' "$REPO_DIR/$f"
+  t_false "$f does not ask the app's Python or the venv for it" -- grep -qE "site-packages/raven/tak/helper|import os, raven" "$REPO_DIR/$f"
+done
+t_true "the .deb ships git_verified_blob.py" -- grep -q 'lib/git_verified_blob.py" "$PKGDATA/lib/git_verified_blob.py"' "$REPO_DIR/tools/build-deb.sh"
+t_true "the .rpm (tak) ships git_verified_blob.py" -- grep -q 'lib/git_verified_blob.py" "$pkgdata/lib/git_verified_blob.py"' "$REPO_DIR/rpm/stage-tak.sh"
+
 t_summary

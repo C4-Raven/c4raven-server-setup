@@ -85,6 +85,25 @@ setup_raw_for_release() {
   fi
 }
 setup_raw_for_release
+
+# helper_from_commit OUT -- raven_tak_helper.py from the backend's HEAD
+# commit, which must be GitHub's main or one of its ancestors, with every git
+# object checked against its id.
+SERVER_REPO_URL=https://github.com/C4-Raven/c4raven-server.git
+helper_from_commit() {
+  local tip head
+  curl -fsSL --retry 5 --retry-delay 3 "$REPO_RAW/lib/git_verified_blob.py" -o "$TMP/git_verified_blob.py" \
+    && grep -q '^def main' "$TMP/git_verified_blob.py" \
+    || { echo "${YELLOW}Could not download git_verified_blob.py.${NC}"; return 1; }
+  tip=$(GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote "$SERVER_REPO_URL" refs/heads/main </dev/null 2>/dev/null | awk 'NR == 1 {print $1}') || tip=""
+  head=$(sudo -u "$APP_USER" -H git -C "$APP_HOME/c4raven-server" rev-parse --verify --quiet 'HEAD^{commit}' 2>/dev/null) || head=""
+  [[ "$tip" =~ ^[0-9a-f]{40}$ ]] || { echo "${YELLOW}GitHub did not say which commit c4raven-server's main is at.${NC}"; return 1; }
+  [[ "$head" =~ ^[0-9a-f]{40}$ ]] || { echo "${YELLOW}The backend checkout has no readable HEAD.${NC}"; return 1; }
+  python3 -I "$TMP/git_verified_blob.py" --tip "$tip" --commit "$head" \
+    --path raven/tak/helper/raven_tak_helper.py --out "$1" -- \
+    sudo -u "$APP_USER" -H git -C "$APP_HOME/c4raven-server" cat-file --batch \
+    || { echo "${YELLOW}The backend's commit $head is not c4raven-server's main ($tip) or an ancestor of it, or its objects do not match.${NC}"; return 1; }
+}
 # Migrations run automatically inside the app on every startup (see
 # init_extensions() in raven/app.py), applied when services restart below --
 # no separate `flask db upgrade` step here.
@@ -166,11 +185,17 @@ if sudo grep -qiE '^RAVEN_TAK_SERVER_MODE:[[:space:]]*(true|yes|1)' "$APP_HOME/d
   # Raven on TAK Server (install-tak.sh): no eud_handler, TAK serves the
   # devices. raven-tak-helper runs a root-owned copy of its script (it acts
   # as the tak user), so refresh that copy from the updated checkout.
-  HELPER_SRC="$APP_HOME/c4raven-server/raven/tak/helper/raven_tak_helper.py"
-  if sudo test -f "$HELPER_SRC"; then
-    sudo install -d -m 755 -o root -g root /usr/libexec/raven-tak-helper
-    sudo install -m 644 -o root -g root "$HELPER_SRC" /usr/libexec/raven-tak-helper/raven_tak_helper.py
-    sudo systemctl try-restart raven-tak-helper.service || true
+  # The copy comes from the commit just pulled, checked object by object
+  # against GitHub's main (lib/git_verified_blob.py), never from the working
+  # tree: the raven account can change that, and the helper runs as tak.
+  if sudo test -f "$APP_HOME/c4raven-server/raven/tak/helper/raven_tak_helper.py"; then
+    if helper_from_commit "$TMP/raven_tak_helper.py"; then
+      sudo install -d -m 755 -o root -g root /usr/libexec/raven-tak-helper
+      sudo install -m 644 -o root -g root "$TMP/raven_tak_helper.py" /usr/libexec/raven-tak-helper/raven_tak_helper.py
+      sudo systemctl try-restart raven-tak-helper.service || true
+    else
+      echo "${YELLOW}raven-tak-helper was not refreshed (see above); it keeps its current copy.${NC}"
+    fi
   fi
   sudo systemctl restart raven cot_parser raven-tak-feed mediamtx
 else
