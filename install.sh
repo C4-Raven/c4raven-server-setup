@@ -619,6 +619,7 @@ if ! sudo test -x "$DATA_DIR/mediamtx/mediamtx"; then
   case "$ARCH_MTX" in
     amd64) MTX_SHA256=a5d54f97265f2caf5822877b31f5ea86afedf17f489566dab5a8dd6c43f5acda ;;
     arm64) MTX_SHA256=c8d62a28bb0a9a94b41e1e6df930c02b24c57f0f0c0005ef841e84071058cf22 ;;
+    armv7) MTX_SHA256=9e06c4b9c0f58c56670fe98846bbdb1b72e0cafae721c3afeeb073ca6b21386b ;;
     *)     MTX_SHA256= ;;
   esac
   if [ -n "$MTX_SHA256" ]; then

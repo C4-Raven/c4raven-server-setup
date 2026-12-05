@@ -637,4 +637,19 @@ t_true "build-deb.sh ships lib/poetry-requirements.txt" -- grep -q 'lib/poetry-r
 t_true "build-rpm.sh ships lib/poetry-requirements.txt" -- grep -q 'lib/poetry-requirements.txt" "$STAGE' "$REPO_DIR/rpm/build-rpm.sh"
 t_true "stage-tak.sh ships lib/poetry-requirements.txt" -- grep -q 'lib/poetry-requirements.txt" "$pkgdata' "$REPO_DIR/rpm/stage-tak.sh"
 
+# ===========================================================================
+echo "== mediamtx checksums"
+# ===========================================================================
+for a in amd64 arm64 armv7; do
+  sum=$(ih_mediamtx_sha256 "$a")
+  t_true "ih_mediamtx_sha256 pins $a" -- bash -c '[[ "$1" =~ ^[0-9a-f]{64}$ ]]' _ "$sum"
+  for f in install.sh rpm/configure.sh; do
+    t_true "  ... $f has the same $a sum" -- grep -qE "^ +$a\) MTX_SHA256=$sum ;;" "$REPO_DIR/$f"
+  done
+done
+t_eq "$(ih_mediamtx_sha256 armv6)" "" "ih_mediamtx_sha256: nothing for an arch the installers never map"
+for a in amd64 arm64; do
+  t_true "build-offline.sh has the same $a sum" -- grep -q "MEDIAMTX_SHA256=$(ih_mediamtx_sha256 "$a")" "$REPO_DIR/tools/build-offline.sh"
+done
+
 t_summary
