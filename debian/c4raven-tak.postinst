@@ -292,7 +292,9 @@ case "$1" in
       [ ${#MTX_TARBALLS[@]} -gt 0 ] || not_configured "This package bundles no mediamtx for $DPKG_ARCH."
       run_as_app "tar -xzf '${MTX_TARBALLS[0]}' -C '$DATA_DIR/mediamtx' mediamtx LICENSE"
     elif [ ! -f "$DATA_DIR/mediamtx/mediamtx" ]; then
-      run_as_app "cd '$APP_HOME/c4raven-server' && poetry run lastversion --filter '~*linux_$MTX_ARCH' --only 1.13.0 -o '$DATA_DIR/mediamtx/mediamtx.tar.gz' --assets download bluenviron/mediamtx"
+      ih_retry run_as_app "curl -fsSL 'https://github.com/bluenviron/mediamtx/releases/download/v1.13.0/mediamtx_v1.13.0_linux_$MTX_ARCH.tar.gz' -o '$DATA_DIR/mediamtx/mediamtx.tar.gz'"
+      MTX_SHA256=$(ih_mediamtx_sha256 "$MTX_ARCH")
+      [ -z "$MTX_SHA256" ] || run_as_app "echo '$MTX_SHA256  $DATA_DIR/mediamtx/mediamtx.tar.gz' | sha256sum -c --quiet -"
       run_as_app "cd '$DATA_DIR/mediamtx' && tar -xf mediamtx.tar.gz && rm -f mediamtx.tar.gz"
     fi
     install -o "$APP_USER" -g "$APP_USER" -m 644 "$PKGDATA/mediamtx.yml" "$DATA_DIR/mediamtx/mediamtx.yml"

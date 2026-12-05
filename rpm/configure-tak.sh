@@ -664,7 +664,7 @@ install_mediamtx() {
     [ -n "$tarball" ] || { echo "The offline payload has no mediamtx for linux_$arch." >&2; exit 1; }
     run_as_app "tar -xzf '$tarball' -C '$DATA_DIR/mediamtx' mediamtx LICENSE"
   elif [ ! -f "$DATA_DIR/mediamtx/mediamtx" ]; then
-    run_as_app "cd '$APP_HOME/c4raven-server' && poetry run lastversion --filter '~*linux_$arch' --only 1.13.0 -o '$DATA_DIR/mediamtx/mediamtx.tar.gz' --assets download bluenviron/mediamtx"
+    ih_retry run_as_app "curl -fsSL 'https://github.com/bluenviron/mediamtx/releases/download/v1.13.0/mediamtx_v1.13.0_linux_$arch.tar.gz' -o '$DATA_DIR/mediamtx/mediamtx.tar.gz'"
     local want
     want=$(ih_mediamtx_sha256 "$arch" 2>/dev/null || true)
     if [ -n "$want" ] && ! echo "$want  $DATA_DIR/mediamtx/mediamtx.tar.gz" | sha256sum -c --quiet - >/dev/null 2>&1; then

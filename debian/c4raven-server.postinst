@@ -327,9 +327,11 @@ PYEOF"
       fi
       run_as_app "tar -xzf '${MTX_TARBALLS[0]}' -C '$DATA_DIR/mediamtx' mediamtx LICENSE"
     elif [ ! -f "$DATA_DIR/mediamtx/mediamtx" ]; then
-      # lastversion is one of the backend's own dependencies, so it's in the
-      # Poetry venv already; run it from there (`poetry run` needs the cwd).
-      run_as_app "cd '$APP_HOME/c4raven-server' && poetry run lastversion --filter '~*linux_$MTX_ARCH' --only 1.13.0 -o '$DATA_DIR/mediamtx/mediamtx.tar.gz' --assets download bluenviron/mediamtx"
+      # Straight from its URL: the GitHub API allows 60 anonymous requests an
+      # hour per address, which a shared address can use up.
+      ih_retry run_as_app "curl -fsSL 'https://github.com/bluenviron/mediamtx/releases/download/v1.13.0/mediamtx_v1.13.0_linux_$MTX_ARCH.tar.gz' -o '$DATA_DIR/mediamtx/mediamtx.tar.gz'"
+      MTX_SHA256=$(ih_mediamtx_sha256 "$MTX_ARCH")
+      [ -z "$MTX_SHA256" ] || run_as_app "echo '$MTX_SHA256  $DATA_DIR/mediamtx/mediamtx.tar.gz' | sha256sum -c --quiet -"
       run_as_app "cd '$DATA_DIR/mediamtx' && tar -xf mediamtx.tar.gz && rm -f mediamtx.tar.gz"
     fi
     # Cert/data paths were substituted at package-build time (build-deb.sh
