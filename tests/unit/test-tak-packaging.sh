@@ -82,7 +82,7 @@ t_eq "$(selinux_http_ports 443)" "8322 1936" "443 is already http_port_t"
 # later runs (every dnf upgrade) never reopen one an admin closed. A running
 # firewalld, a sudo that only runs the command, all in $WORK.
 mkdir -p "$WORK/fwbin"
-printf '#!/bin/sh\nexit 0\n' > "$WORK/fwbin/systemctl"
+printf '#!/bin/sh\n[ -z "$FW_DOWN" ]\n' > "$WORK/fwbin/systemctl"
 printf '#!/bin/sh\nexec "$@"\n' > "$WORK/fwbin/sudo"
 cat > "$WORK/fwbin/firewall-cmd" << 'EOF'
 #!/bin/sh
@@ -96,16 +96,23 @@ done
 exit 0
 EOF
 chmod +x "$WORK/fwbin/"*
-fw_run() {  # fw_run FRESH PORT...
+fw_run() {  # fw_run FRESH PORT...  (FW_DOWN=1: firewalld not running)
   local fresh=$1; shift
   : > "$WORK/fw.log"
   ( PATH="$WORK/fwbin:$PATH" FW_LOG="$WORK/fw.log" FW_PORTS="$WORK/fw-ports" \
-      RAVEN_FIREWALL_RECORD="$WORK/fw-record" FW_FRESH=$fresh
-    export FW_LOG FW_PORTS RAVEN_FIREWALL_RECORD
+      RAVEN_FIREWALL_RECORD="$WORK/fw-record" FW_FRESH=$fresh FW_DOWN=${FW_DOWN:-}
+    export FW_LOG FW_PORTS RAVEN_FIREWALL_RECORD FW_DOWN
     # shellcheck source=lib/distro.sh
     . "$REPO_DIR/lib/distro.sh"
+    # What main() does on a first run, before anything else changes.
+    eval "$(sed -n '/^  if \[ "\$FW_FRESH" = 1 \] && is_true "\$RAVEN_OPEN_FIREWALL"/,/^  fi$/p' "$CONF")"
     firewall_apply "$@" ) >/dev/null 2>&1
 }
+t_true "main() starts the firewall record on a first run, before firewall_apply can return early" -- \
+  bash -c "sed -n '/^main() {/,/^}/p' '$CONF' | grep -A1 'if \[ \"\$FW_FRESH\" = 1 \] && is_true \"\$RAVEN_OPEN_FIREWALL\"' | grep -q firewall_record_start"
+t_false "firewall_apply no longer starts the record itself" -- \
+  bash -c "sed -n '/^firewall_apply() {/,/^}/p' '$CONF' | grep -q firewall_record_start"
+RAVEN_OPEN_FIREWALL=true
 fw_run 1 9443/tcp 8554/tcp
 t_has "$(cat "$WORK/fw.log")" "--add-port=9443/tcp" "first run: the UI port is opened"
 sed -i '/^9443\/tcp$/d' "$WORK/fw-ports"
@@ -115,6 +122,15 @@ t_has "$(cat "$WORK/fw.log")" "--add-port=8883/tcp" "  ... but opens a new one (
 rm -f "$WORK/fw-record" "$WORK/fw-ports"
 fw_run 0 9443/tcp
 t_hasnt "$(cat "$WORK/fw.log")" "--add-port=" "an install from before the record: nothing is reopened"
+rm -f "$WORK/fw-record" "$WORK/fw-ports"
+FW_DOWN=1 fw_run 1 9443/tcp 8554/tcp
+t_hasnt "$(cat "$WORK/fw.log")" "--add-port=" "first run with firewalld stopped: nothing opened"
+t_true "  ... but the record is started" -- test -e "$WORK/fw-record"
+fw_run 0 9443/tcp 8554/tcp
+t_has "$(cat "$WORK/fw.log")" "--add-port=9443/tcp" "firewalld started later: the next run opens the ports"
+rm -f "$WORK/fw-record" "$WORK/fw-ports"
+RAVEN_OPEN_FIREWALL=false FW_DOWN=1 fw_run 1 9443/tcp
+t_false "RAVEN_OPEN_FIREWALL=false on the first run: no record" -- test -e "$WORK/fw-record"
 
 t_eq "$(selinux_http_ports 9443)" "9443 8322 1936" "9443 gets http_port_t"
 for p in 8089 8443 8444 8446 9000 9001; do

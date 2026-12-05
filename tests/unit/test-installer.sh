@@ -716,4 +716,15 @@ for f in debian/control debian/c4raven-tak.control; do
 done
 t_true "c4raven-tak.spec requires python3 >= 3.11.5" -- grep -q '^Requires: *python3 >= 3.11.5$' "$REPO_DIR/rpm/c4raven-tak.spec"
 
+# ===========================================================================
+echo "== the firewall record goes with the package"
+# ===========================================================================
+for f in debian/c4raven-server.postrm debian/c4raven-tak.postrm; do
+  t_true "$f purge removes the firewall record" -- \
+    bash -c "sed -n '/^  purge)/,/;;/p' '$REPO_DIR/$f' | grep -q 'rm -f /var/lib/c4raven-server/firewall-opened'"
+done
+t_true "uninstall-tak.sh removes the firewall record" -- grep -q 'sudo rm -f "$(firewall_record_file)"' "$REPO_DIR/uninstall-tak.sh"
+t_eq "$(bash -c '. "$1/lib/distro.sh"; unset RAVEN_FIREWALL_RECORD; firewall_record_file' _ "$REPO_DIR")" /var/lib/c4raven-server/firewall-opened \
+  "  ... the path the postrms remove is distro.sh's default"
+
 t_summary

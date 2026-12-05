@@ -343,6 +343,16 @@ EOF
   fi
   RAVEN_PYTHON="$py"
 
+  # A first run starts the record of the firewall ports Raven opened (lib/
+  # distro.sh), here and not in firewall_apply: that returns early when
+  # firewalld is not running, and config.yml (what FW_FRESH looks at) is
+  # written before it, so a record not started now would never be. With the
+  # record, a later run (firewalld started since, or each upgrade) opens what
+  # was never opened and leaves alone what an admin closed.
+  if [ "$FW_FRESH" = 1 ] && is_true "$RAVEN_OPEN_FIREWALL" && declare -F firewall_record_start >/dev/null; then
+    firewall_record_start
+  fi
+
   local ui_port
   ui_port=$(decide_ui_port) || { echo "Nothing was changed." >&2; exit 1; }
   # Keep the choice: on the next run 443 is taken by our own nginx.
@@ -734,9 +744,8 @@ firewall_apply() {
   fi
   local p failed="" fw_want=("$@") ok_ports=()
   # lib/distro.sh's record: a port opened before and closed since by an admin
-  # is not reopened. The first run starts the record (FW_FRESH).
+  # is not reopened. main() starts the record on the first run.
   if declare -F firewall_select >/dev/null; then
-    [ "${FW_FRESH:-0}" != 1 ] || firewall_record_start
     mapfile -t fw_want < <(firewall_select _fw_firewalld_open "$@")
   fi
   for p in "${fw_want[@]}"; do

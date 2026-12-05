@@ -631,7 +631,7 @@ log=$(sandbox_log)
 t_hasnt "$log" "--add-port=443/tcp" "firewalld: a recorded port the admin closed is not reopened"
 t_hasnt "$log" "--add-port=8189/udp" "firewalld: an open port is left alone"
 t_has "$log" "--add-port=8089/tcp" "firewalld: a port never opened before (a newer release's) is opened"
-t_has "$out" "left closed: 443/tcp" "firewalld: says which port it left closed"
+t_has "$out" "left closed (found closed, or closed by an admin): 443/tcp" "firewalld: says which port it left closed, neutrally"
 t_has "$out" "RAVEN_FIREWALL_REOPEN=1" "  ... and how to open it"
 t_has "$(cat "$RAVEN_FIREWALL_RECORD")" "8089/tcp" "firewalld: the new port is recorded"
 
@@ -649,11 +649,14 @@ out=$(probe rocky-9 x86_64 'firewall_open 443/tcp 8089/tcp' 2>&1)
 log=$(sandbox_log)
 t_hasnt "$log" "--add-port=" "firewalld, no record (older install): nothing is opened"
 t_hasnt "$log" "firewall-cmd --reload" "  ... and nothing reloaded"
-t_has "$out" "left closed: 8089/tcp" "  ... it says what it left closed"
+t_has "$out" "left closed (found closed, or closed by an admin): 8089/tcp" "  ... it says what it left closed"
+t_has "$out" "no record of the ports Raven opened" "  ... and that there is no record to go by"
+t_has "$out" "RAVEN_FIREWALL_REOPEN=1 on the next run opens them" "  ... and what opens them (also after RAVEN_OPEN_FIREWALL=false at install)"
 t_eq "$(cat "$RAVEN_FIREWALL_RECORD")" "$(printf '443/tcp\n8089/tcp')" "  ... and records both, so the next run counts 8089 as closed by the admin"
 sandbox_log_reset
-probe rocky-9 x86_64 'firewall_open 443/tcp 8089/tcp' >/dev/null 2>&1
+out=$(probe rocky-9 x86_64 'firewall_open 443/tcp 8089/tcp' 2>&1)
 t_hasnt "$(sandbox_log)" "--add-port=" "  ... the next repair still opens nothing"
+t_hasnt "$out" "opened these before" "  ... and does not claim Raven opened (and an admin closed) a port it only found closed"
 unset PROBE_PATH
 
 PROBE_PATH=ufw-on:mutate
@@ -671,7 +674,7 @@ out=$(probe ubuntu-24.04 x86_64 'firewall_open 443/tcp 8089/tcp' 2>&1)
 log=$(sandbox_log)
 t_hasnt "$log" "ufw allow 443/tcp" "ufw: a recorded port the admin deleted is not reopened"
 t_has "$log" "ufw allow 8089/tcp" "ufw: a port never opened before is opened"
-t_has "$out" "left closed: 443/tcp" "ufw: says which port it left closed"
+t_has "$out" "left closed (found closed, or closed by an admin): 443/tcp" "ufw: says which port it left closed"
 fw_reset
 out=$(probe ubuntu-24.04 x86_64 'firewall_open 443/tcp' 2>&1)
 t_hasnt "$(sandbox_log)" "ufw allow" "ufw, no record (older install): nothing is opened"

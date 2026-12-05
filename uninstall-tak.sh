@@ -38,7 +38,7 @@ for f in distro installer tak; do fetch "$REPO_RAW/lib/$f.sh" -o "$f.sh"; done
 . ./installer.sh
 # shellcheck source=lib/tak.sh
 . ./tak.sh
-for _fn in detect_distro nginx_remove_site nginx_stream_file tak_detect raven_detect_existing \
+for _fn in detect_distro nginx_remove_site nginx_stream_file firewall_record_file tak_detect raven_detect_existing \
            tak_pg_detect tak_revoke_help; do
   command -v "$_fn" >/dev/null 2>&1 || { echo "${RED}The libraries did not load ($_fn is missing). Nothing has been changed.${NC}"; exit 1; }
 done
@@ -117,6 +117,10 @@ else
   echo "${YELLOW}nginx -t fails now (run it to see why); not reloading nginx.${NC}"
 fi
 sudo rm -rf "$WEBROOT"
+# The record of the firewall ports Raven opened (lib/distro.sh). The ports
+# themselves stay as they are; a later install starts a new record.
+sudo rm -f "$(firewall_record_file)"
+sudo rmdir "$(dirname "$(firewall_record_file)")" 2>/dev/null || true
 
 if ask_yn "Also drop Raven's database (the '$DB_NAME' role and database in PostgreSQL; TAK's database is not touched)? Video stream settings, uploads metadata and Raven accounts are lost." RAVEN_UNINSTALL_DROP_DB; then
   if tak_pg_detect; then

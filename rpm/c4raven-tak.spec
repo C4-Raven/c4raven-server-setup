@@ -224,6 +224,11 @@ SELinux (only what the setup added; ignore "not defined" errors):
     # otherwise, if nothing else needs it:
     sudo setsebool -P httpd_can_network_connect 0
 
+The record of the firewall ports the setup opened (the ports themselves are
+left open; close them with firewall-cmd --permanent --remove-port=PORT):
+
+    sudo rm -f /var/lib/c4raven-server/firewall-opened
+
 A line the setup added to TAK's pg_hba.conf, if any, ends in "# C4 Raven"
 (the file before it was added is next to it as pg_hba.conf.raven-bak).
 

@@ -434,13 +434,13 @@ firewall_select() {
     esac
   done
   if [ -n "$closed" ]; then
-    printf '  firewall: left closed:%s\n' "$closed" >&2
-    if [ "$have" = 1 ]; then
-      printf '  (Raven opened these before and they have been closed since; it does not reopen them.)\n' >&2
-    else
-      printf '  (This install is older than the record of the ports Raven opened, so it cannot tell\n   whether an admin closed them, and leaves them as they are.)\n' >&2
+    printf '  firewall: left closed (found closed, or closed by an admin):%s\n' "$closed" >&2
+    if [ "$have" != 1 ]; then
+      # No record: an install from before 2.5.25, or one whose first run
+      # left the firewall alone (RAVEN_OPEN_FIREWALL=false then).
+      printf '  (There is no record of the ports Raven opened here, so it cannot tell whether\n   an admin closed them, and leaves them as they are.)\n' >&2
     fi
-    printf '  To open them: re-run with RAVEN_FIREWALL_REOPEN=1, or open them in the firewall yourself.\n' >&2
+    printf '  RAVEN_FIREWALL_REOPEN=1 on the next run opens them (or open them in the firewall yourself).\n' >&2
   fi
   return 0
 }

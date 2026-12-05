@@ -16,6 +16,11 @@ case "$1" in
     ;;
 
   purge)
+    # The record of the firewall ports Raven opened (lib/distro.sh's
+    # firewall_record_file). The ports stay as they are; a new install
+    # starts a new record.
+    rm -f /var/lib/c4raven-server/firewall-opened
+    rmdir /var/lib/c4raven-server 2>/dev/null || true
     systemctl daemon-reload 2>/dev/null || true
 
     # Deliberately NOT done automatically: dropping the Postgres database,
