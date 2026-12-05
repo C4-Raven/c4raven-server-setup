@@ -26,10 +26,15 @@ WEBROOT="/var/www/html/raven"
 # by another local user, who could then swap the script run below with sudo.
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
-REPO_RAW=https://raw.githubusercontent.com/C4-Raven/c4raven-server-setup/master
-curl -fsSL "$REPO_RAW/colors.sh" -o "$TMP/colors.sh"
-# shellcheck source=/dev/null
-. "$TMP/colors.sh"
+# The X-Ssl-Cert patcher below comes from this repo's commit for the release
+# the backend is at once it is updated (see setup_raw_for_release), not master.
+REPO_RAW_BASE=https://raw.githubusercontent.com/C4-Raven/c4raven-server-setup
+REPO_RAW="$REPO_RAW_BASE/master"
+# colors.sh's four lines, here rather than downloaded and sourced.
+YELLOW=$(tput setaf 3 2>/dev/null || true)
+GREEN=$(tput setaf 2 2>/dev/null || true)
+RED=$(tput setaf 1 2>/dev/null || true)
+NC=$(tput sgr0 2>/dev/null || true)
 
 if [ "$(whoami)" == "root" ] || [ "$(whoami)" == "$APP_USER" ]; then
   echo "${RED}Run this as your own sudo-capable user, not root or '$APP_USER'.${NC}"
@@ -60,6 +65,26 @@ echo "${GREEN}Updating the Raven backend...${NC}"
 run_as_app "cd '$APP_HOME/c4raven-server' && git checkout -- raven/__init__.py 2>/dev/null; git fetch --tags --force origin && git pull --ff-only origin main"
 run_as_app "cd '$APP_HOME/c4raven-server' && poetry install"
 echo "${GREEN}Backend updated.${NC}"
+
+# setup_raw_for_release -- point REPO_RAW at the commit this repo tagged for
+# the backend's release (its latest v* tag), so the files fetched below match
+# the code just installed and cannot change between downloads. A release
+# with no tag here, or no answer from GitHub, keeps master and says so.
+setup_raw_for_release() {
+  local tag refs sha
+  tag=$(run_as_app "git -C '$APP_HOME/c4raven-server' describe --tags --abbrev=0 --match 'v[0-9]*'" 2>/dev/null) || tag=""
+  case "$tag" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "${YELLOW}Could not tell the backend's release; using this repo's master branch.${NC}"; return 0 ;; esac
+  refs=$(GIT_TERMINAL_PROMPT=0 timeout 60 git ls-remote https://github.com/C4-Raven/c4raven-server-setup.git \
+    "refs/tags/$tag" "refs/tags/$tag^{}" </dev/null 2>/dev/null) || refs=""
+  sha=$(awk -v t="refs/tags/$tag^{}" '$2 == t {print $1}' <<< "$refs")
+  [ -n "$sha" ] || sha=$(awk -v t="refs/tags/$tag" '$2 == t {print $1}' <<< "$refs")
+  if [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+    REPO_RAW="$REPO_RAW_BASE/$sha"
+  else
+    echo "${YELLOW}c4raven-server-setup has no $tag tag (or GitHub did not answer); using its master branch.${NC}"
+  fi
+}
+setup_raw_for_release
 # Migrations run automatically inside the app on every startup (see
 # init_extensions() in raven/app.py), applied when services restart below --
 # no separate `flask db upgrade` step here.
