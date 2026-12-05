@@ -80,6 +80,10 @@ they deploy.
 - **The firewall notes no longer say Raven opened a port it found closed.**
   A port left closed is reported as "found closed, or closed by an admin",
   with `RAVEN_FIREWALL_REOPEN=1` to open it.
+- **The `.rpm` installs with a plain `dnf install`** on Rocky / RHEL 9 with
+  SELinux enforcing. Its setup stopped at "useradd: cannot create directory
+  /opt/raven" (the online download was not affected); `c4raven-setup` now
+  also finishes a server that stopped there.
 
 ## 2.5.24 (5 December 2026)
 
