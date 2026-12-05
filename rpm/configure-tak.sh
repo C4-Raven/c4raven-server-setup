@@ -112,7 +112,7 @@ LIB_FUNCS="tak_detect tak_pick_ui_port tak_check_raven_ports tak_cert_password
   ih_config_set ih_db_ensure_role ih_ensure_db ih_db_password_works
   ih_mediamtx_fill ih_rabbitmq_setup ih_mediamtx_sha256 ih_require_systemd ih_python_ok ih_poetry_install
   ih_remote_tip ih_verified_checkout_file ih_wheel_file
-  ih_own_logs ih_heads_py ih_heads_match ih_print_recovery"
+  ih_own_logs ih_heads_py ih_heads_match ih_print_recovery ih_app_account"
 lib_missing() {
   local f missing=""
   for f in $LIB_FUNCS; do
@@ -399,10 +399,7 @@ EOF
   fi
 
   echo "Setting up the '$APP_USER' account..."
-  if ! id "$APP_USER" &>/dev/null; then
-    useradd --system --create-home --home-dir "$APP_HOME" --shell /bin/bash "$APP_USER"
-    chmod 750 "$APP_HOME"
-  fi
+  ih_app_account "$APP_USER" "$APP_HOME" || { echo "Could not set up the '$APP_USER' account and its folder $APP_HOME." >&2; exit 1; }
   run_as_app "mkdir -p '$DATA_DIR/logs'"
 
   # --- 3. Backend (same as rpm/configure.sh) -----------------------------

@@ -311,10 +311,7 @@ systemd-tmpfiles --create >/dev/null 2>&1 || true
 ldconfig || true
 
 echo "Setting up the dedicated '$APP_USER' account..."
-if ! id "$APP_USER" &>/dev/null; then
-  useradd --system --create-home --home-dir "$APP_HOME" --shell /bin/bash "$APP_USER"
-  chmod 750 "$APP_HOME"
-fi
+ih_app_account "$APP_USER" "$APP_HOME" || { echo "Could not set up the '$APP_USER' account and its folder $APP_HOME." >&2; exit 1; }
 run_as_app "mkdir -p '$DATA_DIR/logs'"
 
 # ---------------------------------------------------------------------------

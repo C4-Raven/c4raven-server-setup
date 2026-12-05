@@ -141,6 +141,31 @@ ih_systemd_booted() {
   return 0
 }
 
+# ih_app_account USER HOME -- the app's system account and its home folder,
+# for the RPM's setup scripts (run as root). The folder is made here, not by
+# `useradd --create-home`: from rpm's %posttrans useradd runs confined by
+# SELinux (useradd_t), which may not create a folder in /opt (usr_t), so a
+# plain `dnf install` stopped at "useradd: cannot create directory
+# /opt/raven". The folder gets /etc/skel's files, as useradd would copy:
+# its login profile puts ~/.local/bin (poetry) on PATH. An account an
+# earlier run left without its folder gets one too.
+ih_app_account() {
+  local user=$1 home=$2
+  if ! id "$user" >/dev/null 2>&1; then
+    useradd --system --no-create-home --home-dir "$home" --shell /bin/bash "$user" || return 1
+  fi
+  [ -d "$home" ] && return 0
+  mkdir -p "$home" || return 1
+  if [ -d "${IH_SKEL:-/etc/skel}" ]; then
+    cp -RT "${IH_SKEL:-/etc/skel}" "$home" || return 1
+  fi
+  chown -R "$user:$(id -gn "$user")" "$home" && chmod 750 "$home" || return 1
+  if command -v restorecon >/dev/null 2>&1; then
+    restorecon -R "$home" 2>/dev/null || true
+  fi
+  return 0
+}
+
 # Fails (returns 1) with an explanation when systemd is not PID 1. Every
 # install path creates and starts systemd units, enables PostgreSQL,
 # RabbitMQ and nginx through systemctl, and waits on them -- without systemd

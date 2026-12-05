@@ -823,4 +823,33 @@ t_has "$out" "RAW=B/master" "RAVEN_OFFLINE_INSTALL=1: master"
 t_false "  ... without asking GitHub" -- test -e "$TMP/srr/calls"
 t_true "update.sh asks with a 15 s timeout, not 60" -- grep -q 'timeout 15 git -c http.lowSpeedLimit' "$REPO_DIR/update.sh"
 
+# ===========================================================================
+echo "== ih_app_account"
+# ===========================================================================
+# Stubs: useradd records its arguments and "creates" the account (a marker
+# file id then finds); chown records; restorecon is absent.
+AA="$TMP/aa"; mkdir -p "$AA/bin" "$AA/skel"
+echo 'export PATH="$HOME/.local/bin:$PATH"' > "$AA/skel/.bash_profile"
+printf '%s\n' '#!/bin/bash' 'echo "$*" >> "$AA/useradd.calls"; : > "$AA/exists"' > "$AA/bin/useradd"
+printf '%s\n' '#!/bin/bash' 'if [ "$1" = -gn ]; then echo raven; exit 0; fi' '[ -e "$AA/exists" ]' > "$AA/bin/id"
+printf '%s\n' '#!/bin/bash' 'echo "$*" >> "$AA/chown.calls"' > "$AA/bin/chown"
+chmod +x "$AA/bin/"*
+aa() { env AA="$AA" IH_SKEL="$AA/skel" PATH="$AA/bin:/usr/bin:/bin" bash -c ". '$LIB'; ih_app_account raven '$1'"; }
+t_true "a new account: succeeds" -- aa "$AA/home/raven"
+t_has "$(cat "$AA/useradd.calls")" "--no-create-home --home-dir $AA/home/raven" "  ... useradd does not make the folder (SELinux useradd_t may not write /opt)"
+t_true "  ... the folder is made, with /etc/skel's profile" -- test -f "$AA/home/raven/.bash_profile"
+t_eq "$(stat -c %a "$AA/home/raven")" 750 "  ... mode 750"
+t_has "$(cat "$AA/chown.calls")" "-R raven:raven $AA/home/raven" "  ... owned by the account"
+rm -rf "${AA:?}/home" "$AA/useradd.calls" "$AA/chown.calls"
+t_true "an account an earlier run left without its folder: succeeds" -- aa "$AA/home/raven"
+t_false "  ... no second useradd" -- test -e "$AA/useradd.calls"
+t_true "  ... the folder is made" -- test -f "$AA/home/raven/.bash_profile"
+rm -f "$AA/chown.calls"; echo changed > "$AA/home/raven/.bash_profile"
+t_true "account and folder there: succeeds" -- aa "$AA/home/raven"
+t_eq "$(cat "$AA/home/raven/.bash_profile")" changed "  ... the folder is left as it is"
+t_false "  ... nothing chowned" -- test -e "$AA/chown.calls"
+for f in rpm/configure.sh rpm/configure-tak.sh; do
+  t_false "$f: no useradd --create-home (the folder comes from ih_app_account)" -- grep -q 'useradd .*--create-home' "$REPO_DIR/$f"
+done
+
 t_summary
