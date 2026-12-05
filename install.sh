@@ -90,7 +90,7 @@ for _fn in detect_distro distro_supported pkg_refresh pkg_install \
            setup_extra_repos pg_init node_install firewall_open firewall_record_start \
            selinux_fixup selinux_label_like_opt selinux_fix_logs nginx_site_file nginx_disable_default_site \
            nginx_enable_site nginx_remove_site \
-           ih_retry ih_require_systemd ih_ensure_hostname_resolves ih_clone_repo ih_poetry_install ih_uri_password ih_uri_user \
+           ih_retry ih_require_systemd ih_ensure_hostname_resolves ih_clone_repo ih_poetry_install ih_python_check ih_uri_password ih_uri_user \
            ih_env_value ih_heads_match ih_heads_py ih_own_logs ih_print_recovery ih_create_db_sql ih_ensure_db \
            ih_fedhub_step ih_fedhub_guide; do
   command -v "$_fn" >/dev/null 2>&1 || {
@@ -105,6 +105,8 @@ if ! distro_supported; then
   read -rp "${YELLOW}This installer is written for Ubuntu/Debian and Rocky/Alma/RHEL 9, but this system is $DISTRO_NAME ${DISTRO_VERSION_ID}. Continue anyway? [y/N] ${NC}" confirm < /dev/tty
   [[ "$confirm" =~ ^[yY]([eE][sS])?$ ]] || exit 1
 fi
+# The backend needs Python 3.11.5+; stop here, before anything is installed.
+ih_python_check "$PYTHON_BIN" || exit 1
 
 # setup_extra_repos prefers rpm/c4raven-el9-repos.sh when it can see it: that
 # script, not this one, is the source of truth for which repository each EL
@@ -297,7 +299,7 @@ if ! sudo test -x "$APP_HOME/.local/bin/poetry"; then
   ih_retry ih_poetry_install run_as_app "$PYTHON_BIN" "$INSTALLER_DIR/poetry-requirements.txt"
 fi
 run_as_app "poetry config virtualenvs.in-project true"
-# c4raven-server pins python = ">=3.10, <3.15". EL9's `python3` is 3.9, so
+# c4raven-server pins python = ">=3.11.5, <3.15". EL9's `python3` is 3.9, so
 # PYTHON_BIN is python3.12 there and poetry has to be told about it
 # explicitly -- left to itself it builds .venv against 3.9 and `poetry
 # install` then fails the constraint. Debian's python3 is already in range,

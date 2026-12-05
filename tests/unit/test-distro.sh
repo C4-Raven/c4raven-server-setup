@@ -221,7 +221,8 @@ t_eq "$(probe ubuntu-24.04 x86_64 'echo "[$PG_DATA_DIR]"')" "[]" \
 echo "== distro_supported"
 # ===========================================================================
 t_true  "ubuntu 24.04 is supported"   -- probe_rc ubuntu-24.04 x86_64 'distro_supported'
-t_true  "debian 12 is supported"      -- probe_rc debian-12    x86_64 'distro_supported'
+t_false "debian 12 is NOT supported (python3 3.11.2, below the backend's 3.11.5)" -- probe_rc debian-12 x86_64 'distro_supported'
+t_false "ubuntu 22.04 is NOT supported (python3 3.10)" -- probe_rc ubuntu-22.04 x86_64 'distro_supported'
 t_true  "rocky 9 is supported"        -- probe_rc rocky-9      x86_64 'distro_supported'
 t_true  "almalinux 9 is supported"    -- probe_rc almalinux-9  x86_64 'distro_supported'
 t_false "rocky 8 is NOT supported"    -- probe_rc rocky-8      x86_64 'distro_supported'

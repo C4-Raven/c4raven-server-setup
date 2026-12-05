@@ -60,7 +60,7 @@ Requires:       gzip
 # `hostname -I` is used to print the web UI address and to fill in
 # webrtcAdditionalHosts. It is not in an EL9 minimal install's @core.
 Requires:       hostname
-# EL9's python3 is 3.9; c4raven-server's pyproject requires >=3.10, <3.15.
+# EL9's python3 is 3.9; c4raven-server's pyproject requires >=3.11.5, <3.15.
 # python3.12 is a plain (non-modular) AppStream package on x86_64 and aarch64.
 # Debian's python3-venv has no EL counterpart: venv is in python3.12-libs.
 Requires:       python3.12

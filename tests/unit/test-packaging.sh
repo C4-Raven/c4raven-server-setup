@@ -150,7 +150,7 @@ else
   mkdir -p "$WORK/vend/src" "$WORK/vend/wh"
   : > "$WORK/vend/src/adsbxcot-6.0.4-py3-none-any.whl"
   : > "$WORK/vend/src/Ai.SCot-7.0.10-py3-none-any.whl"
-  M='python_version >= "3.10" and python_version < "3.15"'
+  M='python_full_version >= "3.11.5" and python_version < "3.15"'
   {
     echo "adsbxcot @ file://$WORK/vend/src/adsbxcot-6.0.4-py3-none-any.whl ; $M"
     echo "aiohttp==3.13.3 ; $M"

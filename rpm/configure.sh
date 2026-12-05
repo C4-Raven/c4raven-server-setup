@@ -76,7 +76,7 @@ RAVEN_MAP_ENABLE="${RAVEN_MAP_ENABLE:-true}"
 RAVEN_ENABLE_MESHTASTIC="${RAVEN_ENABLE_MESHTASTIC:-false}"
 RAVEN_CERTBOT_EMAIL="${RAVEN_CERTBOT_EMAIL:-}"
 # EL9's /usr/bin/python3 is 3.9; c4raven-server's pyproject.toml requires
-# ">=3.10, <3.15". python3.12 is a plain (non-modular) AppStream package on both
+# ">=3.11.5, <3.15". python3.12 is a plain (non-modular) AppStream package on both
 # x86_64 and aarch64, so that is what the venv is built with.
 RAVEN_PYTHON="${RAVEN_PYTHON:-python3.12}"
 RAVEN_OPEN_FIREWALL="${RAVEN_OPEN_FIREWALL:-true}"
@@ -287,12 +287,16 @@ if ! ih_require_systemd; then
 fi
 
 if ! command -v "$RAVEN_PYTHON" >/dev/null 2>&1; then
-  echo "$RAVEN_PYTHON not found. c4raven-server needs Python 3.10+ and EL9's" >&2
+  echo "$RAVEN_PYTHON not found. c4raven-server needs Python 3.11.5+ and EL9's" >&2
   # Same set the spec's Requires: names, so the hint and the dependency list
   # cannot drift apart. python3.12-pyyaml is the one that is easy to forget:
   # set_config() below parses config.yml with it.
   echo "system python3 is 3.9. Install it with:" >&2
   echo "  dnf install python3.12 python3.12-pyyaml python3.12-devel" >&2
+  exit 1
+fi
+if ! ih_python_ok "$RAVEN_PYTHON"; then
+  echo "$RAVEN_PYTHON is Python ${IH_PYTHON_VERSION:-(unreadable)}; c4raven-server needs 3.11.5 or newer, below 3.15. Set RAVEN_PYTHON in /etc/c4raven-server/setup.conf to one that is (python3.12 on EL9)." >&2
   exit 1
 fi
 

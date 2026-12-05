@@ -17,7 +17,11 @@ not what we intend it to be:
 | Ubuntu 24.04 / 25.10 / 26.04, arm64 | untested | untested | n/a | untested, arm64-built only |
 | Rocky / Alma / RHEL 9, x86_64 | untested | n/a | untested | untested |
 | Rocky / Alma / RHEL 9, aarch64 | untested | n/a | untested | untested, arm64-built only |
-| Debian 12 | untested | untested | n/a | not available |
+
+Ubuntu 22.04 and Debian 12 are not supported: the backend needs Python
+3.11.5 or newer, and their `python3` is 3.10 and 3.11.2. `install.sh` and
+`install-tak.sh` stop before changing anything there, and the `.deb`
+depends on `python3 (>= 3.11.5)`.
 
 **"Untested" means exactly that.** Everything outside the Ubuntu/amd64
 row is static analysis plus archive metadata: the package names, repo

@@ -110,7 +110,7 @@ LIB_FUNCS="tak_detect tak_pick_ui_port tak_check_raven_ports tak_cert_password
   tak_write_mode_config tak_helper_install tak_helper_env tak_revoke_help
   raven_convert_existing_to_tak_mode
   ih_config_set ih_db_ensure_role ih_ensure_db ih_db_password_works
-  ih_mediamtx_fill ih_rabbitmq_setup ih_mediamtx_sha256 ih_require_systemd
+  ih_mediamtx_fill ih_rabbitmq_setup ih_mediamtx_sha256 ih_require_systemd ih_python_ok ih_poetry_install
   ih_own_logs ih_heads_py ih_heads_match ih_print_recovery"
 lib_missing() {
   local f missing=""
@@ -121,22 +121,21 @@ lib_missing() {
 }
 
 # Python for the backend venv: RAVEN_PYTHON, else python3.12 (EL9 AppStream),
-# else python3 when it is 3.10..3.14 (EL10).
+# else python3 when it is 3.11.5..3.14 (EL10). Each is checked with
+# ih_python_ok: an older one is refused, even when named by RAVEN_PYTHON.
 pick_python() {
+  local p
   if [ -n "$RAVEN_PYTHON" ]; then
-    command -v "$RAVEN_PYTHON" >/dev/null 2>&1 || return 1
+    ih_python_ok "$RAVEN_PYTHON" || return 1
     echo "$RAVEN_PYTHON"
     return 0
   fi
-  if command -v python3.12 >/dev/null 2>&1; then
-    echo python3.12
-    return 0
-  fi
-  if command -v python3 >/dev/null 2>&1 \
-     && python3 -c 'import sys; sys.exit(0 if (3, 10) <= sys.version_info[:2] < (3, 15) else 1)'; then
-    echo python3
-    return 0
-  fi
+  for p in python3.12 python3; do
+    if ih_python_ok "$p"; then
+      echo "$p"
+      return 0
+    fi
+  done
   return 1
 }
 
@@ -339,7 +338,7 @@ EOF
 
   local py
   if ! py=$(pick_python); then
-    echo "No Python 3.10+ found. On EL9: dnf install python3.12 python3.12-pyyaml python3.12-devel" >&2
+    echo "No Python 3.11.5 or newer (below 3.15) found${RAVEN_PYTHON:+ (RAVEN_PYTHON=$RAVEN_PYTHON is missing or outside that range)}. On EL9: dnf install python3.12 python3.12-pyyaml python3.12-devel" >&2
     exit 1
   fi
   RAVEN_PYTHON="$py"

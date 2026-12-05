@@ -17,6 +17,8 @@
 #   ih_git_checkout_ok  is DIR a usable git checkout (not a half-done clone)
 #   ih_clone_repo     clone, or re-clone over a broken partial clone
 #   ih_poetry_install install Poetry from lib/poetry-requirements.txt (hashes)
+#   ih_python_ok      is an interpreter in the backend's range (3.11.5 .. <3.15)
+#   ih_python_check   stop early, saying why, if the backend's Python is too old
 #   ih_own_logs       pre-create/own the service log files (error-log API)
 #   ih_heads_match    are the DB's alembic versions exactly the code's heads
 #   ih_heads_py       Python that prints the code's alembic heads
@@ -319,6 +321,33 @@ ih_clone_repo() {
     "$runner" "mv '$dir' '$aside'" || return 1
   fi
   ih_retry "$runner" "rm -rf '$dir.partial' && git clone --quiet '$url' '$dir.partial' && mv '$dir.partial' '$dir'"
+}
+
+# ---------------------------------------------------------------------------
+# ih_python_ok PYTHON -- 0 if PYTHON (a name on PATH or a path) is in
+# c4raven-server's range, python = ">=3.11.5, <3.15"; 1 if it is outside it;
+# 2 if there is no such interpreter. IH_PYTHON_VERSION: what it reported.
+# ---------------------------------------------------------------------------
+IH_PYTHON_MIN=3.11.5
+IH_PYTHON_VERSION=""
+ih_python_ok() {
+  IH_PYTHON_VERSION=""
+  command -v "$1" >/dev/null 2>&1 || return 2
+  IH_PYTHON_VERSION=$("$1" -c 'import sys; print("%d.%d.%d" % sys.version_info[:3])' 2>/dev/null) || return 1
+  "$1" -c 'import sys; sys.exit(0 if (3, 11, 5) <= sys.version_info[:3] and sys.version_info[:2] < (3, 15) else 1)' 2>/dev/null
+}
+
+# ih_python_check PYTHON -- for install.sh and install-tak.sh, before anything
+# is changed: returns 1 with an explanation when PYTHON is there but outside
+# the backend's range (Ubuntu 22.04's 3.10, Debian 12's 3.11.2). A missing
+# PYTHON passes: the package step installs it (python3.12 on EL9).
+ih_python_check() {
+  local rc=0
+  ih_python_ok "$1" || rc=$?
+  [ "$rc" = 1 ] || return 0
+  echo "The Raven backend needs Python $IH_PYTHON_MIN or newer (below 3.15), and this system's $1 is ${IH_PYTHON_VERSION:-unreadable}." >&2
+  echo "Ubuntu 22.04 (3.10) and Debian 12 (3.11.2) are too old; install on Ubuntu 24.04, 25.10 or 26.04, or Rocky/Alma/RHEL 9. Nothing was changed." >&2
+  return 1
 }
 
 # ---------------------------------------------------------------------------

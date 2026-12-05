@@ -68,7 +68,7 @@ for _fn in detect_distro distro_supported pkg_refresh pkg_install pkg_install_op
            firewall_open firewall_record_start selinux_fixup selinux_label_like_opt selinux_fix_webroot selinux_fix_certs selinux_fix_logs \
            nginx_site_file nginx_stream_file nginx_stream_include nginx_enable_site nginx_enable_stream \
            nginx_remove_site nginx_disable_default_site \
-           ih_retry ih_require_systemd ih_clone_repo ih_poetry_install ih_uri_password ih_uri_user ih_answers_set \
+           ih_retry ih_require_systemd ih_clone_repo ih_poetry_install ih_python_check ih_uri_password ih_uri_user ih_answers_set \
            ih_heads_match ih_heads_py ih_own_logs ih_print_recovery ih_ensure_db \
            ih_config_set ih_db_ensure_role ih_mediamtx_sha256 ih_mediamtx_fill ih_rabbitmq_setup \
            tak_detect raven_detect_existing tak_pick_ui_port tak_check_raven_ports tak_is_tak_port \
@@ -87,6 +87,8 @@ if ! distro_supported; then
   read -rp "${YELLOW}This installer is written for Ubuntu/Debian and Rocky/Alma/RHEL 9, but this system is $DISTRO_NAME ${DISTRO_VERSION_ID}. Continue anyway? [y/N] ${NC}" confirm < /dev/tty
   [[ "$confirm" =~ ^[yY]([eE][sS])?$ ]] || exit 1
 fi
+# The backend needs Python 3.11.5+; stop here, before anything is installed.
+ih_python_check "$PYTHON_BIN" || exit 1
 
 EL_REPOS_SCRIPT=""
 if [ "$DISTRO_FAMILY" = rhel ]; then

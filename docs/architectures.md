@@ -110,7 +110,6 @@ constant:
 | Target | glibc |
 | --- | --- |
 | Rocky Linux 9 / EL9 | 2.34 |
-| Debian 12 bookworm | 2.36 |
 | Ubuntu 24.04 noble | 2.39 |
 | Ubuntu 25.10 questing | 2.42 |
 | Ubuntu 26.04 resolute | 2.43 |

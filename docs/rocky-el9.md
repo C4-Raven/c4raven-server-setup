@@ -133,7 +133,7 @@ is the retry, and it is safe to run as many times as you need.
 | default site | a file in `sites-enabled` nobody enables | a `server{}` block inline in `nginx.conf`, commented out on install |
 | PostgreSQL | cluster created and started by the package | `postgresql-setup --initdb` first, service disabled until then |
 | `pg_hba.conf` | host connections already scram/md5 | `ident` by default; the two loopback lines are switched to `md5` (PG 13 stores md5 passwords, which `scram-sha-256` cannot verify) |
-| Python | `python3` is new enough | `python3` is 3.9, below the backend's `>=3.10`; the venv uses `python3.12` |
+| Python | `python3` is new enough | `python3` is 3.9, below the backend's `>=3.11.5`; the venv uses `python3.12` |
 | webroot | `/var/www` exists | `/var/www` does not exist at all and is created |
 | MAC | AppArmor, no nginx profile enforced | SELinux targeted, **Enforcing** |
 | Firewall | ufw installed but inactive | firewalld running, default-deny |

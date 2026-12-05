@@ -652,4 +652,68 @@ for a in amd64 arm64; do
   t_true "build-offline.sh has the same $a sum" -- grep -q "MEDIAMTX_SHA256=$(ih_mediamtx_sha256 "$a")" "$REPO_DIR/tools/build-offline.sh"
 done
 
+# ===========================================================================
+echo "== Python floor (3.11.5)"
+# ===========================================================================
+mkdir -p "$TMP/pyv"
+# fakepyv NAME X.Y.Z ok|no -- a stand-in python that answers the two
+# questions ih_python_ok asks: its version, and whether it is in range.
+fakepyv() {
+  cat > "$TMP/pyv/$1" <<EOF
+#!/bin/bash
+case "\$2" in
+  *print*) echo "$2" ;;
+  *) [ "$3" = ok ] ;;
+esac
+EOF
+  chmod +x "$TMP/pyv/$1"
+}
+if type -P python3 >/dev/null; then
+  t_true "ih_python_ok: the real python3 is judged by its real version" -- \
+    bash -c '. "$1"; ih_python_ok python3; rc=$?; v=$(python3 -c "import sys; print(int((3,11,5) <= sys.version_info[:3] < (3,15)))"); [ "$rc" = $((1 - v)) ]' _ "$LIB"
+fi
+PATH_SAVE=$PATH
+PATH="$TMP/pyv:$PATH"
+fakepyv py3105 3.10.12 no; fakepyv py3112 3.11.2 no; fakepyv py3115 3.11.5 ok; fakepyv py3123 3.12.3 ok
+rc=0; ih_python_ok py3112 || rc=$?
+t_eq "$rc/$IH_PYTHON_VERSION" "1/3.11.2" "ih_python_ok: Debian 12's 3.11.2 is too old (1), and says which it is"
+rc=0; ih_python_ok py3115 || rc=$?
+t_eq "$rc" "0" "ih_python_ok: 3.11.5 is enough"
+rc=0; ih_python_ok no-such-python || rc=$?
+t_eq "$rc" "2" "ih_python_ok: no such interpreter is 2"
+out=$(ih_python_check py3105 2>&1); rc=$?
+t_eq "$rc" "1" "ih_python_check stops on Ubuntu 22.04's 3.10"
+t_has "$out" "needs Python 3.11.5 or newer" "  ... says what it needs"
+t_has "$out" "py3105 is 3.10.12" "  ... and what it found"
+t_has "$out" "Nothing was changed" "  ... and that nothing was changed"
+t_true "ih_python_check passes 3.12.3" -- ih_python_check py3123
+t_true "ih_python_check passes a Python not installed yet (EL9's python3.12, installed with the packages)" -- ih_python_check no-such-python
+PATH=$PATH_SAVE
+# The real interpreter check, against real Pythons where this machine has them.
+for v in 3.10 3.11 3.12 3.13 3.14; do
+  p=$(type -P "python$v" 2>/dev/null) || continue
+  want=$("$p" -c 'import sys; print(0 if (3,11,5) <= sys.version_info[:3] < (3,15) else 1)')
+  rc=0; ih_python_ok "$p" || rc=$?
+  t_eq "$rc" "$want" "ih_python_ok on this machine's real python$v ($IH_PYTHON_VERSION)"
+done
+
+for f in install.sh install-tak.sh; do
+  l_chk=$(grep -n '^ih_python_check "$PYTHON_BIN" || exit 1' "$REPO_DIR/$f" | head -1 | cut -d: -f1)
+  l_dist=$(grep -n '^detect_distro$' "$REPO_DIR/$f" | head -1 | cut -d: -f1)
+  l_pkg=$(grep -nE '^(ih_retry )?(setup_extra_repos|pkg_refresh|pkg_install)' "$REPO_DIR/$f" | head -1 | cut -d: -f1)
+  if [ -n "$l_chk" ] && [ -n "$l_dist" ] && [ -n "$l_pkg" ] && [ "$l_dist" -lt "$l_chk" ] && [ "$l_chk" -lt "$l_pkg" ]; then
+    t_ok "$f checks the Python floor after detect_distro and before any package step"
+  else
+    t_no "$f checks the Python floor after detect_distro and before any package step" "detect_distro $l_dist, check $l_chk, first package step $l_pkg"
+  fi
+done
+t_true "rpm/configure.sh refuses a RAVEN_PYTHON below the floor" -- grep -q 'if ! ih_python_ok "$RAVEN_PYTHON"; then' "$REPO_DIR/rpm/configure.sh"
+t_true "rpm/configure-tak.sh picks only a Python in range (RAVEN_PYTHON included)" -- \
+  bash -c "sed -n '/^pick_python() {/,/^}/p' '$REPO_DIR/rpm/configure-tak.sh' | grep -c 'ih_python_ok' | grep -qx 2"
+t_false "rpm/configure-tak.sh no longer accepts 3.10" -- grep -q '(3, 10)' "$REPO_DIR/rpm/configure-tak.sh"
+for f in debian/control debian/c4raven-tak.control; do
+  t_true "$f depends on python3 (>= 3.11.5)" -- grep -q '^ python3 (>= 3.11.5),$' "$REPO_DIR/$f"
+done
+t_true "c4raven-tak.spec requires python3 >= 3.11.5" -- grep -q '^Requires: *python3 >= 3.11.5$' "$REPO_DIR/rpm/c4raven-tak.spec"
+
 t_summary

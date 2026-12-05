@@ -20,8 +20,10 @@
 # safe to run twice.
 #
 # Supported today:
-#   debian family -- Ubuntu 24.04/25.10/26.04, Debian 12  (amd64, arm64)
-#   rhel   family -- Rocky/Alma/RHEL 9                          (x86_64, aarch64)
+#   debian family -- Ubuntu 24.04/25.10/26.04             (amd64, arm64)
+#   rhel   family -- Rocky/Alma/RHEL 9                    (x86_64, aarch64)
+# Ubuntu 22.04 and Debian 12 are not: their python3 (3.10, 3.11.2) is below
+# the backend's 3.11.5.
 
 # Run privileged commands through sudo when we're not already root: install.sh
 # runs as an ordinary sudo-capable user, but RPM/DEB scriptlets run as root on
@@ -138,7 +140,7 @@ detect_distro() {
   case "${DISTRO_FAMILY:-}" in
     rhel)
       PKG_MGR=dnf
-      # c4raven-server's pyproject pins python = ">=3.10, <3.15" and EL9's
+      # c4raven-server's pyproject pins python = ">=3.11.5, <3.15" and EL9's
       # `python3` is 3.9 -- poetry pointed at it fails the constraint outright.
       # python3.12 is a plain (non-modular) AppStream package on both x86_64
       # and aarch64, so it is the one everything python-ish must be run with.
@@ -189,7 +191,7 @@ detect_distro() {
 # installs, but the caller should warn first.
 distro_supported() {
   case "${DISTRO_FAMILY:-}" in
-    debian) [ "${DISTRO_ID:-}" = ubuntu ] || [ "${DISTRO_ID:-}" = debian ] ;;
+    debian) [ "${DISTRO_ID:-}" = ubuntu ] && [ "${DISTRO_MAJOR:-0}" -ge 24 ] 2>/dev/null ;;
     rhel)   [ "${DISTRO_MAJOR:-0}" -ge 9 ] 2>/dev/null ;;
     *)      return 1 ;;
   esac

@@ -61,11 +61,11 @@ Requires:       tar
 Requires:       gzip
 Requires:       hostname
 Requires:       iproute
-# The backend needs Python 3.10..3.14: python3.12 on EL9, the system python3
+# The backend needs Python 3.11.5..3.14: python3.12 on EL9, the system python3
 # (3.12) on EL10. The setup's small helpers (config.yml edits, the TAK cert
 # helper, which runs as user tak) use the system python3 and PyYAML.
 %if 0%{?rhel} >= 10
-Requires:       python3 >= 3.10
+Requires:       python3 >= 3.11.5
 Requires:       python3-pyyaml
 %else
 Requires:       python3.12
