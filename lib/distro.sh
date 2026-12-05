@@ -778,25 +778,21 @@ EOF
 EL_RPM_GPG_DIR="${EL_RPM_GPG_DIR:-/etc/pki/rpm-gpg}"
 EL_RABBITMQ_KEY_URL="https://github.com/rabbitmq/signing-keys/releases/download/3.0/cloudsmith.rabbitmq-server.9F4587F226208342.key"
 EL_RABBITMQ_KEY_FPR=C072C9604725BAA218E1F2479F4587F226208342
-el_key_fpr() {  # el_key_fpr FILE -> the first key's fingerprint
-  local h rc=0
-  h=$(mktemp -d) || return 1
-  gpg --homedir "$h" --batch --show-keys --with-colons "$1" 2>/dev/null | awk -F: '$1 == "fpr" {print $10; exit}' || rc=$?
-  rm -rf "$h"
-  return "$rc"
-}
+# A key file passes only if it holds exactly one key and that key is the
+# pinned one (key_is_pinned, with the Node.js section below): a second key
+# appended to the file would be imported, and trusted, along with it.
 el_rabbitmq_key() {
   local dest="$EL_RPM_GPG_DIR/RPM-GPG-KEY-rabbitmq-server" t got
-  if [ -f "$dest" ] && [ "$(el_key_fpr "$dest")" = "$EL_RABBITMQ_KEY_FPR" ]; then
+  if [ -f "$dest" ] && key_is_pinned "$dest" "$EL_RABBITMQ_KEY_FPR"; then
     return 0
   fi
   t=$(mktemp) || return 1
   if ! curl -fsSL "$EL_RABBITMQ_KEY_URL" -o "$t"; then
     rm -f "$t"; echo "distro.sh: could not download RabbitMQ's signing key ($EL_RABBITMQ_KEY_URL)." >&2; return 1
   fi
-  got=$(el_key_fpr "$t")
-  if [ "$got" != "$EL_RABBITMQ_KEY_FPR" ]; then
-    rm -f "$t"; echo "distro.sh: RabbitMQ's signing key has fingerprint ${got:-(unreadable)}, not $EL_RABBITMQ_KEY_FPR; not using it." >&2; return 1
+  if ! key_is_pinned "$t" "$EL_RABBITMQ_KEY_FPR"; then
+    got=$(key_primary_fprs "$t" | tr '\n' ' ')
+    rm -f "$t"; echo "distro.sh: the RabbitMQ signing key file holds ${got:-no readable key}, not exactly the one key $EL_RABBITMQ_KEY_FPR; not using it." >&2; return 1
   fi
   _sudo install -D -m 644 "$t" "$dest" && _sudo rpm --import "$dest" || { rm -f "$t"; return 1; }
   rm -f "$t"

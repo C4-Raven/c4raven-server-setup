@@ -584,6 +584,12 @@ EOF
   t_false "el_rabbitmq_key refuses a key with another fingerprint" -- \
     probe_rc rocky-9 x86_64 el_rabbitmq_key
   t_false "  ... and installs nothing" -- test -e "$EL_RPM_GPG_DIR/RPM-GPG-KEY-rabbitmq-server"
+  # The pinned key with a second key appended would import both.
+  cat "$REPO_DIR/rpm/keys/RPM-GPG-KEY-rabbitmq-server" "$REPO_DIR/rpm/keys/RPM-GPG-KEY-rabbitmq-erlang" > "$SANDBOX/rabbit-plus-one.asc"
+  export STUB_KEY="$SANDBOX/rabbit-plus-one.asc"
+  t_false "el_rabbitmq_key refuses the pinned key with another key appended" -- \
+    probe_rc rocky-9 x86_64 el_rabbitmq_key
+  t_false "  ... and installs nothing" -- test -e "$EL_RPM_GPG_DIR/RPM-GPG-KEY-rabbitmq-server"
   export STUB_KEY="$REPO_DIR/rpm/keys/RPM-GPG-KEY-rabbitmq-server"
   probe rocky-9 x86_64 'el_rabbitmq_key' >/dev/null 2>&1
   t_true "el_rabbitmq_key installs the key with the pinned fingerprint" -- \
