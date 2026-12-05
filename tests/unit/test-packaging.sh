@@ -388,4 +388,30 @@ t_true "the offline bundle tar is written root-owned with no group/other write" 
 t_true "the bundled source tarballs are written the same way" -- \
   grep -qE 'tar -C "\$dir" --owner=0 --group=0 --numeric-owner --mode=go-w ' "$REPO_DIR/tools/build-offline.sh"
 
+# ===========================================================================
+echo "== EL9 repositories: RabbitMQ's packages and metadata are signature-checked"
+# ===========================================================================
+R="$REPO_DIR/rpm/c4raven-el9-repos.sh"
+t_false "c4raven-el9-repos.sh turns no signature check off" -- grep -qE '^(repo_)?gpgcheck=0' "$R"
+for k in server erlang; do
+  # The key the script writes out, byte for byte the one in rpm/keys/ (which
+  # the offline bundle checks every package against).
+  sed -n "/RPM-GPG-KEY-rabbitmq-$k\" << 'EOF'\$/,/^EOF\$/p" "$R" | sed '1d;$d' > "$WORK/key-$k"
+  t_true "c4raven-el9-repos.sh writes rpm/keys/RPM-GPG-KEY-rabbitmq-$k" -- cmp -s "$WORK/key-$k" "$REPO_DIR/rpm/keys/RPM-GPG-KEY-rabbitmq-$k"
+done
+# Each stanza: gpgcheck=1, repo_gpgcheck=1 and its own key.
+awk '/^\[rabbitmq-/{name=$1} name && /^(repo_gpgcheck|gpgcheck|gpgkey)=/{print name, $0}' "$R" > "$WORK/stanzas"
+for want in "[rabbitmq-server] repo_gpgcheck=1" "[rabbitmq-server] gpgcheck=1" "[rabbitmq-server] gpgkey=file://\$KEY_DIR/RPM-GPG-KEY-rabbitmq-server" \
+            "[rabbitmq-erlang] repo_gpgcheck=1" "[rabbitmq-erlang] gpgcheck=1" "[rabbitmq-erlang] gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-rabbitmq-erlang"; do
+  t_true "c4raven-el9-repos.sh: $want" -- grep -qxF "$want" "$WORK/stanzas"
+done
+t_false "lib/distro.sh's fallback repository turns no signature check off" -- grep -qE '^(repo_)?gpgcheck=0' "$REPO_DIR/lib/distro.sh"
+if command -v gpg >/dev/null; then
+  fpr() { gpg --homedir "$WORK/gnupg" --batch --show-keys --with-colons "$1" 2>/dev/null | awk -F: '$1=="fpr"{print $10; exit}'; }
+  mkdir -m 700 "$WORK/gnupg"
+  t_eq "$(fpr "$REPO_DIR/rpm/keys/RPM-GPG-KEY-rabbitmq-server")" C072C9604725BAA218E1F2479F4587F226208342 "rpm/keys: the rabbitmq-server key is Cloudsmith's 9F4587F226208342"
+  t_eq "$(fpr "$REPO_DIR/rpm/keys/RPM-GPG-KEY-rabbitmq-erlang")" A16A42516F6A691BC1FF5621E495BB49CC4BBE5B "rpm/keys: the rabbitmq-erlang key is Cloudsmith's E495BB49CC4BBE5B"
+  t_true "lib/distro.sh pins the same rabbitmq-server fingerprint" -- grep -qx 'EL_RABBITMQ_KEY_FPR=C072C9604725BAA218E1F2479F4587F226208342' "$REPO_DIR/lib/distro.sh"
+fi
+
 t_summary

@@ -749,20 +749,56 @@ setup_extra_repos() {
   # it, because EL9's dnf (best=True) fails rather than backtrack. Run the
   # helper script instead if you want the x86_64-only erlang repo that lifts
   # the cap.
+  #
+  # Signed like there: the metadata and the packages, with Cloudsmith's
+  # rabbitmq-server key, fetched from Team RabbitMQ's signing-keys release and
+  # used only if its fingerprint is the one pinned here.
   if [ ! -f /etc/yum.repos.d/rabbitmq.repo ]; then
-    _sudo tee /etc/yum.repos.d/rabbitmq.repo >/dev/null << 'EOF'
+    el_rabbitmq_key || return 1
+    _sudo tee /etc/yum.repos.d/rabbitmq.repo >/dev/null << EOF
 [rabbitmq-server]
 name=RabbitMQ server (noarch)
 baseurl=https://yum1.rabbitmq.com/rabbitmq/el/9/noarch
         https://yum2.rabbitmq.com/rabbitmq/el/9/noarch
 excludepkgs=rabbitmq-server-4.3.[3-9]* rabbitmq-server-4.3.[1-9][0-9]* rabbitmq-server-4.[4-9]* rabbitmq-server-[5-9]*
-repo_gpgcheck=0
+repo_gpgcheck=1
 enabled=1
-gpgcheck=0
+gpgcheck=1
+gpgkey=file://$EL_RPM_GPG_DIR/RPM-GPG-KEY-rabbitmq-server
 sslverify=1
 metadata_expire=300
 EOF
   fi
+}
+
+# el_rabbitmq_key -- $EL_RPM_GPG_DIR/RPM-GPG-KEY-rabbitmq-server, the key
+# that signs rabbitmq.com's el/9 repository, checked against its fingerprint
+# (the same key as rpm/keys/RPM-GPG-KEY-rabbitmq-server).
+EL_RPM_GPG_DIR="${EL_RPM_GPG_DIR:-/etc/pki/rpm-gpg}"
+EL_RABBITMQ_KEY_URL="https://github.com/rabbitmq/signing-keys/releases/download/3.0/cloudsmith.rabbitmq-server.9F4587F226208342.key"
+EL_RABBITMQ_KEY_FPR=C072C9604725BAA218E1F2479F4587F226208342
+el_key_fpr() {  # el_key_fpr FILE -> the first key's fingerprint
+  local h rc=0
+  h=$(mktemp -d) || return 1
+  gpg --homedir "$h" --batch --show-keys --with-colons "$1" 2>/dev/null | awk -F: '$1 == "fpr" {print $10; exit}' || rc=$?
+  rm -rf "$h"
+  return "$rc"
+}
+el_rabbitmq_key() {
+  local dest="$EL_RPM_GPG_DIR/RPM-GPG-KEY-rabbitmq-server" t got
+  if [ -f "$dest" ] && [ "$(el_key_fpr "$dest")" = "$EL_RABBITMQ_KEY_FPR" ]; then
+    return 0
+  fi
+  t=$(mktemp) || return 1
+  if ! curl -fsSL "$EL_RABBITMQ_KEY_URL" -o "$t"; then
+    rm -f "$t"; echo "distro.sh: could not download RabbitMQ's signing key ($EL_RABBITMQ_KEY_URL)." >&2; return 1
+  fi
+  got=$(el_key_fpr "$t")
+  if [ "$got" != "$EL_RABBITMQ_KEY_FPR" ]; then
+    rm -f "$t"; echo "distro.sh: RabbitMQ's signing key has fingerprint ${got:-(unreadable)}, not $EL_RABBITMQ_KEY_FPR; not using it." >&2; return 1
+  fi
+  _sudo install -D -m 644 "$t" "$dest" && _sudo rpm --import "$dest" || { rm -f "$t"; return 1; }
+  rm -f "$t"
 }
 
 # ---------------------------------------------------------------------------

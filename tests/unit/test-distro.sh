@@ -564,6 +564,35 @@ else
   t_no "rpm/c4raven-el9-repos.sh exists" "setup_extra_repos documents it as the single source of truth for EL repo URLs"
 fi
 
+# The fallback's RabbitMQ key: downloaded, and used only when its fingerprint
+# is the pinned one. Real gpg; curl hands out a key from rpm/keys/.
+if type -P gpg >/dev/null && type -P install >/dev/null; then
+  mkdir -p "$SANDBOX/extra/gpgtools"
+  ln -sf "$(type -P gpg)" "$SANDBOX/extra/gpgtools/gpg"
+  ln -sf "$(type -P install)" "$SANDBOX/extra/gpgtools/install"
+  sandbox_stub curl --in gpgtools <<'EOF'
+#!/bin/sh
+printf 'curl %s\n' "$*" >> "$CALL_LOG"
+while [ $# -gt 0 ]; do [ "$1" = -o ] && cat "$STUB_KEY" > "$2"; shift; done
+exit 0
+EOF
+  export EL_RPM_GPG_DIR="$SANDBOX/rpm-gpg"
+  PROBE_PATH=gpgtools:mutate
+  sandbox_log_reset
+  export STUB_KEY="$REPO_DIR/rpm/keys/RPM-GPG-KEY-rabbitmq-erlang"
+  t_false "el_rabbitmq_key refuses a key with another fingerprint" -- \
+    probe_rc rocky-9 x86_64 el_rabbitmq_key
+  t_false "  ... and installs nothing" -- test -e "$EL_RPM_GPG_DIR/RPM-GPG-KEY-rabbitmq-server"
+  export STUB_KEY="$REPO_DIR/rpm/keys/RPM-GPG-KEY-rabbitmq-server"
+  probe rocky-9 x86_64 'el_rabbitmq_key' >/dev/null 2>&1
+  t_true "el_rabbitmq_key installs the key with the pinned fingerprint" -- \
+    cmp -s "$EL_RPM_GPG_DIR/RPM-GPG-KEY-rabbitmq-server" "$REPO_DIR/rpm/keys/RPM-GPG-KEY-rabbitmq-server"
+  t_has "$(sandbox_log)" "rpm --import $EL_RPM_GPG_DIR/RPM-GPG-KEY-rabbitmq-server" "  ... and imports it for gpgcheck"
+  unset PROBE_PATH EL_RPM_GPG_DIR STUB_KEY
+else
+  echo "  (skipped el_rabbitmq_key: gpg is not installed)"
+fi
+
 # ===========================================================================
 echo "== firewall"
 # ===========================================================================

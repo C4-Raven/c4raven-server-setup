@@ -17,6 +17,10 @@
 #                       ffmpeg-free 7.1.5 (x86_64 and aarch64).
 #   rabbitmq.com        rabbitmq-server, published as *noarch* -- so one
 #                       repository serves both architectures.
+#                       Signed: both its repositories sign their metadata
+#                       (repomd.xml.asc) and every package with Cloudsmith's
+#                       key for that repository, so gpgcheck and repo_gpgcheck
+#                       are on, with the keys below (also in rpm/keys/).
 #
 # NOT used, deliberately:
 #   PGDG (yum.postgresql.org) -- AppStream already has postgis (3.5.3, both
@@ -82,15 +86,89 @@ RABBIT_EXCLUDE=""
 if [ "$ARCH" != "x86_64" ]; then
   RABBIT_EXCLUDE="excludepkgs=rabbitmq-server-4.3.[3-9]* rabbitmq-server-4.3.[1-9][0-9]* rabbitmq-server-4.[4-9]* rabbitmq-server-[5-9]*"
 fi
+
+# Their signing keys. Team RabbitMQ's yum1/yum2 mirrors are Cloudsmith
+# repositories: each signs its repomd.xml and its packages with its own
+# Cloudsmith key (checked 2026-12-05: rabbitmq-server 4.2.8-4.4.1 and erlang
+# 28-29 for el9, and both repomd.xml.asc). The keys are published at
+# https://github.com/rabbitmq/signing-keys/releases/download/3.0/
+# (cloudsmith.rabbitmq-server.9F4587F226208342.key and
+# cloudsmith.rabbitmq-erlang.E495BB49CC4BBE5B.key); they are written out
+# here rather than fetched, so nothing unverified is trusted. Fingerprints:
+#   server  C072 C960 4725 BAA2 18E1  F247 9F45 87F2 2620 8342
+#   erlang  A16A 4251 6F6A 691B C1FF  5621 E495 BB49 CC4B BE5B
+# KEEP IN STEP with rpm/keys/ (tests/unit/test-packaging.sh compares them).
+KEY_DIR=/etc/pki/rpm-gpg
+install -d -m 755 "$KEY_DIR"
+cat > "$KEY_DIR/RPM-GPG-KEY-rabbitmq-server" << 'EOF'
+-----BEGIN PGP PUBLIC KEY BLOCK-----
+Version: GnuPG v2
+
+mQGNBGAyemoBDADMwGfwPLzN0G0TOoiJdboRZOHUk51mtkBemD+JX2XiTvykjj4p
+M5MyRfGKV5YFRw5IkFXqYaNP/dqCAbWkfQG1aNpzPVIqlwwOkNEnNR2dKpiEpiq9
+Q53HbAjMa9eHxvWN65MtvDIXGUIoupVMZAbycsYD9+fZWJrQgRlSb/Lk9cCvYKoy
+dXsfS1TOmglI3yFRgSvr+CM54gIOKpqWJVE+u2ZFq2rw9yh0GQzcOLXmrMStfbla
+akgqe3jpdXKIlI4tSoRaOsIFUjc1DeyZcEJGZyKlo4h1cgVNha8HDiMB9a7bdTCm
+W06ZbUrEz1vTmyFN6WFsLuZ4MRiWkuz0RAA9ePGMYz8DsQoMqusaoFAoQkgJQH4d
+MF+/3MFnK6CXMtkDYqwstcSDqtzbgvW+sOCzA/WGUzw37nwoh+mxIctVPxYsuipT
+aX8O9T449mQ61AOFw9MoTRSnf0XNfFUlkh9fQlUK/BWxM0X7A4UUtdMcZC54LsMF
+KHDCC4WHeOpDy1sAEQEAAbRFQ2xvdWRzbWl0aCBQYWNrYWdlIChyYWJiaXRtcS9y
+YWJiaXRtcS1zZXJ2ZXIpIDxzdXBwb3J0QGNsb3Vkc21pdGguaW8+iQG3BBMBCAAh
+BQJgMnpqAhsvBQsJCAcDBRUKCQgLBRYCAwEAAh4BAheAAAoJEJ9Fh/ImIINCM+4M
+AJmb/bXlShUTN4J1XCSOoUk4rBe0jBb6YbvB0YJrD1FZr/nfwV08sqCxfBvXR41W
+9PwCCPYKUXo1K4TxehfOR4RpiHou+YxnqMiZjLKB9nSTnGj7kSJ8OLEcqUrgV/Uv
+Fk0w2IGQf25u6D6NumKuk6CElFxBG5OzBXtBAxUSLzQ7Xz/3IuqaPuA8KPRD25s8
+yDjj2auyZxlfaD+wUNkqaLQ9quXd8IJuUqvz9wNbOItooWypEk2tX48w5i+wd1pP
+AW+NjKuwd0G88nO6J+7oFYXcsh7n3nblJZT0bmUZC9M6kL9llt8Vy/FBkHnP3dX3
++6EfEXeXPhVJTI7nkNP64XssO4zHg9vQd3rLd6RCfUnA/NjEXvpR6pjoEsPMlD99
+8hsK1c0AhAntSsB2sky7E5p7Rzq8X/SM8aZGDmkitkN2VdnAQsJP0UVq7FnpqBFS
+pMxOxGveS5d5sjU3LoHPTg1uOcARcsOH245szVBPtklXOzg7Fazcc+BHmjYmrgeu
+QQ==
+=CfXb
+-----END PGP PUBLIC KEY BLOCK-----
+EOF
+cat > "$KEY_DIR/RPM-GPG-KEY-rabbitmq-erlang" << 'EOF'
+-----BEGIN PGP PUBLIC KEY BLOCK-----
+Version: GnuPG v2
+
+mQGNBGBJAVUBDADBhHZA6wqZcmWMALb5Q+H/99kuI1xXGSBTm3/sNU21kMzHL+Tm
+AJrZbSVHflkNdwjQM+xi2Z04xRYZlmE8VI9v788gKm3ojZ4l089aoMW85R0RLxnl
+My9KyUbpNkayOAVWIHj/AG/OMSrF7G3OcQCcDYLyD9PvIpt2vPgn9TunMkqD1G5o
+hMUOdBBBnzGrgWco2zbORwPM8O8ETtkcZioSp4AWCj7oA/SaugzBQ/3RzSby+1PT
+3cBRJei8RWGK97C9ILzY34SMYa0jj8x183gRRzGlGycyVQhLrHmhozLZFaqBCc5a
+0JtEYJy/yWeVvz+JEbx4VXFENQbWc77Qe9JO9iaPNO43HtOxpuxIOFajFHWnk2e7
+QSnYlZGZQ/7JRHtRu/GcCuqVf+M6jAVx+7rwjCdJ9ROhHYaCmXXODABUPwO0bWIr
+rnJChjSDnQ+aQJgQpcQfITO8FjvVcrQowjMCeIq58nIqq8aBKOEk7xHckQ6BnQSB
+KrHjzkM+6k8ccVMAEQEAAbRFQ2xvdWRzbWl0aCBQYWNrYWdlIChyYWJiaXRtcS9y
+YWJiaXRtcS1lcmxhbmcpIDxzdXBwb3J0QGNsb3Vkc21pdGguaW8+iQG3BBMBCAAh
+BQJgSQFVAhsvBQsJCAcDBRUKCQgLBRYCAwEAAh4BAheAAAoJEOSVu0nMS75bjV4L
+/1lbtAK4qtksPZRoZQJl+s9U7zj7Sqo7Gz9ke90sqt6O96QgKq0/LzACWoeezk9J
+lScTwl1bHg+/TVDdar5pTJf3jOoMxNqpdouF4uhCDhbJkOVYFDUysdYwCvavrF7U
+4zYa01jKuMcF1FJ21qqy9uFqfQsxVrvniIu1+tONbiDqPEVZUcd7ffcndCLBEpA2
+kbFrCj7nD/G3JrO3F6u3/v27lHbpaTbqiL5ovUj5nEA2ACzEgXP69+2MO/2h7mw1
+8kS48QiyTVaZaByN4RwbSmPDDtYXM7Mts59XPaxLrzWEH2wKtpAQdKSaUoTGSwDc
+bJJ/QOvTdHqaOSaEWR6tZnSrjdGElaHzK3xIdaTpipg+y6WKOEfM8WPpBmYrTJ2F
+KGO+mHZY0OdUqdCZohzNtZnbekZUb88UejEvtnOjxmO/22jZxIU7d8ocIV0l7GFf
+GMuKc63PqdMzaztmt+CS0uFscE4kfS3ZyMavW7pRDfB8Y4SqZ17zIdnIfnAucCus
+Tg==
+=gGzU
+-----END PGP PUBLIC KEY BLOCK-----
+EOF
+chmod 644 "$KEY_DIR/RPM-GPG-KEY-rabbitmq-server" "$KEY_DIR/RPM-GPG-KEY-rabbitmq-erlang"
+# For the package signatures (gpgcheck); dnf imports them itself for the
+# metadata (repo_gpgcheck) on the makecache below.
+rpm --import "$KEY_DIR/RPM-GPG-KEY-rabbitmq-server" "$KEY_DIR/RPM-GPG-KEY-rabbitmq-erlang"
+
 cat > /etc/yum.repos.d/rabbitmq.repo << EOF
 [rabbitmq-server]
 name=RabbitMQ server (noarch)
 baseurl=https://yum1.rabbitmq.com/rabbitmq/el/9/noarch
         https://yum2.rabbitmq.com/rabbitmq/el/9/noarch
 $RABBIT_EXCLUDE
-repo_gpgcheck=0
+repo_gpgcheck=1
 enabled=1
-gpgcheck=0
+gpgcheck=1
+gpgkey=file://$KEY_DIR/RPM-GPG-KEY-rabbitmq-server
 sslverify=1
 metadata_expire=300
 EOF
@@ -102,9 +180,10 @@ if [ "$ARCH" = "x86_64" ]; then
 name=RabbitMQ Erlang (x86_64)
 baseurl=https://yum1.rabbitmq.com/erlang/el/9/$basearch
         https://yum2.rabbitmq.com/erlang/el/9/$basearch
-repo_gpgcheck=0
+repo_gpgcheck=1
 enabled=1
-gpgcheck=0
+gpgcheck=1
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-rabbitmq-erlang
 sslverify=1
 metadata_expire=300
 EOF
