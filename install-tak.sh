@@ -623,7 +623,7 @@ if ! run_as_app "cd '$APP_HOME/c4raven-ui' && COREPACK_ENABLE_DOWNLOAD_PROMPT=0 
   echo "${RED}The UI build failed. If the log above ends in 'Killed' or 'heap out of memory', this machine needs about 2 GB of free memory (add swap) for the build.${NC}"
   exit 1
 fi
-sudo rsync -a --no-perms --no-owner --no-group --omit-dir-times --delete "$APP_HOME/c4raven-ui/dist/" "$WEBROOT/"
+sudo rsync -a --no-links --no-perms --no-owner --no-group --omit-dir-times --delete "$APP_HOME/c4raven-ui/dist/" "$WEBROOT/"
 sudo chown -R "$APP_USER:$APP_USER" "$WEBROOT"
 selinux_fix_webroot "$WEBROOT"
 

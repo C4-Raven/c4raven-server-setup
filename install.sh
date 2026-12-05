@@ -915,7 +915,7 @@ fi
 # would otherwise try to set on the destination directory entry itself,
 # which fails even as root once anything (e.g. this same command, earlier)
 # has left it non-writable by its own uid/gid.
-sudo rsync -a --no-perms --no-owner --no-group --omit-dir-times --delete "$APP_HOME/c4raven-ui/dist/" "$WEBROOT/"
+sudo rsync -a --no-links --no-perms --no-owner --no-group --omit-dir-times --delete "$APP_HOME/c4raven-ui/dist/" "$WEBROOT/"
 sudo chown -R "$APP_USER:$APP_USER" "$WEBROOT"
 # Relabel again: rsync creates each file fresh, so under SELinux the new
 # build arrives as var_t (inherited from /var/www) and nginx 403s every
