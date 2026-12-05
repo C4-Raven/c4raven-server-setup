@@ -2,8 +2,11 @@
 Raven server -- first-admin check.
 
 The server creates its own first administrator the first time it starts on
-an empty database (see main() in raven/app.py): username `Admin`, password
-`password`, to be changed at the first sign-in. Servers before v2.5.24 named
+an empty database (see ensure_first_admin() in raven/app.py): username
+`Admin`, password `password`, to be changed at the first sign-in. Only then:
+from 2.5.25 a server that already has users never makes a default
+administrator again, even when nobody has the administrator role any more
+(and neither does this script, see below). Servers before v2.5.24 named
 it `administrator`, and older ones did not force the password change. The
 installers start the server before this script runs, because the database
 tables are only created by the migrations the server itself applies on
@@ -16,6 +19,13 @@ startup -- so by the time this runs, that account normally already exists.
     keeps the name it has.
   * anything else (the default password was changed, real accounts exist):
       leave the database alone and exit 3
+
+A server with users but no administrator (locked out): add one with the
+server's own command, as the raven user, which prints a one-time password:
+    cd <app home>/c4raven-server
+    FLASK_APP=raven.app RAVEN_DATA_FOLDER=<app home>/data poetry run flask raven create-admin
+(<app home> is /crw/raven, or /opt/raven for older installs and the
+packages; c4raven-updater's diagnose-login.sh prints the exact command.)
 
 force_password_change locks the account out of everything except changing
 its own password until a real one is set.
