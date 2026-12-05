@@ -23,9 +23,19 @@ address the script prints and sign in as `Admin` with the password
 With Podman, run both scripts as root (`sudo`): Raven uses ports 80 and 443,
 and root's containers can start at boot. Rootless Podman is not supported.
 
-### Without internet
+### Ready-made image, also without internet
 
-On a machine with internet:
+Download `c4raven-server-container_<version>_x86_64.tar` from
+[Releases](https://github.com/C4-Raven/c4raven-server-setup/releases), copy it
+to the machine (Podman or Docker must be installed), and there:
+
+```
+tar -xf c4raven-server-container_*_x86_64.tar
+cd c4raven-server-container_*/
+sudo ./run-server.sh c4raven-server-image.tar.gz
+```
+
+To build that image yourself, on a machine with internet:
 
 ```
 sudo docker/build-server-image.sh --save
