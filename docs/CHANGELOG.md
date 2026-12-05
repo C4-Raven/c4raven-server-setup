@@ -5,6 +5,57 @@ repo, plus the [c4raven-server](https://github.com/C4-Raven/c4raven-server)
 backend and [c4raven-ui](https://github.com/C4-Raven/c4raven-ui) frontend
 they deploy.
 
+## 2.5.25 (unreleased)
+
+### Security
+
+- **Dependency updates for security advisories.** Server: pillow 13,
+  cryptography 51, pyOpenSSL 26.5, soupsieve 4, dnspython 2.9.2, filelock
+  4.2.7. Web UI: i18next, minimatch, glob, tar, dompurify and ws.
+- **Raven needs Python 3.11.5 or newer** (below 3.15), because the fixed
+  libraries do. Every supported system has it (Ubuntu 24.04 and newer, Rocky /
+  Alma / RHEL 9 with `python3.12`, the container). **Ubuntu 22.04 and
+  Debian 12 are no longer supported**: the installers stop at the start, and
+  `c4raven-update` stops before it changes anything.
+- **No default administrator on a server in use.** If a server has no
+  administrator, make one with `flask raven create-admin` (the full command
+  is in `seed_admin.py` and the updater's `docs/details.md`).
+  `diagnose-login.sh` prints it when no account has the administrator role.
+- **Downloads are pinned and checked:**
+  - Poetry is installed with pip from a list of exact versions and SHA-256
+    hashes (`lib/poetry-requirements.txt`), not from `install.python-poetry.org`.
+  - NodeSource's repository is written by the installer, with its signing key
+    checked against a pinned fingerprint, instead of running NodeSource's
+    setup script.
+  - `c4raven-update` and `finish-install.sh` fetch their setup files (Poetry
+    list, nginx fixes) from this repo's commit tagged for the server's
+    release, not from `master`.
+  - Federation Hub's MongoDB 4.4 image (processors without AVX) is pulled by
+    digest.
+  - mediamtx's armv7 download has a SHA-256 too, and `finish-install.sh`
+    checks mediamtx's SHA-256 on every architecture.
+- **Signing keys must be exactly the pinned key.** RabbitMQ's and Erlang's
+  keys on Rocky 9, NodeSource's and MongoDB's are refused if the file holds
+  another key as well. A MongoDB version with no pinned key is refused.
+
+### Changed
+
+- **The firewall does not reopen ports an admin closed.** The installers keep
+  a record of the ports Raven opened (`/var/lib/c4raven-server/firewall-opened`)
+  and leave a port closed on later runs if it was found closed. Set
+  `RAVEN_FIREWALL_REOPEN=1` to open them again. The record is removed when the
+  `.deb` is purged or TAK Server mode is uninstalled.
+- **A Federation Hub keeps the MongoDB version of a leftover database.** When
+  MongoDB was removed but its database folder is still there, the hub
+  installer brings back the MongoDB that made it, or the next major version
+  when this system gets only that one (and says to raise
+  featureCompatibilityVersion afterwards).
+
+### Fixed
+
+- **TAK Server mode on Rocky 9 opens its ports** on the first run even when
+  firewalld was stopped at the time.
+
 ## 2.5.24 (5 December 2026)
 
 ### Security
