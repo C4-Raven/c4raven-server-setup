@@ -51,9 +51,60 @@ echo "Enabling EPEL 9 and CRB..."
 # dnf-plugins-core provides `dnf config-manager`; minimal images lack it,
 # and without it CRB silently stays off.
 if [ "$ID" = rhel ]; then
-  # RHEL's own repos don't carry epel-release; Fedora publishes it.
-  dnf -y install dnf-plugins-core \
-    https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.noarch.rpm
+  # RHEL's own repos don't carry epel-release; Fedora publishes it. dnf does
+  # not check the signature of an RPM given by URL, so: Fedora's EPEL 9 key,
+  # written out here (fingerprint FF8A D134 4597 106E CE81  3B91 8A38 72BF
+  # 3228 467C, the same as https://dl.fedoraproject.org/pub/epel/RPM-GPG-KEY-EPEL-9
+  # and rpm/keys/RPM-GPG-KEY-EPEL-9, checked 2026-12-06), imported, and the
+  # downloaded epel-release checked against it (rpm -K, and signed by that
+  # key's id) before it is installed.
+  install -d -m 755 /etc/pki/rpm-gpg
+  cat > /etc/pki/rpm-gpg/RPM-GPG-KEY-EPEL-9 << 'EOF'
+-----BEGIN PGP PUBLIC KEY BLOCK-----
+
+mQINBGE3mOsBEACsU+XwJWDJVkItBaugXhXIIkb9oe+7aadELuVo0kBmc3HXt/Yp
+CJW9hHEiGZ6z2jwgPqyJjZhCvcAWvgzKcvqE+9i0NItV1rzfxrBe2BtUtZmVcuE6
+2b+SPfxQ2Hr8llaawRjt8BCFX/ZzM4/1Qk+EzlfTcEcpkMf6wdO7kD6ulBk/tbsW
+DHX2lNcxszTf+XP9HXHWJlA2xBfP+Dk4gl4DnO2Y1xR0OSywE/QtvEbN5cY94ieu
+n7CBy29AleMhmbnx9pw3NyxcFIAsEZHJoU4ZW9ulAJ/ogttSyAWeacW7eJGW31/Z
+39cS+I4KXJgeGRI20RmpqfH0tuT+X5Da59YpjYxkbhSK3HYBVnNPhoJFUc2j5iKy
+XLgkapu1xRnEJhw05kr4LCbud0NTvfecqSqa+59kuVc+zWmfTnGTYc0PXZ6Oa3rK
+44UOmE6eAT5zd/ToleDO0VesN+EO7CXfRsm7HWGpABF5wNK3vIEF2uRr2VJMvgqS
+9eNwhJyOzoca4xFSwCkc6dACGGkV+CqhufdFBhmcAsUotSxe3zmrBjqA0B/nxIvH
+DVgOAMnVCe+Lmv8T0mFgqZSJdIUdKjnOLu/GRFhjDKIak4jeMBMTYpVnU+HhMHLq
+uDiZkNEvEEGhBQmZuI8J55F/a6UURnxUwT3piyi3Pmr2IFD7ahBxPzOBCQARAQAB
+tCdGZWRvcmEgKGVwZWw5KSA8ZXBlbEBmZWRvcmFwcm9qZWN0Lm9yZz6JAk4EEwEI
+ADgWIQT/itE0RZcQbs6BO5GKOHK/MihGfAUCYTeY6wIbDwULCQgHAgYVCgkICwIE
+FgIDAQIeAQIXgAAKCRCKOHK/MihGfFX/EACBPWv20+ttYu1A5WvtHJPzwbj0U4yF
+3zTQpBglQ2UfkRpYdipTlT3Ih6j5h2VmgRPtINCc/ZE28adrWpBoeFIS2YAKOCLC
+nZYtHl2nCoLq1U7FSttUGsZ/t8uGCBgnugTfnIYcmlP1jKKA6RJAclK89evDQX5n
+R9ZD+Cq3CBMlttvSTCht0qQVlwycedH8iWyYgP/mF0W35BIn7NuuZwWhgR00n/VG
+4nbKPOzTWbsP45awcmivdrS74P6mL84WfkghipdmcoyVb1B8ZP4Y/Ke0RXOnLhNe
+CfrXXvuW+Pvg2RTfwRDtehGQPAgXbmLmz2ZkV69RGIr54HJv84NDbqZovRTMr7gL
+9k3ciCzXCiYQgM8yAyGHV0KEhFSQ1HV7gMnt9UmxbxBE2pGU7vu3CwjYga5DpwU7
+w5wu1TmM5KgZtZvuWOTDnqDLf0cKoIbW8FeeCOn24elcj32bnQDuF9DPey1mqcvT
+/yEo/Ushyz6CVYxN8DGgcy2M9JOsnmjDx02h6qgWGWDuKgb9jZrvRedpAQCeemEd
+fhEs6ihqVxRFl16HxC4EVijybhAL76SsM2nbtIqW1apBQJQpXWtQwwdvgTVpdEtE
+r4ArVJYX5LrswnWEQMOelugUG6S3ZjMfcyOa/O0364iY73vyVgaYK+2XtT2usMux
+VL469Kj5m13T6w==
+=Mjs/
+-----END PGP PUBLIC KEY BLOCK-----
+EOF
+  chmod 644 /etc/pki/rpm-gpg/RPM-GPG-KEY-EPEL-9
+  rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-EPEL-9
+  EPEL_TMP=$(mktemp -d)
+  EPEL_RPM="$EPEL_TMP/epel-release-latest-9.noarch.rpm"
+  curl -fsSL --retry 5 --retry-delay 3 -o "$EPEL_RPM" \
+    https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.noarch.rpm \
+    || { rm -rf "$EPEL_TMP"; echo "Could not download epel-release." >&2; exit 1; }
+  if ! rpm -K "$EPEL_RPM" >/dev/null 2>&1 \
+     || ! rpm -qp --qf '%{SIGPGP:pgpsig}%{RSAHEADER:pgpsig}\n' "$EPEL_RPM" 2>/dev/null | grep -qi '8a3872bf3228467c'; then
+    rm -rf "$EPEL_TMP"
+    echo "epel-release-latest-9.noarch.rpm is not signed by Fedora's EPEL 9 key (8A3872BF3228467C); nothing was installed from it." >&2
+    exit 1
+  fi
+  dnf -y install dnf-plugins-core "$EPEL_RPM"
+  rm -rf "$EPEL_TMP"
 else
   dnf -y install dnf-plugins-core epel-release
 fi
