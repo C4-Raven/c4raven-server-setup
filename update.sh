@@ -69,12 +69,23 @@ echo "${GREEN}Backend updated.${NC}"
 # setup_raw_for_release -- point REPO_RAW at the commit this repo tagged for
 # the backend's release (its latest v* tag), so the files fetched below match
 # the code just installed and cannot change between downloads. A release
-# with no tag here, or no answer from GitHub, keeps master and says so.
+# with no tag here, or no answer from GitHub, keeps master and says so. So
+# does a release older than SETUP_PIN_FLOOR (the tag comes from the
+# raven-owned checkout, so it may not choose files from before the downloads
+# were pinned), and RAVEN_OFFLINE_INSTALL=1 does not ask GitHub at all.
+SETUP_PIN_FLOOR=2.5.25
 setup_raw_for_release() {
   local tag refs sha
+  [ "${RAVEN_OFFLINE_INSTALL:-0}" = 1 ] && return 0
   tag=$(run_as_app "git -C '$APP_HOME/c4raven-server' describe --tags --abbrev=0 --match 'v[0-9]*'" 2>/dev/null) || tag=""
   case "$tag" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "${YELLOW}Could not tell the backend's release; using this repo's master branch.${NC}"; return 0 ;; esac
-  refs=$(GIT_TERMINAL_PROMPT=0 timeout 60 git ls-remote https://github.com/C4-Raven/c4raven-server-setup.git \
+  tag=$(printf '%s' "$tag" | grep -oE '^v[0-9]+\.[0-9]+\.[0-9]+')
+  if [ "$(printf '%s\n%s\n' "${tag#v}" "$SETUP_PIN_FLOOR" | sort -V | head -n 1)" != "$SETUP_PIN_FLOOR" ]; then
+    echo "${YELLOW}The backend reports $tag, older than v$SETUP_PIN_FLOOR; using this repo's master branch.${NC}"
+    return 0
+  fi
+  refs=$(GIT_TERMINAL_PROMPT=0 timeout 15 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=10 \
+    ls-remote https://github.com/C4-Raven/c4raven-server-setup.git \
     "refs/tags/$tag" "refs/tags/$tag^{}" </dev/null 2>/dev/null) || refs=""
   sha=$(awk -v t="refs/tags/$tag^{}" '$2 == t {print $1}' <<< "$refs")
   [ -n "$sha" ] || sha=$(awk -v t="refs/tags/$tag" '$2 == t {print $1}' <<< "$refs")

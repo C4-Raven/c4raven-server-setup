@@ -794,4 +794,33 @@ done
 t_true "the .deb ships git_verified_blob.py" -- grep -q 'lib/git_verified_blob.py" "$PKGDATA/lib/git_verified_blob.py"' "$REPO_DIR/tools/build-deb.sh"
 t_true "the .rpm (tak) ships git_verified_blob.py" -- grep -q 'lib/git_verified_blob.py" "$pkgdata/lib/git_verified_blob.py"' "$REPO_DIR/rpm/stage-tak.sh"
 
+# ===========================================================================
+echo "== update.sh: setup files from the release's commit (setup_raw_for_release)"
+# ===========================================================================
+mkdir -p "$TMP/srr/bin"
+{ sed -n '/^SETUP_PIN_FLOOR=/p' "$REPO_DIR/update.sh"; sed -n '/^setup_raw_for_release() {/,/^}/p' "$REPO_DIR/update.sh"; } > "$TMP/srr/fn.sh"
+# git: ls-remote answers with a commit for whatever tag it is asked about.
+printf '#!/bin/bash\necho "git $*" >> "%s/srr/calls"\nfor a; do case "$a" in refs/tags/*) printf "%%s\\t%%s\\n" 1111111111111111111111111111111111111111 "$a" ;; esac; done\n' "$TMP" > "$TMP/srr/bin/git"
+chmod +x "$TMP/srr/bin/git"
+srr() {  # srr TAG [VAR=VAL...] -> REPO_RAW after setup_raw_for_release
+  local tag=$1; shift
+  rm -f "$TMP/srr/calls"
+  env "$@" PATH="$TMP/srr/bin:$PATH" TAG="$tag" bash -c '
+    run_as_app() { printf "%s\n" "$TAG"; }
+    REPO_RAW_BASE=B; REPO_RAW=B/master; . "$1"; setup_raw_for_release; echo "RAW=$REPO_RAW"' _ "$TMP/srr/fn.sh" 2>&1
+}
+out=$(srr v2.5.25)
+t_has "$out" "RAW=B/1111111111111111111111111111111111111111" "v2.5.25: its commit"
+t_has "$(cat "$TMP/srr/calls" 2>/dev/null)" "http.lowSpeedTime=10" "  ... asked with a stall limit"
+out=$(srr v2.5.26-3-gabc)
+t_has "$out" "RAW=B/1111111111111111111111111111111111111111" "a later release (describe output): its tag's commit"
+out=$(srr v2.5.24)
+t_has "$out" "RAW=B/master" "a release older than v2.5.25: master, never its old tag"
+t_has "$out" "older than v2.5.25" "  ... with a warning"
+t_false "  ... GitHub not even asked" -- test -e "$TMP/srr/calls"
+out=$(srr v2.5.25 RAVEN_OFFLINE_INSTALL=1)
+t_has "$out" "RAW=B/master" "RAVEN_OFFLINE_INSTALL=1: master"
+t_false "  ... without asking GitHub" -- test -e "$TMP/srr/calls"
+t_true "update.sh asks with a 15 s timeout, not 60" -- grep -q 'timeout 15 git -c http.lowSpeedLimit' "$REPO_DIR/update.sh"
+
 t_summary
