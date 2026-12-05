@@ -21,7 +21,7 @@ export DEBIAN_FRONTEND=noninteractive
 
 say "installing build-time tooling for build-deb.sh"
 apt-get update -qq
-apt-get install -y -qq --no-install-recommends dpkg-dev git xz-utils ca-certificates curl
+apt-get install -y -qq --no-install-recommends dpkg-dev git python3 xz-utils ca-certificates curl
 
 # build-deb.sh resolves SERVER_SHA / UI_SHA with `git ls-remote` against the
 # private C4-Raven repos when they are not supplied. Without credentials
