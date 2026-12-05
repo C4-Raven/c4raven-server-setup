@@ -491,7 +491,7 @@ fi
 # The app's own credentials, over TCP, exactly as the services use them.
 if [ -n "$DB_URI" ]; then
   PSQL_URI="postgresql://${DB_URI#postgresql+psycopg://}"
-  if out=$(su postgres -c "psql -XtAc 'SELECT 1' '$PSQL_URI'" 2>&1) && [ "$out" = 1 ]; then
+  if out=$(cd / && su postgres -c "psql -XtAc 'SELECT 1' '$PSQL_URI'" 2>&1) && [ "$out" = 1 ]; then
     pass "the app's own DB credentials connect over TCP"
   else
     fail "the app's own DB credentials connect over TCP" "$(printf '%s' "$out" | head -1)"
