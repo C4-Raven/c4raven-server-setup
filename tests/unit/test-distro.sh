@@ -921,7 +921,15 @@ EOF
     probe_rc rocky-9 x86_64 'node_install'
   t_false "  ... and writes no repository" -- test -e "$YUM_REPOS_DIR/nodesource-nodejs.repo"
   sandbox_log_reset
+  mkdir -p "$YUM_REPOS_DIR"
+  echo '[nodesource-old]' > "$YUM_REPOS_DIR/nodesource-nsolid.repo"
+  echo '[nodesource-18]' > "$YUM_REPOS_DIR/nodesource-el9.repo"
+  echo '[other]' > "$YUM_REPOS_DIR/other.repo"
   probe rocky-9 x86_64 "NODESOURCE_RPM_KEY_FPR=$NSFPR; node_install" >/dev/null 2>&1
+  t_false "rhel node_install removes older NodeSource repo files" -- \
+    bash -c 'test -e "$1/nodesource-nsolid.repo" || test -e "$1/nodesource-el9.repo"' _ "$YUM_REPOS_DIR"
+  t_true "  ... keeps other repo files" -- test -e "$YUM_REPOS_DIR/other.repo"
+  t_true "  ... and its own" -- test -e "$YUM_REPOS_DIR/nodesource-nodejs.repo"
   log=$(sandbox_log)
   repo=$(cat "$YUM_REPOS_DIR/nodesource-nodejs.repo" 2>/dev/null)
   t_has "$log" "rpm.nodesource.com/gpgkey/ns-operations-public.key" "rhel node_install fetches NodeSource's rpm key"

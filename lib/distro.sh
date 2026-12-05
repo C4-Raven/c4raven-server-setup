@@ -939,8 +939,14 @@ node_repo_deb() {
 }
 
 node_repo_rpm() {
-  local t
+  local t f
   t=$(mktemp -d) || return 1
+  # Older NodeSource repositories (another major version, or the setup
+  # script's nodesource-nsolid.repo) would compete with this one; remove
+  # them, as NodeSource's own setup script does, all but the file below.
+  for f in "$YUM_REPOS_DIR"/nodesource*.repo; do
+    [ -e "$f" ] && [ "$f" != "$YUM_REPOS_DIR/nodesource-nodejs.repo" ] && { _sudo rm -f "$f" || { rm -rf "$t"; return 1; }; }
+  done
   nodesource_key "$NODESOURCE_RPM_KEY_URL" "$NODESOURCE_RPM_KEY_FPR" "$t/key.asc" \
     && printf '%s\n' "[nodesource-nodejs]" \
          "name=Node.js Packages for Linux RPM based distros - \$basearch" \
