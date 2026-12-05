@@ -745,7 +745,22 @@ EOF
     echo "Federation Hub is optional and needs a licensed TAK.gov download"
     echo "(the takserver-fed-hub .deb or the Docker release .zip), so this"
     echo "package does not install it."
-    ih_fedhub_guide
+    if offline; then
+      # Without internet the updater checkout alone is not enough (MongoDB and
+      # Java come from the hub bundle), so name the bundle, not git clone.
+      FH_REL=$(. /etc/os-release && printf '%s' "${VERSION_CODENAME:-<release>}")
+      FH_TAR="federation-hub-offline_$(cat "$OFFLINE_DIR/VERSION" 2>/dev/null || echo '<version>')_${FH_REL}_$(dpkg --print-architecture).tar"
+      cat <<EOF
+To add it later without internet, bring $FH_TAR
+(from the same release page as this bundle) and the TAK.gov
+takserver-fed-hub_<version>_all.deb, put the .deb in ~/Downloads, then:
+
+    tar -xf $FH_TAR
+    cd ${FH_TAR%.tar} && sudo ./install.sh
+EOF
+    else
+      ih_fedhub_guide
+    fi
 
     # -------------------------------------------------------------------
     # First admin account. The server creates `Admin`/`password`

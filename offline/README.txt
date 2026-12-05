@@ -23,10 +23,12 @@ Install:
   cd c4raven-server-offline_@VERSION@_@SUITE@_@ARCH@
   sudo ./install.sh
 
-You'll be asked two questions. Leave the domain name blank on an offline
+You'll be asked four questions. Leave the domain name blank on an offline
 network: a Let's Encrypt certificate needs the internet, so the server uses
 its own certificate authority instead. Answer "no" to Cloudflare Turnstile
-for the same reason. Nothing in the install uses the network.
+for the same reason. The web map loads its tiles from public servers, so
+offline it shows no base map; Meshtastic is only for Meshtastic radios.
+Nothing in the install uses the network.
 
 What you get: the Raven backend, the web UI (https://<this machine's IP>),
 the certificate authority, mediamtx video streaming, the ATAK icon sets,
