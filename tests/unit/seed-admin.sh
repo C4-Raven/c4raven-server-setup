@@ -4,7 +4,7 @@
 #   RAVEN_TEST_PYTHON=/path/to/venv/bin/python \
 #   RAVEN_TEST_SERVER=/path/to/c4raven-server tests/unit/run.sh seed-admin
 #
-# Skipped unless both are set: CI has no server checkout here. Run it with an
+# Only run by name: CI has no server checkout here. Run it with an
 # older server checkout too; seed_admin.py must cope with either.
 set -uo pipefail
 
