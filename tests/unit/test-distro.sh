@@ -850,18 +850,80 @@ else
   unset PROBE_PATH
 fi
 
-PROBE_PATH=mutate   # no node on PATH at all -> must install one
-sandbox_log_reset
-probe ubuntu-24.04 x86_64 'node_install' >/dev/null 2>&1
-log=$(sandbox_log)
-t_has "$log" "deb.nodesource.com/setup_22.x" "debian node_install uses the deb NodeSource script"
-t_has "$log" "apt install -y nodejs" "debian node_install installs nodejs with apt"
-sandbox_log_reset
-probe rocky-9 x86_64 'node_install' >/dev/null 2>&1
-log=$(sandbox_log)
-t_has "$log" "rpm.nodesource.com/setup_22.x" "rhel node_install uses the rpm NodeSource script"
-t_has "$log" "dnf install -y nodejs" "rhel node_install installs nodejs with dnf"
-t_hasnt "$log" "deb.nodesource.com" "rhel node_install does not reach for the deb script"
-unset PROBE_PATH
+# No node on PATH at all -> must install one. NodeSource's repository is
+# written directly, with its key checked against the pinned fingerprint: real
+# gpg, a throwaway key standing in for NodeSource's, and curl handing it out.
+if type -P gpg >/dev/null && type -P install >/dev/null; then
+  mkdir -p "$SANDBOX/extra/nodegpg"
+  ln -sf "$(type -P gpg)" "$SANDBOX/extra/nodegpg/gpg"
+  ln -sf "$(type -P install)" "$SANDBOX/extra/nodegpg/install"
+  sandbox_stub curl --in nodegpg <<'EOF'
+#!/bin/sh
+printf 'curl %s\n' "$*" >> "$CALL_LOG"
+while [ $# -gt 0 ]; do [ "$1" = -o ] && cat "$STUB_KEY" > "$2"; shift; done
+exit 0
+EOF
+  GH="$SANDBOX/gnupg-node"; mkdir -p "$GH"; chmod 700 "$GH"
+  gpg --homedir "$GH" --batch --passphrase '' --quick-gen-key 'ns-test-1 <a@example.invalid>' ed25519 sign never >/dev/null 2>&1
+  gpg --homedir "$GH" --batch --passphrase '' --quick-gen-key 'ns-test-2 <b@example.invalid>' ed25519 sign never >/dev/null 2>&1
+  gpg --homedir "$GH" --batch --armor --export 'ns-test-1' > "$SANDBOX/ns1.asc" 2>/dev/null
+  gpg --homedir "$GH" --batch --armor --export > "$SANDBOX/ns-both.asc" 2>/dev/null
+  NSFPR=$(gpg --homedir "$GH" --batch --with-colons --fingerprint 'ns-test-1' 2>/dev/null | awk -F: '$1 == "fpr" {print $10; exit}')
+  export NODESOURCE_KEYRING="$SANDBOX/node/keyrings/nodesource.gpg" APT_SOURCES_DIR="$SANDBOX/node/sources.list.d" \
+         APT_PREFS_DIR="$SANDBOX/node/preferences.d" YUM_REPOS_DIR="$SANDBOX/node/yum.repos.d" EL_RPM_GPG_DIR="$SANDBOX/node/rpm-gpg"
+  PROBE_PATH=nodegpg:mutate
+  export STUB_DPKG_ARCH=amd64 STUB_KEY="$SANDBOX/ns1.asc"
+
+  t_eq "$(probe ubuntu-24.04 x86_64 "key_primary_fprs '$SANDBOX/ns-both.asc' | wc -l | tr -d ' '")" "2" \
+       "key_primary_fprs lists every primary key, not subkeys"
+  t_true "key_is_pinned accepts the one key with the pinned fingerprint" -- \
+    probe_rc ubuntu-24.04 x86_64 "key_is_pinned '$SANDBOX/ns1.asc' $NSFPR"
+  t_false "key_is_pinned refuses the pinned key with a second key appended" -- \
+    probe_rc ubuntu-24.04 x86_64 "key_is_pinned '$SANDBOX/ns-both.asc' $NSFPR"
+
+  sandbox_log_reset
+  t_false "debian node_install refuses a key that is not NodeSource's pinned one" -- \
+    probe_rc ubuntu-24.04 x86_64 'node_install'
+  t_false "  ... and writes no repository" -- test -e "$APT_SOURCES_DIR/nodesource.sources"
+  t_hasnt "$(sandbox_log)" "apt install -y nodejs" "  ... and installs no nodejs"
+  t_hasnt "$(sandbox_log)" "setup_22.x" "node_install never runs NodeSource's setup script"
+
+  sandbox_log_reset
+  probe ubuntu-24.04 x86_64 "NODESOURCE_DEB_KEY_FPR=$NSFPR; node_install" >/dev/null 2>&1
+  log=$(sandbox_log)
+  t_has "$log" "deb.nodesource.com/gpgkey/nodesource-repo.gpg.key" "debian node_install fetches NodeSource's deb key"
+  t_true "  ... and installs it as a binary keyring" -- test -s "$NODESOURCE_KEYRING"
+  t_eq "$(cat "$APT_SOURCES_DIR/nodesource.sources" 2>/dev/null | tr '\n' '|')" \
+       "Types: deb|URIs: https://deb.nodesource.com/node_22.x|Suites: nodistro|Components: main|Architectures: amd64|Signed-By: $NODESOURCE_KEYRING|" \
+       "  ... the deb822 source names the key and the architecture"
+  t_has "$(cat "$APT_PREFS_DIR/nodejs" 2>/dev/null)" "Pin-Priority: 600" "  ... nodejs pinned to NodeSource as its setup script does"
+  t_has "$log" "apt update" "  ... apt update before installing"
+  t_has "$log" "apt install -y nodejs" "debian node_install installs nodejs with apt"
+
+  sandbox_log_reset
+  export STUB_DPKG_ARCH=armhf
+  t_false "debian node_install refuses armhf (NodeSource has no build)" -- \
+    probe_rc ubuntu-24.04 x86_64 "NODESOURCE_DEB_KEY_FPR=$NSFPR; node_install"
+  export STUB_DPKG_ARCH=amd64
+
+  sandbox_log_reset
+  t_false "rhel node_install refuses a key that is not NodeSource's pinned one" -- \
+    probe_rc rocky-9 x86_64 'node_install'
+  t_false "  ... and writes no repository" -- test -e "$YUM_REPOS_DIR/nodesource-nodejs.repo"
+  sandbox_log_reset
+  probe rocky-9 x86_64 "NODESOURCE_RPM_KEY_FPR=$NSFPR; node_install" >/dev/null 2>&1
+  log=$(sandbox_log)
+  repo=$(cat "$YUM_REPOS_DIR/nodesource-nodejs.repo" 2>/dev/null)
+  t_has "$log" "rpm.nodesource.com/gpgkey/ns-operations-public.key" "rhel node_install fetches NodeSource's rpm key"
+  t_has "$log" "rpm --import $EL_RPM_GPG_DIR/RPM-GPG-KEY-nodesource" "  ... and imports it"
+  t_has "$repo" 'baseurl=https://rpm.nodesource.com/pub_22.x/nodistro/nodejs/$basearch' "  ... the repo is NodeSource's 22.x one"
+  t_has "$repo" "gpgcheck=1" "  ... with package signatures checked"
+  t_has "$repo" "gpgkey=file://$EL_RPM_GPG_DIR/RPM-GPG-KEY-nodesource" "  ... against the local pinned key"
+  t_has "$log" "dnf install -y nodejs" "rhel node_install installs nodejs with dnf"
+  t_hasnt "$log" "deb.nodesource.com" "rhel node_install does not reach for the deb repository"
+  unset PROBE_PATH STUB_DPKG_ARCH STUB_KEY NODESOURCE_KEYRING APT_SOURCES_DIR APT_PREFS_DIR YUM_REPOS_DIR EL_RPM_GPG_DIR
+else
+  echo "  (skipped node_install: gpg is not installed)"
+fi
 
 t_summary

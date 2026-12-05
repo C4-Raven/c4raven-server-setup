@@ -39,9 +39,8 @@ _sudo() {
   fi
 }
 
-# Same, but keeps the invoking user's environment (`sudo -E`) -- the
-# NodeSource bootstrap scripts need http_proxy/https_proxy to survive if the
-# box has one. As root there is no sudo to strip anything, so it's a no-op.
+# Same, but keeps the invoking user's environment (`sudo -E`), for a command
+# that needs http_proxy/https_proxy to survive if the box has one. As root there is no sudo to strip anything, so it's a no-op.
 _sudo_E() {
   if [ "$(id -u)" -eq 0 ]; then
     "$@"
@@ -869,6 +868,95 @@ node_ok() {
     process.exit((a === 20 && b >= 19) || (a === 22 && b >= 12) || a >= 23 ? 0 : 1);'
 }
 
+# NodeSource's repository is set up the way its setup_22.x script sets it up
+# (same files, same apt pin, same dnf priority), but without piping that
+# script into a root shell: the signing key is downloaded and used only if it
+# is exactly one key with the fingerprint pinned here (checked 2026-12-05 with
+# `gpg --show-keys`). apt and dnf then check every package against it.
+NODESOURCE_MAJOR=22
+NODESOURCE_DEB_KEY_URL=https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key
+NODESOURCE_DEB_KEY_FPR=6F71F525282841EEDAF851B42F59B5F99B1BE0B4
+NODESOURCE_RPM_KEY_URL=https://rpm.nodesource.com/gpgkey/ns-operations-public.key
+NODESOURCE_RPM_KEY_FPR=242B813831AF09562B6C46F76B88DA4E3AF28A14
+# Where the files go (the unit tests point these into their sandbox).
+NODESOURCE_KEYRING="${NODESOURCE_KEYRING:-/usr/share/keyrings/nodesource.gpg}"
+APT_SOURCES_DIR="${APT_SOURCES_DIR:-/etc/apt/sources.list.d}"
+APT_PREFS_DIR="${APT_PREFS_DIR:-/etc/apt/preferences.d}"
+YUM_REPOS_DIR="${YUM_REPOS_DIR:-/etc/yum.repos.d}"
+
+# key_primary_fprs FILE -- the fingerprint of every primary key in FILE, one
+# per line (subkeys left out). Reads FILE only; a throwaway GnuPG home.
+key_primary_fprs() {
+  local h rc=0
+  h=$(mktemp -d) || return 1
+  gpg --homedir "$h" --batch --show-keys --with-colons "$1" 2>/dev/null \
+    | awk -F: '$1 == "pub" {want = 1; next} $1 == "sub" {want = 0} $1 == "fpr" && want {print $10; want = 0}' || rc=$?
+  rm -rf "$h"
+  return "$rc"
+}
+
+# key_is_pinned FILE FPR -- 0 when FILE holds exactly one key, and it is FPR.
+# A second key in the file would be trusted too, so that is refused as well.
+key_is_pinned() {
+  [ "$(key_primary_fprs "$1")" = "$2" ]
+}
+
+# nodesource_key URL FPR OUT -- download the key to OUT and check it. Says
+# why and returns 1 (OUT removed) if it cannot be fetched or is not FPR.
+nodesource_key() {
+  local got
+  if ! curl -fsSL --retry 5 --retry-delay 3 "$1" -o "$3"; then
+    rm -f "$3"; echo "distro.sh: could not download NodeSource's signing key ($1)." >&2; return 1
+  fi
+  if ! key_is_pinned "$3" "$2"; then
+    got=$(key_primary_fprs "$3" | tr '\n' ' ')
+    rm -f "$3"
+    echo "distro.sh: NodeSource's signing key from $1 is not the expected one (fingerprint ${got:-unreadable}, not $2); Node.js was not installed." >&2
+    return 1
+  fi
+}
+
+node_repo_deb() {
+  local arch t k
+  arch=$(dpkg --print-architecture 2>/dev/null || true)
+  case "$arch" in
+    amd64|arm64) ;;
+    *) echo "distro.sh: NodeSource publishes Node.js for amd64 and arm64 only, not '${arch:-unknown}'." >&2; return 1 ;;
+  esac
+  command -v gpg >/dev/null 2>&1 || apt_noninteractive install -y gnupg ca-certificates || return 1
+  t=$(mktemp -d) || return 1
+  k="$t/nodesource.gpg"
+  nodesource_key "$NODESOURCE_DEB_KEY_URL" "$NODESOURCE_DEB_KEY_FPR" "$t/key.asc" \
+    && gpg --homedir "$t" --batch --dearmor -o "$k" "$t/key.asc" \
+    && printf '%s\n' "Types: deb" "URIs: https://deb.nodesource.com/node_$NODESOURCE_MAJOR.x" \
+         "Suites: nodistro" "Components: main" "Architectures: $arch" \
+         "Signed-By: $NODESOURCE_KEYRING" > "$t/nodesource.sources" \
+    && printf '%s\n' "Package: nodejs" "Pin: origin deb.nodesource.com" "Pin-Priority: 600" > "$t/nodejs.pref" \
+    && _sudo install -D -m 644 "$k" "$NODESOURCE_KEYRING" \
+    && _sudo rm -f "$APT_SOURCES_DIR/nodesource.list" \
+    && _sudo install -D -m 644 "$t/nodesource.sources" "$APT_SOURCES_DIR/nodesource.sources" \
+    && _sudo install -D -m 644 "$t/nodejs.pref" "$APT_PREFS_DIR/nodejs" \
+    || { rm -rf "$t"; return 1; }
+  rm -rf "$t"
+}
+
+node_repo_rpm() {
+  local t
+  t=$(mktemp -d) || return 1
+  nodesource_key "$NODESOURCE_RPM_KEY_URL" "$NODESOURCE_RPM_KEY_FPR" "$t/key.asc" \
+    && printf '%s\n' "[nodesource-nodejs]" \
+         "name=Node.js Packages for Linux RPM based distros - \$basearch" \
+         "baseurl=https://rpm.nodesource.com/pub_$NODESOURCE_MAJOR.x/nodistro/nodejs/\$basearch" \
+         "priority=9" "enabled=1" "gpgcheck=1" \
+         "gpgkey=file://$EL_RPM_GPG_DIR/RPM-GPG-KEY-nodesource" \
+         "module_hotfixes=1" > "$t/nodesource-nodejs.repo" \
+    && _sudo install -D -m 644 "$t/key.asc" "$EL_RPM_GPG_DIR/RPM-GPG-KEY-nodesource" \
+    && _sudo rpm --import "$EL_RPM_GPG_DIR/RPM-GPG-KEY-nodesource" \
+    && _sudo install -D -m 644 "$t/nodesource-nodejs.repo" "$YUM_REPOS_DIR/nodesource-nodejs.repo" \
+    || { rm -rf "$t"; return 1; }
+  rm -rf "$t"
+}
+
 node_install() {
   node_ok && return 0
   case "${DISTRO_FAMILY:-}" in
@@ -878,12 +966,10 @@ node_install() {
       # `dnf install nodejs` picks AppStream's 18 and ignores the NodeSource
       # repo entirely -- and 18 has no corepack and cannot build vite 8.
       _sudo dnf -y module reset nodejs 2>/dev/null || true
-      curl -fsSL https://rpm.nodesource.com/setup_22.x | _sudo_E bash - \
-        && _sudo dnf install -y nodejs
+      node_repo_rpm && _sudo dnf install -y nodejs
       ;;
     *)
-      curl -fsSL https://deb.nodesource.com/setup_22.x | _sudo_E bash - \
-        && apt_noninteractive install -y nodejs
+      node_repo_deb && apt_noninteractive update && apt_noninteractive install -y nodejs
       ;;
   esac
 }

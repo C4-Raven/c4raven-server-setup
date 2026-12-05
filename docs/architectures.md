@@ -21,8 +21,8 @@ right download:
 
 - **mediamtx** publishes `linux_amd64`, `linux_arm64` and `linux_armv7`
   assets; the pinned release is 1.13.0.
-- **NodeSource** publishes amd64 and arm64 for both `setup_22.x`
-  flavours (deb and rpm), which is what gets the UI build a Node new
+- **NodeSource** publishes amd64 and arm64 in both 22.x repositories
+  (deb and rpm), which is what gets the UI build a Node new
   enough for vite 8.
 - **Ubuntu** has every dependency on both architectures; **EL9
   AppStream/BaseOS and EPEL 9** have every dependency we take on both,

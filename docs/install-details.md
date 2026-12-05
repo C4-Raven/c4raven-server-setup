@@ -205,13 +205,21 @@ Node.js 20.19 or newer, and Ubuntu 24.04's own `nodejs` package is 18.x.
 On such a system install Node 22 first (`install.sh` does this itself):
 
 ```
-curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
-sudo apt install -y nodejs
+curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key -o nodesource.asc
+gpg --show-keys nodesource.asc   # must be 6F71 F525 2828 41EE DAF8  51B4 2F59 B5F9 9B1B E0B4, one key only
+sudo gpg --dearmor -o /usr/share/keyrings/nodesource.gpg nodesource.asc
+printf 'Types: deb\nURIs: https://deb.nodesource.com/node_22.x\nSuites: nodistro\nComponents: main\nArchitectures: %s\nSigned-By: /usr/share/keyrings/nodesource.gpg\n' \
+  "$(dpkg --print-architecture)" | sudo tee /etc/apt/sources.list.d/nodesource.sources
+sudo apt update && sudo apt install -y nodejs
 ```
+
+This is what `install.sh` writes (and what NodeSource's `setup_22.x` script
+writes), with the signing key checked first instead of piping a script into
+a root shell.
 
 The package is `Architecture: all` and builds everything on the target,
 so the same `.deb` installs on arm64 as on amd64 — every dependency it
-declares exists on both in Ubuntu, and NodeSource's `setup_22.x`
+declares exists on both in Ubuntu, and NodeSource's 22.x repository
 publishes both. Untested on arm64 all the same. The offline `.deb` is
 the exception: it carries prebuilt binaries, so it is
 `Architecture: amd64` or `arm64` and built once per architecture.

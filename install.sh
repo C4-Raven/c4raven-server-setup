@@ -251,7 +251,9 @@ done
 # no corepack at all, and EL9's nodejs module stream defaults to 18 too.
 # node_install uses the NodeSource 22.x LTS repo (deb.nodesource.com or
 # rpm.nodesource.com, both of which publish amd64 and arm64) unless a
-# new-enough node is already installed.
+# new-enough node is already installed. It writes the repository itself, with
+# NodeSource's signing key checked against a pinned fingerprint; it never
+# runs NodeSource's setup script.
 if ! node_ok; then
   step "Installing Node.js 22 (NodeSource)"
 fi
