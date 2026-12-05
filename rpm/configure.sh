@@ -343,7 +343,7 @@ else
   source_checkout c4raven-server SERVER_SHA raven/__init__.py
 
   if ! run_as_app "test -x '$APP_HOME/.local/bin/poetry'"; then
-    ih_retry run_as_app "set -o pipefail; curl -fsSL https://install.python-poetry.org | '$RAVEN_PYTHON' -"
+    ih_retry ih_poetry_install run_as_app "$(command -v "$RAVEN_PYTHON")" "$PKGDATA/lib/poetry-requirements.txt"
   fi
   run_as_app "poetry config virtualenvs.in-project true"
   # Without this the in-project .venv is built from whatever `python3` poetry

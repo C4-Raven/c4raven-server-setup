@@ -55,6 +55,8 @@ fetch "$REPO_RAW/lib/distro.sh" -o "$INSTALLER_DIR/distro.sh"
 fetch "$REPO_RAW/lib/installer.sh" -o "$INSTALLER_DIR/installer.sh"
 # shellcheck source=lib/installer.sh
 . "$INSTALLER_DIR/installer.sh"
+# Poetry and its dependencies, each wheel pinned by sha256 (ih_poetry_install).
+fetch "$REPO_RAW/lib/poetry-requirements.txt" -o "$INSTALLER_DIR/poetry-requirements.txt"
 fetch "$REPO_RAW/lib/tak.sh" -o "$INSTALLER_DIR/tak.sh"
 # shellcheck source=lib/tak.sh
 . "$INSTALLER_DIR/tak.sh"
@@ -66,7 +68,7 @@ for _fn in detect_distro distro_supported pkg_refresh pkg_install pkg_install_op
            firewall_open firewall_record_start selinux_fixup selinux_label_like_opt selinux_fix_webroot selinux_fix_certs selinux_fix_logs \
            nginx_site_file nginx_stream_file nginx_stream_include nginx_enable_site nginx_enable_stream \
            nginx_remove_site nginx_disable_default_site \
-           ih_retry ih_require_systemd ih_clone_repo ih_uri_password ih_uri_user ih_answers_set \
+           ih_retry ih_require_systemd ih_clone_repo ih_poetry_install ih_uri_password ih_uri_user ih_answers_set \
            ih_heads_match ih_heads_py ih_own_logs ih_print_recovery ih_ensure_db \
            ih_config_set ih_db_ensure_role ih_mediamtx_sha256 ih_mediamtx_fill ih_rabbitmq_setup \
            tak_detect raven_detect_existing tak_pick_ui_port tak_check_raven_ports tak_is_tak_port \
@@ -320,7 +322,7 @@ run_as_app "mkdir -p '$DATA_DIR/logs'"
 step "Cloning and installing the Raven backend"
 ih_clone_repo run_as_app https://github.com/C4-Raven/c4raven-server.git "$APP_HOME/c4raven-server"
 if ! sudo test -x "$APP_HOME/.local/bin/poetry"; then
-  ih_retry run_as_app "set -o pipefail; curl -fsSL $CURL_RETRY https://install.python-poetry.org | $PYTHON_BIN -"
+  ih_retry ih_poetry_install run_as_app "$PYTHON_BIN" "$INSTALLER_DIR/poetry-requirements.txt"
 fi
 run_as_app "poetry config virtualenvs.in-project true"
 backend_venv_install() {

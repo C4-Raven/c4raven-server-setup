@@ -286,6 +286,8 @@ fi
 # shared with install.sh. Required: the maintainer script sources it.
 [ -f "$REPO/lib/installer.sh" ] || { echo "error: lib/installer.sh is missing from this checkout" >&2; exit 1; }
 install -D -m 644 "$REPO/lib/installer.sh" "$STAGE/usr/share/c4raven-server/lib/installer.sh"
+[ -f "$REPO/lib/poetry-requirements.txt" ] || { echo "error: lib/poetry-requirements.txt is missing from this checkout" >&2; exit 1; }
+install -D -m 644 "$REPO/lib/poetry-requirements.txt" "$STAGE/usr/share/c4raven-server/lib/poetry-requirements.txt"
 
 printf '%s' "$SERVER_SHA" > "$STAGE/usr/share/c4raven-server/SERVER_SHA"
 printf '%s' "$UI_SHA"     > "$STAGE/usr/share/c4raven-server/UI_SHA"

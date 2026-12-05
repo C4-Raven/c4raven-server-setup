@@ -122,7 +122,7 @@ case "$1" in
       fi
 
       if ! run_as_app "test -x '$APP_HOME/.local/bin/poetry'"; then
-        run_as_app "curl -sSL https://install.python-poetry.org | python3 -"
+        ih_retry ih_poetry_install run_as_app python3 "$PKGDATA/lib/poetry-requirements.txt"
       fi
       run_as_app "poetry config virtualenvs.in-project true"
       run_as_app "cd '$APP_HOME/c4raven-server' && poetry install"

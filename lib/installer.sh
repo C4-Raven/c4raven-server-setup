@@ -16,6 +16,7 @@
 #   ih_env_value      KEY's value in a KEY=value file (.raven-secrets.env)
 #   ih_git_checkout_ok  is DIR a usable git checkout (not a half-done clone)
 #   ih_clone_repo     clone, or re-clone over a broken partial clone
+#   ih_poetry_install install Poetry from lib/poetry-requirements.txt (hashes)
 #   ih_own_logs       pre-create/own the service log files (error-log API)
 #   ih_heads_match    are the DB's alembic versions exactly the code's heads
 #   ih_heads_py       Python that prints the code's alembic heads
@@ -318,6 +319,41 @@ ih_clone_repo() {
     "$runner" "mv '$dir' '$aside'" || return 1
   fi
   ih_retry "$runner" "rm -rf '$dir.partial' && git clone --quiet '$url' '$dir.partial' && mv '$dir.partial' '$dir'"
+}
+
+# ---------------------------------------------------------------------------
+# ih_poetry_install RUN PYTHON REQS
+#
+# Installs Poetry for the app user where install.python-poetry.org used to
+# put it (a venv in ~/.local/share/pypoetry/venv, ~/.local/bin/poetry linked
+# to it), but from REQS, lib/poetry-requirements.txt: Poetry and every
+# package it needs at one version each, with the sha256 of every wheel
+# allowed. pip runs with --require-hashes --only-binary=:all: --no-deps, so a
+# file that is not listed, or whose hash differs, is refused and nothing is
+# built from source. Nothing is piped into a shell.
+#
+#   RUN     runs one shell string as the app user (run_as_app); stdin passes
+#   PYTHON  the interpreter for Poetry's venv (name or path)
+#   REQS    the requirements file (any path: it is copied to the app user's
+#           ~/.local/share/pypoetry/requirements.txt, since an installer's
+#           temp directory is not readable by that user)
+#
+# Safe to re-run: the venv is rebuilt from scratch each time. Callers only
+# call it when ~/.local/bin/poetry is missing, so an existing Poetry stays.
+# ---------------------------------------------------------------------------
+ih_poetry_install() {
+  local run=$1 py=$2 reqs=$3
+  if [ ! -s "$reqs" ] || ! grep -q -- '--hash=sha256:' "$reqs"; then
+    echo "Poetry's pinned requirements ($reqs) are missing or have no hashes; not installing Poetry." >&2
+    return 1
+  fi
+  "$run" "cd ~ && mkdir -p .local/share/pypoetry .local/bin && cat > .local/share/pypoetry/requirements.txt" < "$reqs" || return 1
+  "$run" "set -e; cd ~; d=\$HOME/.local/share/pypoetry; rm -rf \"\$d/venv\"
+    '$py' -m venv \"\$d/venv\"
+    \"\$d/venv/bin/python\" -m pip install --quiet --disable-pip-version-check --no-cache-dir \\
+      --require-hashes --only-binary=:all: --no-deps -r \"\$d/requirements.txt\"
+    \"\$d/venv/bin/poetry\" --version >/dev/null
+    ln -sfn \"\$d/venv/bin/poetry\" \$HOME/.local/bin/poetry" </dev/null
 }
 
 # ---------------------------------------------------------------------------

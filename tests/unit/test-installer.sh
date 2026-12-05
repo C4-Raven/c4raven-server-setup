@@ -584,4 +584,57 @@ done
 t_false "no installer names the first account 'administrator' itself" -- \
   grep -rnE "['\"]administrator['\"]" "$REPO_DIR"/install.sh "$REPO_DIR"/install-tak.sh "$REPO_DIR"/rpm "$REPO_DIR"/debian "$REPO_DIR"/docker "$REPO_DIR"/offline
 
+# ===========================================================================
+echo "== ih_poetry_install (pinned, hashed Poetry)"
+# ===========================================================================
+# A stand-in python: `-m venv DIR` makes DIR/bin/{python,poetry}; the venv's
+# python records its pip arguments. RUN runs as "the app user" with HOME in
+# the sandbox.
+PH="$TMP/poetry-home"; mkdir -p "$PH" "$TMP/pybin"
+cat > "$TMP/pybin/fakepy" <<'EOF'
+#!/bin/bash
+[ "$1 $2" = "-m venv" ] || exit 9
+mkdir -p "$3/bin"
+printf '#!/bin/bash\necho "pip $*" >> "%s/pip.log"\n' "$POETRY_TEST_LOG" > "$3/bin/python"
+printf '#!/bin/bash\necho "Poetry (version 2.2.1)"\n' > "$3/bin/poetry"
+chmod +x "$3/bin/python" "$3/bin/poetry"
+EOF
+chmod +x "$TMP/pybin/fakepy"
+export POETRY_TEST_LOG="$TMP"
+as_fake_app() { HOME="$PH" bash -c "$1"; }
+REQ="$TMP/reqs.txt"
+printf 'poetry==2.2.1 \\\n    --hash=sha256:%064d\n' 0 > "$REQ"
+rm -f "$TMP/pip.log"
+t_true "ih_poetry_install installs from the hashed requirements" -- \
+  ih_poetry_install as_fake_app "$TMP/pybin/fakepy" "$REQ"
+t_true "  ... copies them where the app user can read them" -- cmp -s "$REQ" "$PH/.local/share/pypoetry/requirements.txt"
+pipargs=$(cat "$TMP/pip.log" 2>/dev/null)
+for a in "-m pip install" --require-hashes --only-binary=:all: --no-deps "-r $PH/.local/share/pypoetry/requirements.txt"; do
+  t_has "$pipargs" "$a" "  ... pip runs with $a"
+done
+t_eq "$(readlink "$PH/.local/bin/poetry")" "$PH/.local/share/pypoetry/venv/bin/poetry" \
+  "  ... ~/.local/bin/poetry points into ~/.local/share/pypoetry/venv (install.python-poetry.org's layout)"
+rm -f "$TMP/pip.log"
+printf 'poetry==2.2.1\n' > "$TMP/nohash.txt"
+t_false "ih_poetry_install refuses requirements without hashes" -- \
+  ih_poetry_install as_fake_app "$TMP/pybin/fakepy" "$TMP/nohash.txt"
+t_false "  ... and refuses a missing file" -- ih_poetry_install as_fake_app "$TMP/pybin/fakepy" "$TMP/nope.txt"
+t_false "  ... running no pip" -- test -e "$TMP/pip.log"
+
+PR="$REPO_DIR/lib/poetry-requirements.txt"
+t_true "lib/poetry-requirements.txt pins poetry 2.2.1" -- grep -q '^poetry==2\.2\.1 ' "$PR"
+t_eq "$(grep -cE '^[A-Za-z0-9_.-]+==' "$PR")" "$(grep -cE '^[A-Za-z0-9_.-]+==[^ ]+( ; [^\\]+)? \\$' "$PR")" \
+  "  ... every requirement is name==version (one version, no ranges)"
+t_eq "$(awk '/^[A-Za-z0-9_.-]+==/ {if (p && !h) bad++; p=1; h=0} /--hash=sha256:[0-9a-f]{64}/ {h=1} END {if (p && !h) bad++; print bad+0}' "$PR")" 0 \
+  "  ... and every one has at least one sha256"
+for f in install.sh install-tak.sh rpm/configure.sh rpm/configure-tak.sh debian/c4raven-server.postinst debian/c4raven-tak.postinst; do
+  t_false "$f does not pipe install.python-poetry.org into python" -- grep -q 'install.python-poetry.org' "$REPO_DIR/$f"
+  t_true "$f installs Poetry through ih_poetry_install" -- grep -q 'ih_poetry_install run_as_app' "$REPO_DIR/$f"
+done
+t_true "install.sh fetches lib/poetry-requirements.txt" -- grep -q 'REPO_RAW/lib/poetry-requirements.txt' "$REPO_DIR/install.sh"
+t_true "install-tak.sh fetches lib/poetry-requirements.txt" -- grep -q 'REPO_RAW/lib/poetry-requirements.txt' "$REPO_DIR/install-tak.sh"
+t_true "build-deb.sh ships lib/poetry-requirements.txt" -- grep -q 'lib/poetry-requirements.txt" "$PKGDATA' "$REPO_DIR/tools/build-deb.sh"
+t_true "build-rpm.sh ships lib/poetry-requirements.txt" -- grep -q 'lib/poetry-requirements.txt" "$STAGE' "$REPO_DIR/rpm/build-rpm.sh"
+t_true "stage-tak.sh ships lib/poetry-requirements.txt" -- grep -q 'lib/poetry-requirements.txt" "$pkgdata' "$REPO_DIR/rpm/stage-tak.sh"
+
 t_summary

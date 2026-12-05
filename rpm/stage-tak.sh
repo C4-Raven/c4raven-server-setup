@@ -24,7 +24,7 @@ stage_tak() {
   pkgdata="$stage/usr/share/c4raven-tak"
   units="$stage/usr/lib/systemd/system"
 
-  for f in lib/installer.sh lib/tak.sh nginx_configs/raven_tak_https nginx_configs/raven_tak_http \
+  for f in lib/installer.sh lib/poetry-requirements.txt lib/tak.sh nginx_configs/raven_tak_https nginx_configs/raven_tak_http \
            debian/raven-tak-feed.service debian/raven-tak-helper.service debian/raven-tak-helper.socket; do
     [ -f "$REPO/$f" ] || { echo "error: $f is missing from this checkout (needed for FLAVOR=tak)" >&2; exit 1; }
   done
@@ -90,6 +90,7 @@ stage_tak() {
     install -m 644 "$REPO/lib/distro.sh" "$pkgdata/lib/distro.sh"
   fi
   install -m 644 "$REPO/lib/installer.sh" "$pkgdata/lib/installer.sh"
+  install -m 644 "$REPO/lib/poetry-requirements.txt" "$pkgdata/lib/poetry-requirements.txt"
   install -m 644 "$REPO/lib/tak.sh" "$pkgdata/lib/tak.sh"
 
   printf '%s' "$SERVER_SHA" > "$pkgdata/SERVER_SHA"

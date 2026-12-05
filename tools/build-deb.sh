@@ -281,6 +281,9 @@ fi
 # shared with install.sh. Required: the maintainer script sources it.
 [ -f "$HERE/lib/installer.sh" ] || { echo "error: lib/installer.sh is missing from this checkout" >&2; exit 1; }
 install -D -m 644 "$HERE/lib/installer.sh" "$PKGDATA/lib/installer.sh"
+# Poetry's pinned, hashed requirements (ih_poetry_install). Required too.
+[ -f "$HERE/lib/poetry-requirements.txt" ] || { echo "error: lib/poetry-requirements.txt is missing from this checkout" >&2; exit 1; }
+install -D -m 644 "$HERE/lib/poetry-requirements.txt" "$PKGDATA/lib/poetry-requirements.txt"
 # TAK Server mode helpers (detection, ports, raven-admin cert, database).
 if [ "$PKG_NAME" = c4raven-tak ]; then
   [ -f "$HERE/lib/tak.sh" ] || { echo "error: lib/tak.sh is missing from this checkout" >&2; exit 1; }

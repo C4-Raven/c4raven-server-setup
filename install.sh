@@ -77,6 +77,8 @@ fetch "$REPO_RAW/lib/distro.sh" -o "$INSTALLER_DIR/distro.sh"
 fetch "$REPO_RAW/lib/installer.sh" -o "$INSTALLER_DIR/installer.sh"
 # shellcheck source=lib/installer.sh
 . "$INSTALLER_DIR/installer.sh"
+# Poetry and its dependencies, each wheel pinned by sha256 (ih_poetry_install).
+fetch "$REPO_RAW/lib/poetry-requirements.txt" -o "$INSTALLER_DIR/poetry-requirements.txt"
 
 # curl -f catches a 404 or a dead connection, but not a captive portal or
 # transparent proxy that answers 200 with an HTML body: sourcing that dies
@@ -88,7 +90,7 @@ for _fn in detect_distro distro_supported pkg_refresh pkg_install \
            setup_extra_repos pg_init node_install firewall_open firewall_record_start \
            selinux_fixup selinux_label_like_opt selinux_fix_logs nginx_site_file nginx_disable_default_site \
            nginx_enable_site nginx_remove_site \
-           ih_retry ih_require_systemd ih_ensure_hostname_resolves ih_clone_repo ih_uri_password ih_uri_user \
+           ih_retry ih_require_systemd ih_ensure_hostname_resolves ih_clone_repo ih_poetry_install ih_uri_password ih_uri_user \
            ih_env_value ih_heads_match ih_heads_py ih_own_logs ih_print_recovery ih_create_db_sql ih_ensure_db \
            ih_fedhub_step ih_fedhub_guide; do
   command -v "$_fn" >/dev/null 2>&1 || {
@@ -292,7 +294,7 @@ step "Cloning and installing the Raven backend"
 ih_clone_repo run_as_app https://github.com/C4-Raven/c4raven-server.git "$APP_HOME/c4raven-server"
 
 if ! sudo test -x "$APP_HOME/.local/bin/poetry"; then
-  ih_retry run_as_app "set -o pipefail; curl -fsSL $CURL_RETRY https://install.python-poetry.org | $PYTHON_BIN -"
+  ih_retry ih_poetry_install run_as_app "$PYTHON_BIN" "$INSTALLER_DIR/poetry-requirements.txt"
 fi
 run_as_app "poetry config virtualenvs.in-project true"
 # c4raven-server pins python = ">=3.10, <3.15". EL9's `python3` is 3.9, so
