@@ -15,21 +15,38 @@ they deploy.
 - **Raven needs Python 3.11.5 or newer** (below 3.15), because the fixed
   libraries do. Every supported system has it (Ubuntu 24.04 and newer, Rocky /
   Alma / RHEL 9 with `python3.12`, the container). **Ubuntu 22.04 and
-  Debian 12 are no longer supported**: the installers stop at the start, and
-  `c4raven-update` stops before it changes anything.
+  Debian 12 are no longer supported**: the installers stop at the start, the
+  `.deb` needs `python3 (>= 3.11.5)`, and `c4raven-update` stops before it
+  changes anything (before the backup and before the code is updated).
 - **No default administrator on a server in use.** If a server has no
   administrator, make one with `flask raven create-admin` (the full command
   is in `seed_admin.py` and the updater's `docs/details.md`).
   `diagnose-login.sh` prints it when no account has the administrator role.
+- **TAK Server mode: raven-tak-helper's code no longer comes from files the
+  `raven` account can change.** The helper runs as the TAK user, from a copy
+  root installs. That copy now comes from the backend's git commit, checked
+  object by object against GitHub's `main` (or the commit the package
+  names), or from the offline package's own wheel, never from the checkout's
+  working tree or the venv.
+- **`diagnose-login.sh` no longer puts the test password on a command line**
+  (where `ps` shows it to every user).
 - **Downloads are pinned and checked:**
   - Poetry is installed with pip from a list of exact versions and SHA-256
     hashes (`lib/poetry-requirements.txt`), not from `install.python-poetry.org`.
+    The offline bundle build and the container image install it the same
+    way, and the offline build downloads every PyPI package against
+    `poetry.lock`'s hashes.
   - NodeSource's repository is written by the installer, with its signing key
     checked against a pinned fingerprint, instead of running NodeSource's
-    setup script.
+    setup script. On Rocky / RHEL, older NodeSource repository files are
+    removed first.
+  - On RHEL 9, `epel-release` is installed only after its signature is
+    checked against Fedora's EPEL 9 key, which the script carries.
   - `c4raven-update` and `finish-install.sh` fetch their setup files (Poetry
     list, nginx fixes) from this repo's commit tagged for the server's
-    release, not from `master`.
+    release, not from `master`. A release older than 2.5.25 uses `master`
+    instead of its old tag. Offline installs do not ask GitHub, and the
+    question gives up after 15 seconds.
   - Federation Hub's MongoDB 4.4 image (processors without AVX) is pulled by
     digest.
   - mediamtx's armv7 download has a SHA-256 too, and `finish-install.sh`
@@ -49,12 +66,20 @@ they deploy.
   MongoDB was removed but its database folder is still there, the hub
   installer brings back the MongoDB that made it, or the next major version
   when this system gets only that one (and says to raise
-  featureCompatibilityVersion afterwards).
+  featureCompatibilityVersion afterwards). When nothing says which version
+  made it, the installer warns and installs what this system gets, as
+  before. It stops if another MongoDB apt source in use (`.list` or
+  `.sources`; commented-out or `Enabled: no` entries do not count) would
+  bring a different version. The folder is marked with MongoDB's version
+  only once mongod has started on it and answers.
 
 ### Fixed
 
 - **TAK Server mode on Rocky 9 opens its ports** on the first run even when
   firewalld was stopped at the time.
+- **The firewall notes no longer say Raven opened a port it found closed.**
+  A port left closed is reported as "found closed, or closed by an admin",
+  with `RAVEN_FIREWALL_REOPEN=1` to open it.
 
 ## 2.5.24 (5 December 2026)
 
