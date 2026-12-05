@@ -206,6 +206,15 @@ It only ever *adds* allow rules, and it will not enable a firewall that
 is switched off — turning one on mid-install would drop the SSH session
 the installer is running in.
 
+Nor does it reopen a port you closed. The ports it opened are listed in
+`/var/lib/c4raven-server/firewall-opened` (ufw on Ubuntu works the same
+way), and a later run (`dnf upgrade`, `c4raven-setup`, `install.sh` again,
+`finish-install.sh`) only opens ports that are not in that list yet. A
+server installed before 2.5.25 starts the list on its next run and opens
+nothing then. To open every port again, run that step with
+`RAVEN_FIREWALL_REOPEN=1`, for example `sudo RAVEN_FIREWALL_REOPEN=1
+c4raven-setup`.
+
 ## PostGIS and ffmpeg
 
 Neither is a hard dependency on EL, for different reasons.

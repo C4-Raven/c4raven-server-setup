@@ -342,8 +342,10 @@ case "$1" in
     [ "$HTTP_REDIRECT" = 1 ] && FW_PORTS+=(80/tcp)
     OPEN_FW="${RAVEN_OPEN_FIREWALL:-true}"
     if [ "${OPEN_FW,,}" = true ] && [ -r "$PKGDATA/lib/distro.sh" ]; then
+      # A first configure ($2 empty) opens every port; later ones never
+      # reopen a port an admin closed.
       # shellcheck source=/dev/null
-      ( . "$PKGDATA/lib/distro.sh" && firewall_open "${FW_PORTS[@]}" ) \
+      ( . "$PKGDATA/lib/distro.sh" && { [ -n "${2:-}" ] || firewall_record_start; } && firewall_open "${FW_PORTS[@]}" ) \
         || echo "warning: opening the firewall ports failed; open by hand: ${FW_PORTS[*]}" >&2
     fi
 

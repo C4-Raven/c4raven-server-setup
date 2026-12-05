@@ -392,14 +392,97 @@ PYEOF
 # This only ever *adds* allow rules. It will not enable a firewall that is
 # switched off -- turning ufw on mid-install would drop the SSH session the
 # installer is running in.
+#
+# Nor does it reopen a port an admin closed. The ports it has dealt with are
+# kept in a record ($RAVEN_FIREWALL_RECORD, one per line), and a port that is
+# in the record but no longer open was closed on purpose: it stays closed, and
+# a note says how to open it. Only ports not in the record yet are opened
+# (the first install, or a port a newer release added). With no record at all
+# (an install from before 2.5.25, re-run or repaired) nothing can tell an
+# admin's closing from a port never opened, so nothing is opened either; the
+# open and closed ports are recorded as they are. A fresh install starts an
+# empty record first (firewall_record_start), so everything gets opened, also
+# by a finish-install.sh run after an install that failed halfway.
+# RAVEN_FIREWALL_REOPEN=1 opens every listed port whatever the record says.
 # ---------------------------------------------------------------------------
+firewall_record_file() { printf '%s' "${RAVEN_FIREWALL_RECORD:-/var/lib/c4raven-server/firewall-opened}"; }
+
+# firewall_record_start -- a fresh install: start an empty record (kept if
+# there is one already).
+firewall_record_start() {
+  local f
+  f=$(firewall_record_file)
+  _sudo test -e "$f" && return 0
+  _sudo mkdir -p "$(dirname "$f")" && _sudo sh -c ': > "$1"' sh "$f" || true
+  return 0
+}
+
+# firewall_select IS_OPEN_COMMAND PORT... -- the ports to open, one per line,
+# by the rules above; a note on stderr for the ones it leaves closed.
+# IS_OPEN_COMMAND PORT answers 0 when PORT is open now.
+firewall_select() {
+  local is_open=$1 f p rec="" have=0 closed=""; shift
+  f=$(firewall_record_file)
+  if _sudo test -f "$f"; then have=1; rec=$(_sudo cat "$f" 2>/dev/null) || rec=""; fi
+  for p in "$@"; do
+    "$is_open" "$p" && continue
+    if [ "${RAVEN_FIREWALL_REOPEN:-0}" = 1 ]; then printf '%s\n' "$p"; continue; fi
+    case $'\n'"$rec"$'\n' in
+      *$'\n'"$p"$'\n'*) closed="$closed $p" ;;
+      *) if [ "$have" = 1 ]; then printf '%s\n' "$p"; else closed="$closed $p"; fi ;;
+    esac
+  done
+  if [ -n "$closed" ]; then
+    printf '  firewall: left closed:%s\n' "$closed" >&2
+    if [ "$have" = 1 ]; then
+      printf '  (Raven opened these before and they have been closed since; it does not reopen them.)\n' >&2
+    else
+      printf '  (This install is older than the record of the ports Raven opened, so it cannot tell\n   whether an admin closed them, and leaves them as they are.)\n' >&2
+    fi
+    printf '  To open them: re-run with RAVEN_FIREWALL_REOPEN=1, or open them in the firewall yourself.\n' >&2
+  fi
+  return 0
+}
+
+# firewall_record PORT... -- add the ports to the record.
+firewall_record() {
+  local f rec="" p add=""
+  f=$(firewall_record_file)
+  rec=$(_sudo cat "$f" 2>/dev/null) || rec=""
+  for p in "$@"; do
+    case $'\n'"$rec"$'\n'"$add" in *$'\n'"$p"$'\n'*) ;; *) add="$add$p"$'\n' ;; esac
+  done
+  [ -n "$add" ] || return 0
+  _sudo mkdir -p "$(dirname "$f")" \
+    && printf '%s' "${rec:+$rec$'\n'}$add" | _sudo sh -c 'cat > "$1"' sh "$f" \
+    || echo "  warning: could not write $f (the record of the firewall ports Raven opened)" >&2
+  return 0
+}
+
+_fw_in() { local x=$1 y; shift; for y in "$@"; do [ "$y" = "$x" ] && return 0; done; return 1; }
+_fw_firewalld_open() { _sudo firewall-cmd --permanent --query-port="$1" >/dev/null 2>&1; }
+_fw_ufw_open() {
+  local l
+  while IFS= read -r l; do
+    case "$l" in "$1 "*ALLOW*) return 0 ;; esac
+  done <<< "$_FW_UFW_STATUS"
+  return 1
+}
+
 firewall_open() {
+  local p fw_want=() fw_done=()
   if command -v firewall-cmd >/dev/null 2>&1 && systemctl is-active --quiet firewalld 2>/dev/null; then
-    local p
-    for p in "$@"; do
+    mapfile -t fw_want < <(firewall_select _fw_firewalld_open "$@")
+    for p in "${fw_want[@]}"; do
       _sudo firewall-cmd --permanent --add-port="$p" >/dev/null || true
     done
-    _sudo firewall-cmd --reload >/dev/null || true
+    [ "${#fw_want[@]}" = 0 ] || _sudo firewall-cmd --reload >/dev/null || true
+    # Recorded: what is open now, and what it left closed on purpose; not a
+    # port whose rule failed, so the next run tries it again.
+    for p in "$@"; do
+      if _fw_firewalld_open "$p" || ! _fw_in "$p" "${fw_want[@]}"; then fw_done+=("$p"); fi
+    done
+    firewall_record "${fw_done[@]}"
     return 0
   fi
   if command -v ufw >/dev/null 2>&1; then
@@ -415,11 +498,16 @@ firewall_open() {
     st=$(_sudo ufw status 2>/dev/null) || st=""
     case "$st" in
       "Status: active"*)
-        local p
+        _FW_UFW_STATUS=$st
+        mapfile -t fw_want < <(firewall_select _fw_ufw_open "$@")
         for p in "$@"; do
-          # ufw wants 443/tcp too, same spelling.
-          _sudo ufw allow "$p" >/dev/null || true
+          if _fw_in "$p" "${fw_want[@]}"; then
+            # ufw wants 443/tcp too, same spelling.
+            _sudo ufw allow "$p" >/dev/null || continue
+          fi
+          fw_done+=("$p")
         done
+        firewall_record "${fw_done[@]}"
         ;;
     esac
     return 0

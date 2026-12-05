@@ -131,9 +131,14 @@ firewall_open() {
     echo "  open these yourself: $*" >&2
     return 0
   fi
-  local p failed="" running=""
+  local p failed="" running="" fw_want=("$@") ok_ports=()
   systemctl is-active --quiet firewalld 2>/dev/null && running=1
-  for p in "$@"; do
+  # lib/distro.sh's record: a port opened before and closed since by an admin
+  # is not reopened (firewall_open there says how it decides).
+  if declare -F firewall_select >/dev/null; then
+    mapfile -t fw_want < <(firewall_select _fw_rpm_is_open "$@")
+  fi
+  for p in "${fw_want[@]}"; do
     if [ -n "$running" ]; then
       firewall-cmd --permanent --add-port="$p" >/dev/null 2>&1 || failed="$failed $p"
     else
@@ -143,11 +148,25 @@ firewall_open() {
   if [ -n "$failed" ]; then
     echo "  could not add permanent rule(s) for:$failed -- open them by hand." >&2
   fi
+  if declare -F firewall_record >/dev/null; then
+    for p in "$@"; do
+      case " $failed " in *" $p "*) ;; *) ok_ports+=("$p") ;; esac
+    done
+    firewall_record "${ok_ports[@]}"
+  fi
+  [ "${#fw_want[@]}" != 0 ] || return 0
   if [ -n "$running" ]; then
     firewall-cmd --reload >/dev/null 2>&1 || true
   elif [ -z "$failed" ]; then
     echo "  firewalld is not running: the permanent rules were written and will"
     echo "  take effect when it starts (systemctl enable --now firewalld)."
+  fi
+}
+_fw_rpm_is_open() {
+  if systemctl is-active --quiet firewalld 2>/dev/null; then
+    firewall-cmd --permanent --query-port="$1" >/dev/null 2>&1
+  else
+    firewall-offline-cmd --query-port="$1" >/dev/null 2>&1
   fi
 }
 
@@ -803,6 +822,12 @@ if [ "${RAVEN_OPEN_FIREWALL,,}" = "true" ]; then
   #
   # KEEP IN STEP with the removal list in rpm/c4raven-server.spec's %postun and
   # the comment on RAVEN_OPEN_FIREWALL in rpm/setup.conf.
+  # No secrets file yet (it is written further down): the first run, which
+  # opens every port. Later runs (each dnf upgrade) never reopen one an
+  # admin closed.
+  if [ ! -f "$APP_HOME/.raven-secrets.env" ] && declare -F firewall_record_start >/dev/null; then
+    firewall_record_start
+  fi
   firewall_open 80/tcp 443/tcp 8080/tcp 8443/tcp 8446/tcp 8322/tcp 1936/tcp \
                 8883/tcp 8554/tcp 1935/tcp 8089/tcp \
                 8189/udp 8890/udp

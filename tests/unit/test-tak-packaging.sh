@@ -78,6 +78,44 @@ t_hasnt " $plan " " 80/tcp " "no port 80 without a domain"
 t_has " $(RAVEN_DOMAIN=x.example firewall_plan 443) " " 80/tcp " "port 80 with a domain"
 t_has " $(RAVEN_ENABLE_MESHTASTIC=true firewall_plan 443) " " 8883/tcp " "8883 only with Meshtastic"
 t_eq "$(selinux_http_ports 443)" "8322 1936" "443 is already http_port_t"
+# firewall_apply keeps lib/distro.sh's record: the first run opens the ports,
+# later runs (every dnf upgrade) never reopen one an admin closed. A running
+# firewalld, a sudo that only runs the command, all in $WORK.
+mkdir -p "$WORK/fwbin"
+printf '#!/bin/sh\nexit 0\n' > "$WORK/fwbin/systemctl"
+printf '#!/bin/sh\nexec "$@"\n' > "$WORK/fwbin/sudo"
+cat > "$WORK/fwbin/firewall-cmd" << 'EOF'
+#!/bin/sh
+echo "firewall-cmd $*" >> "$FW_LOG"
+for a in "$@"; do
+  case "$a" in
+    --query-port=*) grep -qxF "${a#--query-port=}" "$FW_PORTS" 2>/dev/null; exit $? ;;
+    --add-port=*) echo "${a#--add-port=}" >> "$FW_PORTS" ;;
+  esac
+done
+exit 0
+EOF
+chmod +x "$WORK/fwbin/"*
+fw_run() {  # fw_run FRESH PORT...
+  local fresh=$1; shift
+  : > "$WORK/fw.log"
+  ( PATH="$WORK/fwbin:$PATH" FW_LOG="$WORK/fw.log" FW_PORTS="$WORK/fw-ports" \
+      RAVEN_FIREWALL_RECORD="$WORK/fw-record" FW_FRESH=$fresh
+    export FW_LOG FW_PORTS RAVEN_FIREWALL_RECORD
+    # shellcheck source=lib/distro.sh
+    . "$REPO_DIR/lib/distro.sh"
+    firewall_apply "$@" ) >/dev/null 2>&1
+}
+fw_run 1 9443/tcp 8554/tcp
+t_has "$(cat "$WORK/fw.log")" "--add-port=9443/tcp" "first run: the UI port is opened"
+sed -i '/^9443\/tcp$/d' "$WORK/fw-ports"
+fw_run 0 9443/tcp 8554/tcp 8883/tcp
+t_hasnt "$(cat "$WORK/fw.log")" "--add-port=9443/tcp" "an upgrade does not reopen a port the admin closed"
+t_has "$(cat "$WORK/fw.log")" "--add-port=8883/tcp" "  ... but opens a new one (Meshtastic switched on)"
+rm -f "$WORK/fw-record" "$WORK/fw-ports"
+fw_run 0 9443/tcp
+t_hasnt "$(cat "$WORK/fw.log")" "--add-port=" "an install from before the record: nothing is reopened"
+
 t_eq "$(selinux_http_ports 9443)" "9443 8322 1936" "9443 gets http_port_t"
 for p in 8089 8443 8444 8446 9000 9001; do
   t_hasnt " $BACKEND_PORTS $(selinux_http_ports 9443) " " $p " "SELinux never relabels TAK's $p"

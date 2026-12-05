@@ -85,7 +85,7 @@ fetch "$REPO_RAW/lib/installer.sh" -o "$INSTALLER_DIR/installer.sh"
 # absent one. Check the whole surface we rely on before touching the system.
 for _fn in detect_distro distro_supported pkg_refresh pkg_install \
            pkg_install_optional apt_noninteractive stack_packages stack_packages_optional \
-           setup_extra_repos pg_init node_install firewall_open \
+           setup_extra_repos pg_init node_install firewall_open firewall_record_start \
            selinux_fixup selinux_label_like_opt selinux_fix_logs nginx_site_file nginx_disable_default_site \
            nginx_enable_site nginx_remove_site \
            ih_retry ih_require_systemd ih_ensure_hostname_resolves ih_clone_repo ih_uri_password ih_uri_user \
@@ -475,6 +475,10 @@ fi
 # question were answered differently, tearing down the domain's 8446 block).
 # RAVEN_DOMAIN in the environment always wins.
 ANSWERS_FILE="$APP_HOME/.install-answers"
+# No answers yet: a fresh install, so the firewall ports get opened (see
+# firewall_open in lib/distro.sh), also by a finish-install.sh run if this
+# one stops halfway. A re-run never reopens a port an admin closed.
+sudo test -f "$ANSWERS_FILE" || firewall_record_start
 PREV_DOMAIN=""
 if sudo test -f "$ANSWERS_FILE"; then
   PREV_DOMAIN=$(sudo sed -n 's/^RAVEN_DOMAIN=//p' "$ANSWERS_FILE" | tail -n 1)

@@ -93,13 +93,31 @@ printf 'systemctl %s\n' "$*" >> "$CALL_LOG"
 case "$*" in *"is-active"*firewalld*) exit 0 ;; esac
 exit 0
 EOF
-sandbox_recorder firewall-cmd firewalld
+# firewalld and ufw keep their open ports in $SANDBOX/fw-ports, so
+# firewall_open can ask which are open (and a test can close one).
+sandbox_stub firewall-cmd --in firewalld <<'EOF'
+#!/bin/sh
+printf 'firewall-cmd %s\n' "$*" >> "$CALL_LOG"
+for a in "$@"; do
+  case "$a" in
+    --query-port=*) grep -qxF "${a#--query-port=}" "$SANDBOX/fw-ports" 2>/dev/null; exit $? ;;
+    --add-port=*) echo "${a#--add-port=}" >> "$SANDBOX/fw-ports" ;;
+  esac
+done
+exit 0
+EOF
 sandbox_stub ufw --in ufw-on <<'EOF'
 #!/bin/sh
 printf 'ufw %s\n' "$*" >> "$CALL_LOG"
-case "${1:-}" in status) echo "Status: active"; exit 0 ;; esac
+case "${1:-}" in
+  status) echo "Status: active"; echo; echo "To                         Action      From"
+          sed 's/$/                    ALLOW       Anywhere/' "$SANDBOX/fw-ports" 2>/dev/null; exit 0 ;;
+  allow) echo "$2" >> "$SANDBOX/fw-ports" ;;
+esac
 exit 0
 EOF
+export RAVEN_FIREWALL_RECORD="$SANDBOX/fw-record"
+fw_reset() { rm -f "$SANDBOX/fw-ports" "$RAVEN_FIREWALL_RECORD"; sandbox_log_reset; }
 # A node that runs the REAL version gate in lib/distro.sh against a spoofed
 # process.versions.node, so the thing under test is distro.sh's comparison
 # and not a reimplementation of it here.
@@ -556,23 +574,128 @@ t_true "firewall_open succeeds when no firewall tool exists" -- \
   probe_rc ubuntu-24.04 x86_64 'firewall_open 443/tcp 8089/tcp'
 t_eq "$(sandbox_log)" "" "firewall_open does nothing when no firewall tool exists"
 
+# A fresh install: the record is started first, so every port is opened.
 PROBE_PATH=firewalld:mutate
-sandbox_log_reset
-probe rocky-9 x86_64 'firewall_open 443/tcp 8189/udp' >/dev/null 2>&1
+fw_reset
+probe rocky-9 x86_64 'firewall_record_start; firewall_open 443/tcp 8189/udp' >/dev/null 2>&1
 log=$(sandbox_log)
 t_has "$log" "firewall-cmd --permanent --add-port=443/tcp" "firewalld: adds 443/tcp"
 t_has "$log" "firewall-cmd --permanent --add-port=8189/udp" "firewalld: adds 8189/udp"
 t_has "$log" "firewall-cmd --reload" "firewalld: reloads so the permanent rules take effect"
 t_hasnt "$log" "systemctl start firewalld" "firewall_open never starts a firewall that is off"
 t_hasnt "$log" "firewall-cmd --set-default-zone" "firewall_open only ever adds allow rules"
+t_eq "$(cat "$RAVEN_FIREWALL_RECORD")" "$(printf '443/tcp\n8189/udp')" "firewalld: the opened ports are recorded"
+
+# The admin closes 443 after the install; a repair (finish-install.sh, an
+# upgrade, a re-run) must not reopen it, but does open a port it never had.
+sed -i '/^443\/tcp$/d' "$SANDBOX/fw-ports"
+sandbox_log_reset
+out=$(probe rocky-9 x86_64 'firewall_open 443/tcp 8189/udp 8089/tcp' 2>&1)
+log=$(sandbox_log)
+t_hasnt "$log" "--add-port=443/tcp" "firewalld: a recorded port the admin closed is not reopened"
+t_hasnt "$log" "--add-port=8189/udp" "firewalld: an open port is left alone"
+t_has "$log" "--add-port=8089/tcp" "firewalld: a port never opened before (a newer release's) is opened"
+t_has "$out" "left closed: 443/tcp" "firewalld: says which port it left closed"
+t_has "$out" "RAVEN_FIREWALL_REOPEN=1" "  ... and how to open it"
+t_has "$(cat "$RAVEN_FIREWALL_RECORD")" "8089/tcp" "firewalld: the new port is recorded"
+
+sandbox_log_reset
+probe rocky-9 x86_64 'RAVEN_FIREWALL_REOPEN=1 firewall_open 443/tcp 8189/udp' >/dev/null 2>&1
+log=$(sandbox_log)
+t_has "$log" "--add-port=443/tcp" "firewalld: RAVEN_FIREWALL_REOPEN=1 reopens it"
+t_hasnt "$log" "--add-port=8189/udp" "  ... and still leaves open ports alone"
+
+# An install from before the record: nothing tells an admin's closing from a
+# port never opened, so a repair opens nothing and records what it found.
+fw_reset
+echo 443/tcp > "$SANDBOX/fw-ports"
+out=$(probe rocky-9 x86_64 'firewall_open 443/tcp 8089/tcp' 2>&1)
+log=$(sandbox_log)
+t_hasnt "$log" "--add-port=" "firewalld, no record (older install): nothing is opened"
+t_hasnt "$log" "firewall-cmd --reload" "  ... and nothing reloaded"
+t_has "$out" "left closed: 8089/tcp" "  ... it says what it left closed"
+t_eq "$(cat "$RAVEN_FIREWALL_RECORD")" "$(printf '443/tcp\n8089/tcp')" "  ... and records both, so the next run counts 8089 as closed by the admin"
+sandbox_log_reset
+probe rocky-9 x86_64 'firewall_open 443/tcp 8089/tcp' >/dev/null 2>&1
+t_hasnt "$(sandbox_log)" "--add-port=" "  ... the next repair still opens nothing"
 unset PROBE_PATH
 
 PROBE_PATH=ufw-on:mutate
-sandbox_log_reset
-probe ubuntu-24.04 x86_64 'firewall_open 443/tcp' >/dev/null 2>&1
+fw_reset
+probe ubuntu-24.04 x86_64 'firewall_record_start; firewall_open 443/tcp' >/dev/null 2>&1
 log=$(sandbox_log)
 t_has "$log" "ufw allow 443/tcp" "ufw: adds 443/tcp when ufw reports Status: active"
 t_hasnt "$log" "ufw enable" "firewall_open never enables ufw (it would drop the installing SSH session)"
+sandbox_log_reset
+probe ubuntu-24.04 x86_64 'firewall_open 443/tcp' >/dev/null 2>&1
+t_hasnt "$(sandbox_log)" "ufw allow" "ufw: a port that is open already is left alone"
+: > "$SANDBOX/fw-ports"
+sandbox_log_reset
+out=$(probe ubuntu-24.04 x86_64 'firewall_open 443/tcp 8089/tcp' 2>&1)
+log=$(sandbox_log)
+t_hasnt "$log" "ufw allow 443/tcp" "ufw: a recorded port the admin deleted is not reopened"
+t_has "$log" "ufw allow 8089/tcp" "ufw: a port never opened before is opened"
+t_has "$out" "left closed: 443/tcp" "ufw: says which port it left closed"
+fw_reset
+out=$(probe ubuntu-24.04 x86_64 'firewall_open 443/tcp' 2>&1)
+t_hasnt "$(sandbox_log)" "ufw allow" "ufw, no record (older install): nothing is opened"
+unset PROBE_PATH
+
+# rpm/configure.sh has its own firewall_open (it also writes the rules with
+# firewall-offline-cmd when firewalld is not started yet); it keeps the same
+# record through distro.sh's helpers.
+rpm_fw=$(sed -n '/^firewall_open() {/,/^}/p; /^_fw_rpm_is_open() {/,/^}/p' "$REPO_DIR/rpm/configure.sh")
+sandbox_stub firewall-offline-cmd --in fw-offline <<'EOF'
+#!/bin/sh
+printf 'firewall-offline-cmd %s\n' "$*" >> "$CALL_LOG"
+case "$1" in
+  --query-port=*) grep -qxF "${1#--query-port=}" "$SANDBOX/fw-ports" 2>/dev/null; exit $? ;;
+  --add-port=*) echo "${1#--add-port=}" >> "$SANDBOX/fw-ports" ;;
+esac
+exit 0
+EOF
+PROBE_PATH=firewalld:mutate
+fw_reset
+probe rocky-9 x86_64 "$rpm_fw"'
+firewall_record_start; firewall_open 443/tcp 8089/tcp' >/dev/null 2>&1
+t_has "$(sandbox_log)" "--add-port=8089/tcp" "rpm configure.sh: the first run opens the ports"
+sed -i '/^8089\/tcp$/d' "$SANDBOX/fw-ports"
+sandbox_log_reset
+probe rocky-9 x86_64 "$rpm_fw"'
+firewall_open 443/tcp 8089/tcp 8890/udp' >/dev/null 2>&1
+log=$(sandbox_log)
+t_hasnt "$log" "--add-port=8089/tcp" "rpm configure.sh: an upgrade does not reopen a port the admin closed"
+t_has "$log" "--add-port=8890/udp" "  ... but opens one it never had"
+unset PROBE_PATH
+# firewalld installed, not started (kickstart, image builds): offline rules.
+PROBE_PATH=fw-offline:mutate
+sandbox_stub firewall-cmd --in fw-offline <<'EOF'
+#!/bin/sh
+printf 'firewall-cmd %s\n' "$*" >> "$CALL_LOG"
+exit 252
+EOF
+sandbox_stub systemctl --in fw-offline <<'EOF'
+#!/bin/sh
+printf 'systemctl %s\n' "$*" >> "$CALL_LOG"
+case "$*" in *"is-active"*firewalld*) exit 3 ;; esac
+exit 0
+EOF
+fw_reset
+probe rocky-9 x86_64 "$rpm_fw"'
+firewall_record_start; firewall_open 443/tcp' >/dev/null 2>&1
+t_has "$(sandbox_log)" "firewall-offline-cmd --add-port=443/tcp" "rpm configure.sh, firewalld stopped: the first run writes the rule offline"
+: > "$SANDBOX/fw-ports"
+sandbox_log_reset
+probe rocky-9 x86_64 "$rpm_fw"'
+firewall_open 443/tcp' >/dev/null 2>&1
+t_hasnt "$(sandbox_log)" "--add-port=443/tcp" "  ... and a later run does not put it back once removed"
+unset PROBE_PATH
+
+# Inactive firewall: nothing opened, nothing recorded.
+PROBE_PATH=mutate
+fw_reset
+probe ubuntu-24.04 x86_64 'firewall_open 443/tcp' >/dev/null 2>&1
+t_false "no running firewall: no record written" -- test -e "$RAVEN_FIREWALL_RECORD"
 unset PROBE_PATH
 
 # ===========================================================================

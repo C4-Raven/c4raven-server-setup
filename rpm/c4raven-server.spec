@@ -269,6 +269,7 @@ If you also want the EL-specific changes undone:
         sudo firewall-cmd --permanent --remove-port=$p/udp
     done
     sudo firewall-cmd --reload
+    sudo rm -f /var/lib/c4raven-server/firewall-opened
 
 The stock nginx default server was backed up in place as
 /etc/nginx/nginx.conf.c4raven.bak. In /var/lib/pgsql/data/pg_hba.conf the

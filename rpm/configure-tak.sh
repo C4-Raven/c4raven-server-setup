@@ -326,6 +326,10 @@ EOF
   [ "$TAK_SERVICE_ACTIVE" = yes ] \
     || echo "Note: takserver is not running. Raven is set up anyway and connects once TAK is up."
 
+  # No config.yml yet: a first install, whose firewall ports all get opened.
+  FW_FRESH=0
+  [ -e "$DATA_DIR/config.yml" ] || FW_FRESH=1
+
   local mode
   mode=$(existing_decision)
   if [ "$mode" = refuse ]; then
@@ -729,12 +733,24 @@ firewall_apply() {
     echo "  firewalld is not running; nothing opened. If you run a firewall, open: $*"
     return 0
   fi
-  local p failed=""
-  for p in "$@"; do
+  local p failed="" fw_want=("$@") ok_ports=()
+  # lib/distro.sh's record: a port opened before and closed since by an admin
+  # is not reopened. The first run starts the record (FW_FRESH).
+  if declare -F firewall_select >/dev/null; then
+    [ "${FW_FRESH:-0}" != 1 ] || firewall_record_start
+    mapfile -t fw_want < <(firewall_select _fw_firewalld_open "$@")
+  fi
+  for p in "${fw_want[@]}"; do
     firewall-cmd --permanent --add-port="$p" >/dev/null 2>&1 || failed="$failed $p"
   done
-  firewall-cmd --reload >/dev/null 2>&1 || true
+  [ "${#fw_want[@]}" = 0 ] || firewall-cmd --reload >/dev/null 2>&1 || true
   [ -z "$failed" ] || echo "  could not open:$failed -- open them by hand." >&2
+  if declare -F firewall_record >/dev/null; then
+    for p in "$@"; do
+      case " $failed " in *" $p "*) ;; *) ok_ports+=("$p") ;; esac
+    done
+    firewall_record "${ok_ports[@]}"
+  fi
 }
 
 semanage_port() {

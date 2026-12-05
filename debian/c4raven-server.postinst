@@ -459,8 +459,11 @@ stream {
       echo "RAVEN_OPEN_FIREWALL=$OPEN_FW -- leaving the firewall alone."
     elif [ -r "$PKGDATA/lib/distro.sh" ]; then
       echo "Opening firewall ports (no effect unless a firewall is running)..."
+      # A first configure ($2, the version configured before, is empty)
+      # opens every port; later ones never reopen a port an admin closed.
       # shellcheck source=/dev/null
-      if ! ( . "$PKGDATA/lib/distro.sh" && firewall_open "${RAVEN_PORTS[@]}" ); then
+      if ! ( . "$PKGDATA/lib/distro.sh" && { [ -n "${2:-}" ] || firewall_record_start; } \
+             && firewall_open "${RAVEN_PORTS[@]}" ); then
         echo "warning: opening the firewall ports failed. If this host runs ufw or" >&2
         echo "         firewalld, run: for p in ${RAVEN_PORTS[*]}; do sudo ufw allow \$p; done" >&2
       fi
