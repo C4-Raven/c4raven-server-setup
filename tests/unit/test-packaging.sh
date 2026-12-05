@@ -180,6 +180,43 @@ else
 fi
 
 # ===========================================================================
+echo "== build-offline.sh: poetry's export with hashes (export_hashes)"
+# ===========================================================================
+EH="$WORK/export_hashes.sh"
+sed -n '/^export_hashes() {$/,/^}$/p' "$REPO_DIR/tools/build-offline.sh" > "$EH"
+if ! [ -s "$EH" ]; then
+  t_no "build-offline.sh's export_hashes could be extracted" "the function was renamed or reshaped"
+else
+  M='python_full_version >= "3.11.5" and python_version < "3.15"'
+  A1=$(printf 'a%.0s' $(seq 64)); B1=$(printf 'b%.0s' $(seq 64)); C1=$(printf 'c%.0s' $(seq 64))
+  printf '%s\n' "adsbxcot @ file:///build/vendor/adsbxcot-6.0.4-py3-none-any.whl ; $M \\" "    --hash=sha256:$C1" \
+    "aiohttp==3.14.5 ; $M \\" "    --hash=sha256:$A1 \\" "    --hash=sha256:$B1" "six==1.17.0" > "$WORK/eh-hashed.txt"
+  # shellcheck source=/dev/null
+  eh() { ( . "$EH"; export_hashes "$@" ) 2>&1; }
+  t_true "strip: reads poetry's format" eh strip "$WORK/eh-hashed.txt" "$WORK/eh-plain.txt"
+  t_eq "$(cat "$WORK/eh-plain.txt")" "$(printf '%s\n' "adsbxcot @ file:///build/vendor/adsbxcot-6.0.4-py3-none-any.whl ; $M" "aiohttp==3.14.5 ; $M" "six==1.17.0")" \
+    "  ... one requirement per line, no hashes (vendor_file_reqs' input, the shipped list)"
+  printf '%s\n' "aiohttp==3.14.5 ; $M" > "$WORK/eh-index.txt"
+  t_true "index: the PyPI lines with their hashes" eh index "$WORK/eh-hashed.txt" "$WORK/eh-index.txt" "$WORK/eh-out.txt"
+  t_eq "$(cat "$WORK/eh-out.txt")" "aiohttp==3.14.5 ; $M --hash=sha256:$A1 --hash=sha256:$B1" "  ... both hashes, on one line"
+  echo "six==1.17.0" > "$WORK/eh-index.txt"
+  out=$(eh index "$WORK/eh-hashed.txt" "$WORK/eh-index.txt" "$WORK/eh-out2.txt") \
+    && t_no "index: a line without hashes is refused" "it exited 0" \
+    || t_has "$out" "no hashes for" "index: a line without hashes is refused"
+fi
+B="$REPO_DIR/tools/build-offline.sh"
+t_true "build-offline.sh installs Poetry from lib/poetry-requirements.txt with --require-hashes" \
+  bash -c 'grep -q -- "--require-hashes --only-binary=:all: --no-deps" "$1" && grep -q "lib/poetry-requirements.txt" "$1"' _ "$B"
+t_false "build-offline.sh no longer pip-installs poetry==2.2.1 unhashed" -- grep -qE 'install .*poetry==2\.2\.1' "$B"
+t_false "build-offline.sh no longer exports without hashes" -- grep -q -- "--without-hashes" "$B"
+t_true "build-offline.sh downloads with --require-hashes from the hashed list" \
+  grep -q -- '--require-hashes \\$' "$B"
+t_true "  ... the hashed list" grep -q -- '-r "$WORK/requirements-index-hashed.txt"' "$B"
+t_true "docker/Dockerfile installs Poetry from lib/poetry-requirements.txt with --require-hashes" \
+  bash -c 'grep -q "COPY setup/lib/poetry-requirements.txt" "$1" && grep -q -- "--require-hashes --only-binary=:all: --no-deps" "$1"' _ "$REPO_DIR/docker/Dockerfile"
+t_false "docker/Dockerfile no longer pip-installs poetry by version alone" -- grep -q 'pip install --no-cache-dir "poetry==' "$REPO_DIR/docker/Dockerfile"
+
+# ===========================================================================
 echo "== the contract between build-offline.sh and build-deb.sh"
 # ===========================================================================
 # build-offline.sh writes the line; build-deb.sh parses it with

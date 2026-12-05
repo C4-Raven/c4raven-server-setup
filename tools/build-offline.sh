@@ -293,6 +293,57 @@ clone_at() {
   git -C "$dest" -c advice.detachedHead=false checkout --quiet "$sha"
 }
 
+# export_hashes strip HASHED PLAIN
+# export_hashes index HASHED INDEX_REQS OUT
+# `poetry export` (with hashes) writes each requirement as one logical line,
+# continued with " \\" onto "--hash=sha256:..." lines. `strip` writes PLAIN:
+# the requirements alone, one per line (the shipped requirements.txt: the
+# target installs with --no-index from the wheelhouse, and the wheels built
+# here from sdists have no hash in the lock). `index` writes OUT: each line of
+# INDEX_REQS (vendor_file_reqs' PyPI part) with its hashes from HASHED, for
+# `pip download --require-hashes`; a line with none is an error.
+export_hashes() {
+  python3 -I - "$@" <<'PYEOF'
+import sys
+mode, hashed = sys.argv[1], sys.argv[2]
+reqs = {}
+order = []
+cur = ""
+for raw in open(hashed, encoding="utf-8"):
+    line = raw.rstrip("\n")
+    if line.lstrip().startswith("#") and not cur:
+        continue
+    cur += line[:-1] + " " if line.endswith("\\") else line
+    if line.endswith("\\"):
+        continue
+    parts = cur.split()
+    cur = ""
+    if not parts:
+        continue
+    words = [w for w in parts if not w.startswith("--hash=")]
+    hashes = [w for w in parts if w.startswith("--hash=")]
+    req = " ".join(words)
+    order.append(req)
+    reqs[req] = hashes
+if mode == "strip":
+    with open(sys.argv[3], "w", encoding="utf-8") as f:
+        f.writelines(r + "\n" for r in order)
+elif mode == "index":
+    out = []
+    for line in open(sys.argv[3], encoding="utf-8"):
+        req = " ".join(line.split())
+        if not req:
+            continue
+        if not reqs.get(req):
+            sys.exit(f"no hashes for {req!r} in poetry's export")
+        out.append(req + " " + " ".join(reqs[req]) + "\n")
+    with open(sys.argv[4], "w", encoding="utf-8") as f:
+        f.writelines(out)
+else:
+    sys.exit(f"export_hashes: unknown mode {mode}")
+PYEOF
+}
+
 # vendor_file_reqs REQS WHEELHOUSE INDEX_REQS
 # A dependency that is not on PyPI (adsbxcot was deleted from
 # it) is vendored in c4raven-server as a wheel and declared as a path
@@ -343,8 +394,20 @@ vendor_file_reqs() {
 log "Setting up build tools"
 python3 -m venv "$WORK/tools"
 TOOLS="$WORK/tools/bin"
-"$TOOLS/pip" install --quiet --disable-pip-version-check \
-  poetry==2.2.1 poetry-plugin-export==1.10.1 androguard==4.1.3
+# Poetry and its dependencies from lib/poetry-requirements.txt (exact versions,
+# SHA-256 each, wheels only), as the installers do; poetry-plugin-export the
+# same way.
+"$TOOLS/pip" install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: --no-deps \
+  -r "$HERE/lib/poetry-requirements.txt"
+printf '%s\n' 'poetry-plugin-export==1.10.1 --hash=sha256:83f10f98bb39ddc0dc839bdaa04848c9b2265a77e95d8dfd6e82071cab94540f' \
+  > "$WORK/plugin-export-requirements.txt"
+"$TOOLS/pip" install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: --no-deps \
+  -r "$WORK/plugin-export-requirements.txt"
+"$TOOLS/poetry" --version >/dev/null || die "the pinned Poetry does not run"
+# androguard only reads the plugin APK's manifest and signers, on this
+# machine, in a venv of its own; its ~30 dependencies are not hash-pinned.
+python3 -m venv "$WORK/apktools"
+"$WORK/apktools/bin/pip" install --quiet --disable-pip-version-check androguard==4.1.3
 
 # pip's --platform flags, shared by the download and the cross-build verify.
 PLATFORM_FLAGS=()
@@ -442,9 +505,13 @@ fi
 (
   cd "$WORK/src/server"
   "$TOOLS/poetry" check --lock >/dev/null || die "poetry.lock is out of date with pyproject.toml"
-  "$TOOLS/poetry" export --without-hashes -f requirements.txt -o "$PAYLOAD/requirements.txt"
+  "$TOOLS/poetry" export -f requirements.txt -o "$WORK/requirements-hashed.txt"
 )
+export_hashes strip "$WORK/requirements-hashed.txt" "$PAYLOAD/requirements.txt" || die "could not read poetry's export"
 vendor_file_reqs "$PAYLOAD/requirements.txt" "$PAYLOAD/wheelhouse/common" "$WORK/requirements-index.txt"
+# What pip download fetches from PyPI must match poetry.lock's hashes.
+export_hashes index "$WORK/requirements-hashed.txt" "$WORK/requirements-index.txt" "$WORK/requirements-index-hashed.txt" \
+  || die "poetry's export has a PyPI requirement without hashes"
 # The package version doubles as the backend's version stamp: there are no
 # git tags in c4raven-server for poetry-dynamic-versioning to derive one from.
 POETRY_DYNAMIC_VERSIONING_BYPASS="$PKG_VERSION" \
@@ -510,8 +577,9 @@ for v in $PY_VERSIONS; do
   # --no-deps: requirements.txt is the complete lock, resolved already.
   # --prefer-binary: take a wheel wherever PyPI has one for this target,
   # and fall back to the sdist (built below) only where it doesn't.
-  "$TOOLS/pip" download --quiet --disable-pip-version-check --no-deps --prefer-binary \
-    -r "$WORK/requirements-index.txt" -d "$dl" \
+  # --require-hashes: each file must match poetry.lock's SHA-256 for it.
+  "$TOOLS/pip" download --quiet --disable-pip-version-check --no-deps --prefer-binary --require-hashes \
+    -r "$WORK/requirements-index-hashed.txt" -d "$dl" \
     --python-version "$v" --implementation cp --abi "$tag" --abi abi3 --abi none \
     "${PLATFORM_FLAGS[@]}"
 
@@ -710,7 +778,7 @@ else
   [ -n "$APK_SRC" ] || die "no APK in c4raven-clear-plugin/releases @ $PLUGIN_SHA"
   PLUGIN_SRC="c4raven-clear-plugin@$PLUGIN_SHA:releases/$(basename "$APK_SRC")"
 fi
-"$TOOLS/python" - "$APK_SRC" "$PLUGIN_PACKAGE" "${ALLOW_DEV_SIGNED_PLUGIN:-0}" <<'PYEOF'
+"$WORK/apktools/bin/python" - "$APK_SRC" "$PLUGIN_PACKAGE" "${ALLOW_DEV_SIGNED_PLUGIN:-0}" <<'PYEOF'
 import re, sys
 from loguru import logger
 logger.remove()
