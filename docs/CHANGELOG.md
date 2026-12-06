@@ -29,6 +29,13 @@ they deploy.
   `RAVEN_INSTALL_COUNT=0` to skip it.
 - **A downloads badge** at the top of the README: all-time release downloads.
 
+### Changed
+
+- **Fewer files at the top of the repo.** The packaging folders (`debian`,
+  `rpm`, `docker`, `offline`, `online`) are now under `packaging/`, and
+  `colors.sh` and `rabbitmq.conf` are in `lib/`. The one-line install, update
+  and uninstall commands are unchanged.
+
 ## 2.5.25 (6 December 2026)
 
 ### Security
