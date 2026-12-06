@@ -21,6 +21,13 @@ they deploy.
   `RAVEN_ENABLE_TCP_STREAMING_PORT=true` or `false`. A server where it was
   turned on by hand in `config.yml` keeps it on. TAK Server mode does not ask:
   TAK Server owns its streaming ports.
+- **One-line installs show in the download count.** When a new server's
+  `install.sh` or `install-tak.sh` run finishes, the installer downloads one
+  small file (`online-install.txt`) from the latest release, so the README's
+  downloads badge counts online installs too. Each server is counted once,
+  only when the installer came from GitHub, never on GitHub Actions. Set
+  `RAVEN_INSTALL_COUNT=0` to skip it.
+- **A downloads badge** at the top of the README: all-time release downloads.
 
 ## 2.5.25 (6 December 2026)
 
