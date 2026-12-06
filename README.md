@@ -50,20 +50,9 @@
 
 # C4 Raven server setup
 
-**C4 Raven is a free, open-source, self-hosted TAK server.** It lets a team
-run its own Team Awareness Kit (TAK) server for ATAK, iTAK, WinTAK, TAKX and
-other TAK clients, managed from a web console, without buying or building a
-server from scratch. It is built for government, defence, emergency services
-and commercial teams, and anyone who wants situational awareness on their own
-hardware, including networks with no internet at all.
-
-- **Free and open source**: GPL-3.0-or-later, no licence fee, no telemetry
-- **One-command install** on Ubuntu 24.04, 25.10 or 26.04, or a fully offline bundle
-- **Secure by default**: two-factor login with an authenticator app, a built-in certificate authority, certificate revocation, audit trail
-- **One-scan device onboarding**: enroll ATAK and iTAK with a QR code
-- **Groups, data packages, missions, live map and video streaming** from the browser
-- **Federation**: link to other Raven servers and to TAK.gov TAK Servers through Federation Hub
-- **Remote Clear**: wipe ATAK on a lost device from the web console
+**C4 Raven is a free, open-source, self-hosted TAK server** for ATAK, iTAK,
+WinTAK, TAKX and other TAK clients, managed from a web console and able to run
+with no internet at all. [More about C4 Raven](#about-c4-raven)
 
 This repo holds the installers for the C4 Raven TAK server: the
 [c4raven-server](https://github.com/C4-Raven/c4raven-server) backend and the
@@ -260,6 +249,23 @@ and it can federate with TAK Servers through Federation Hub.
 Read the [online user guide](https://c4-raven.github.io/guide/), join the [Discord](https://discord.gg/CxwzMQChP3), or email
 [support@c4raven.net](mailto:support@c4raven.net). Hosting, setup and training
 services are available from [c4raven.net](https://c4raven.net).
+
+## About C4 Raven
+
+**C4 Raven is a free, open-source, self-hosted TAK server.** It lets a team
+run its own Team Awareness Kit (TAK) server for ATAK, iTAK, WinTAK, TAKX and
+other TAK clients, managed from a web console, without buying or building a
+server from scratch. It is built for government, defence, emergency services
+and commercial teams, and anyone who wants situational awareness on their own
+hardware, including networks with no internet at all.
+
+- **Free and open source**: GPL-3.0-or-later, no licence fee, no telemetry
+- **One-command install** on Ubuntu 24.04, 25.10 or 26.04, or a fully offline bundle
+- **Secure by default**: two-factor login with an authenticator app, a built-in certificate authority, certificate revocation, audit trail
+- **One-scan device onboarding**: enroll ATAK and iTAK with a QR code
+- **Groups, data packages, missions, live map and video streaming** from the browser
+- **Federation**: link to other Raven servers and to TAK.gov TAK Servers through Federation Hub
+- **Remote Clear**: wipe ATAK on a lost device from the web console
 
 ## Community and support
 
