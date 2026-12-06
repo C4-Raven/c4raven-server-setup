@@ -5,7 +5,7 @@ repo, plus the [c4raven-server](https://github.com/C4-Raven/c4raven-server)
 backend and [c4raven-ui](https://github.com/C4-Raven/c4raven-ui) frontend
 they deploy.
 
-## 2.5.25 (unreleased)
+## 2.5.25 (6 December 2026)
 
 ### Security
 
