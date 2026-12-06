@@ -15,7 +15,7 @@
 #   * py_compile on every Python file
 #   * YAML parse of the workflows, mediamtx.yml and rabbitmq.conf's siblings
 #   * systemd-analyze verify on the shipped units, when available
-#   * rpmspec --parse on rpm/*.spec, when both exist
+#   * rpmspec --parse on packaging/rpm/*.spec, when both exist
 #   * placeholder sweep: no RAVEN_DATA_PLACEHOLDER / SERVER_CERT_FILE / CA_CERT_FILE left
 #     unsubstituted anywhere outside the templates that are meant to have them
 set -uo pipefail
@@ -63,8 +63,8 @@ done
 log "shellcheck"
 # ---------------------------------------------------------------------------
 if command -v shellcheck >/dev/null 2>&1; then
-  # -x follows `source`/`.` into other files (lib/common.sh, colors.sh).
-  # SC1091: the installers source files fetched at runtime (colors.sh,
+  # -x follows `source`/`.` into other files (lib/common.sh, lib/colors.sh).
+  # SC1091: the installers source files fetched at runtime (lib/colors.sh,
   # /etc/os-release, debconf's confmodule) that are not in the repo.
   if shellcheck --version >/dev/null 2>&1 \
      && shellcheck -x -S warning -e SC1091 "${SCRIPTS[@]}"; then
@@ -114,7 +114,7 @@ fi
 # ---------------------------------------------------------------------------
 log "systemd units"
 # ---------------------------------------------------------------------------
-mapfile -t UNITS < <(find "$REPO_DIR/debian" "$REPO_DIR/rpm" -name '*.service' 2>/dev/null | sort)
+mapfile -t UNITS < <(find "$REPO_DIR/packaging/debian" "$REPO_DIR/packaging/rpm" -name '*.service' 2>/dev/null | sort)
 if [ "${#UNITS[@]}" -eq 0 ]; then
   absent "no .service files found"
 elif command -v systemd-analyze >/dev/null 2>&1; then
@@ -147,9 +147,9 @@ fi
 # ---------------------------------------------------------------------------
 log "RPM spec"
 # ---------------------------------------------------------------------------
-mapfile -t SPECS < <(find "$REPO_DIR/rpm" -name '*.spec' 2>/dev/null | sort)
+mapfile -t SPECS < <(find "$REPO_DIR/packaging/rpm" -name '*.spec' 2>/dev/null | sort)
 if [ "${#SPECS[@]}" -eq 0 ]; then
-  printf '%sSKIP%s rpm/*.spec does not exist yet (workstream: rpm packaging)\n' "$C_YEL" "$C_OFF"
+  printf '%sSKIP%s packaging/rpm/*.spec does not exist yet (workstream: rpm packaging)\n' "$C_YEL" "$C_OFF"
   SKIPPED=$((SKIPPED + 1))
 elif command -v rpmspec >/dev/null 2>&1; then
   spec_fail=0
@@ -173,20 +173,20 @@ fi
 # ---------------------------------------------------------------------------
 log "Debian control"
 # ---------------------------------------------------------------------------
-if [ -f "$REPO_DIR/debian/control" ]; then
+if [ -f "$REPO_DIR/packaging/debian/control" ]; then
   # build-deb.sh's offline rewrite is awk matching exact Depends spellings
   # and the "Building the UI needs" marker paragraph. It already guards
   # itself at build time; catch the drift here, before anyone builds.
-  if grep -q '^ Building the UI needs' "$REPO_DIR/debian/control"; then
+  if grep -q '^ Building the UI needs' "$REPO_DIR/packaging/debian/control"; then
     ok "control still has the marker paragraph build-deb.sh's offline rewrite keys off"
   else
-    bad "debian/control lost the ' Building the UI needs' marker that build-deb.sh's offline rewrite requires"
+    bad "packaging/debian/control lost the ' Building the UI needs' marker that build-deb.sh's offline rewrite requires"
   fi
   if command -v dpkg-parsechangelog >/dev/null 2>&1 || command -v dpkg >/dev/null 2>&1; then
     # Binary stanza must carry Architecture:; build-deb.sh rewrites it per arch.
-    grep -q '^Architecture:' "$REPO_DIR/debian/control" \
+    grep -q '^Architecture:' "$REPO_DIR/packaging/debian/control" \
       && ok "control declares Architecture:" \
-      || bad "debian/control has no Architecture: field"
+      || bad "packaging/debian/control has no Architecture: field"
   fi
 fi
 

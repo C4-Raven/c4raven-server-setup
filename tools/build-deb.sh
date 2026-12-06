@@ -11,8 +11,8 @@
 #   PKG_NAME=c4raven-tak PKG_VERSION=2.3.0 ./tools/build-deb.sh
 #
 # PKG_NAME picks the package: c4raven-server (default; control from
-# debian/control, scripts debian/c4raven-server.*) or c4raven-tak (control
-# from debian/c4raven-tak.control, scripts debian/c4raven-tak.*, no
+# packaging/debian/control, scripts packaging/debian/c4raven-server.*) or c4raven-tak (control
+# from packaging/debian/c4raven-tak.control, scripts packaging/debian/c4raven-tak.*, no
 # eud_handler units, the raven-tak-feed and raven-tak-helper units instead).
 # Everything else -- the offline payload, templates, checks -- is shared.
 #
@@ -48,8 +48,8 @@ UI_SHA="${UI_SHA:-$(git ls-remote https://github.com/C4-Raven/c4raven-ui.git ref
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PKG_NAME="${PKG_NAME:-c4raven-server}"
 case "$PKG_NAME" in
-  c4raven-server) CONTROL_SRC="$HERE/debian/control" ;;
-  c4raven-tak)    CONTROL_SRC="$HERE/debian/c4raven-tak.control" ;;
+  c4raven-server) CONTROL_SRC="$HERE/packaging/debian/control" ;;
+  c4raven-tak)    CONTROL_SRC="$HERE/packaging/debian/c4raven-tak.control" ;;
   *) echo "error: PKG_NAME must be c4raven-server or c4raven-tak, not '$PKG_NAME'" >&2; exit 1 ;;
 esac
 OFFLINE_PAYLOAD="${OFFLINE_PAYLOAD:-}"
@@ -99,13 +99,13 @@ rm -rf "$STAGE"
 mkdir -p "$STAGE/DEBIAN" "$STAGE/lib/systemd/system" "$PKGDATA"
 
 # --- control + maintainer scripts -----------------------------------------
-# debian/control has a source stanza (Source/Section/Priority/Maintainer/
+# packaging/debian/control has a source stanza (Source/Section/Priority/Maintainer/
 # Standards-Version) followed by the binary stanza (Package: onward). Only
 # the latter is valid in a binary package's control file, but Maintainer
 # is mandatory there too (normally carried over by dpkg-buildpackage/
 # debhelper -- there's none of that here, so this script does it by hand),
 # along with a Version: field (no changelog to source it from either).
-MAINTAINER=$(awk -F': ' '/^Maintainer:/{print $2; exit}' "$HERE/debian/control")
+MAINTAINER=$(awk -F': ' '/^Maintainer:/{print $2; exit}' "$HERE/packaging/debian/control")
 awk '/^Package:/{f=1} f' "$CONTROL_SRC" \
   | awk -v ver="$PKG_VERSION" -v maint="$MAINTAINER" \
       '/^Package:/{print; print "Version: " ver; print "Maintainer: " maint; next} 1' \
@@ -120,7 +120,7 @@ if [ -n "$OFFLINE_PAYLOAD" ]; then
   # needs" onward (the Node.js note and the Architecture: all note, neither
   # of which is true here) and replaces them with the offline wording -- so
   # that marker line must stay the start of the LAST block in
-  # debian/control. The guards below fail the build if any of this stops
+  # packaging/debian/control. The guards below fail the build if any of this stops
   # matching rather than shipping a .deb with a stale Depends line, and the
   # END block aborts if the marker itself has gone -- without that, a reworded
   # Description silently ships an offline package whose own long description
@@ -131,14 +131,14 @@ if [ -n "$OFFLINE_PAYLOAD" ]; then
   # Description continuation prose (a line starting with a space). A control
   # FIELD or a new stanza written below the marker would be deleted from the
   # offline package with nothing said, so refuse to build instead. Both
-  # halves are restated in debian/control's own header comment.
+  # halves are restated in packaging/debian/control's own header comment.
   awk -v arch="$ARCH" '
     /^Architecture:/ { print "Architecture: " arch; next }
     /^ (git|build-essential|python3-pip|python3-dev|nodejs[^,]*),$/ { next }
     /^ Building the UI needs/ { skip = 1 }
     skip {
       if ($0 !~ /^[ \t]/) {
-        print "error: debian/control line " NR " is below the \" Building the UI" > "/dev/stderr"
+        print "error: packaging/debian/control line " NR " is below the \" Building the UI" > "/dev/stderr"
         print "       needs\" marker, which the offline build drops to end of file:" > "/dev/stderr"
         print "" > "/dev/stderr"
         print "         " $0 > "/dev/stderr"
@@ -156,7 +156,7 @@ if [ -n "$OFFLINE_PAYLOAD" ]; then
     END {
       if (bad) { exit 1 }
       if (!skip) {
-        print "error: debian/control has no \" Building the UI needs\" line, so the" > "/dev/stderr"
+        print "error: packaging/debian/control has no \" Building the UI needs\" line, so the" > "/dev/stderr"
         print "       online-only Description paragraphs (Node.js, Architecture: all)" > "/dev/stderr"
         print "       were not dropped from the offline control file. Keep that line" > "/dev/stderr"
         print "       as the start of the LAST Description block, or update the marker" > "/dev/stderr"
@@ -182,11 +182,11 @@ if [ -n "$OFFLINE_PAYLOAD" ]; then
 fi
 
 for f in preinst postinst prerm postrm config; do
-  [ -f "$HERE/debian/$PKG_NAME.$f" ] || continue
-  cp "$HERE/debian/$PKG_NAME.$f" "$STAGE/DEBIAN/$f"
+  [ -f "$HERE/packaging/debian/$PKG_NAME.$f" ] || continue
+  cp "$HERE/packaging/debian/$PKG_NAME.$f" "$STAGE/DEBIAN/$f"
   chmod 755 "$STAGE/DEBIAN/$f"
 done
-cp "$HERE/debian/$PKG_NAME.templates" "$STAGE/DEBIAN/templates"
+cp "$HERE/packaging/debian/$PKG_NAME.templates" "$STAGE/DEBIAN/templates"
 
 # --- systemd units (static, no templating needed -- see postinst comment) -
 if [ "$PKG_NAME" = c4raven-tak ]; then
@@ -196,22 +196,22 @@ if [ "$PKG_NAME" = c4raven-tak ]; then
   # the same filter install-tak.sh applies (tak_raven_unit_filter).
   for unit in cot_parser.service mediamtx.service raven-tak-feed.service \
               raven-tak-helper.service raven-tak-helper.socket; do
-    cp "$HERE/debian/$unit" "$STAGE/lib/systemd/system/$unit"
+    cp "$HERE/packaging/debian/$unit" "$STAGE/lib/systemd/system/$unit"
   done
   sed -e 's/^Requires=.*/Requires=cot_parser.service/' \
       -e '/^Requires=/a Wants=raven-tak-feed.service' \
-      "$HERE/debian/raven.service" > "$STAGE/lib/systemd/system/raven.service"
+      "$HERE/packaging/debian/raven.service" > "$STAGE/lib/systemd/system/raven.service"
   if cat "$STAGE"/lib/systemd/system/* | grep -v '^#' | grep -q eud_handler; then
     echo "error: a c4raven-tak unit still refers to eud_handler" >&2
     exit 1
   fi
 else
   for svc in raven eud_handler eud_handler_ssl cot_parser mediamtx; do
-    cp "$HERE/debian/$svc.service" "$STAGE/lib/systemd/system/$svc.service"
+    cp "$HERE/packaging/debian/$svc.service" "$STAGE/lib/systemd/system/$svc.service"
   done
   # Reloads nginx when a certificate revocation rewrites ca.crl (ssl_crl)
   for unit in raven-crl-reload.path raven-crl-reload.service; do
-    cp "$HERE/debian/$unit" "$STAGE/lib/systemd/system/$unit"
+    cp "$HERE/packaging/debian/$unit" "$STAGE/lib/systemd/system/$unit"
   done
 fi
 if [ -n "$OFFLINE_PAYLOAD" ]; then
@@ -263,11 +263,11 @@ for f in $NGINX_FILES; do
   subst "$HERE/nginx_configs/$f" "$PKGDATA/nginx_configs/$f"
 done
 subst "$HERE/mediamtx.yml" "$PKGDATA/mediamtx.yml"
-cp "$HERE/rabbitmq.conf" "$HERE/seed_admin.py" "$HERE/lib/seed_plugin.py" "$HERE/lib/seed_icons.py" \
+cp "$HERE/lib/rabbitmq.conf" "$HERE/seed_admin.py" "$HERE/lib/seed_plugin.py" "$HERE/lib/seed_icons.py" \
   "$PKGDATA/"
 # The shared distro/firewall shim, shipped exactly where the RPM puts it
-# (rpm/build-rpm.sh) so postinst can open the same ports install.sh and
-# rpm/configure.sh do. Optional in the same way it is for the RPM: postinst
+# (packaging/rpm/build-rpm.sh) so postinst can open the same ports install.sh and
+# packaging/rpm/configure.sh do. Optional in the same way it is for the RPM: postinst
 # degrades to printing the ports if it isn't here, so a checkout without
 # lib/ still builds -- but say so, because the resulting .deb is the odd
 # one out of the three install paths.

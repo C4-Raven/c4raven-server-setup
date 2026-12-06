@@ -50,7 +50,7 @@ server {
         # package from (plain HTTP on 8080, before the device trusts
         # anything). Port 80 does NOT work for that: the `if` at the top
         # redirects all of port 80 to HTTPS. Keep 8080 open in the firewall
-        # lists (install.sh, debian postinst, rpm/configure.sh).
+        # lists (install.sh, debian postinst, packaging/rpm/configure.sh).
         #
         # /api/onboard/<token> carries a bearer token in its path, so it gets
         # its own location with access logging off. ^~ so it wins over the

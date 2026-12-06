@@ -1,6 +1,6 @@
 # Raven in containers (Podman or Docker)
 
-`docker/` holds two images:
+`packaging/docker/` holds two images:
 
 - **c4raven-server**: the whole Raven server in one container. This page.
 - **c4raven-tak**: Raven next to an existing TAK Server's containers. See
@@ -12,8 +12,8 @@ On a machine with Podman (Rocky, Alma or RHEL 9: `sudo dnf install podman`)
 or Docker, from a checkout of this repo:
 
 ```
-sudo docker/build-server-image.sh
-sudo docker/run-server.sh
+sudo packaging/docker/build-server-image.sh
+sudo packaging/docker/run-server.sh
 ```
 
 The build needs internet access and about 3 GB of memory. Then open the
@@ -38,7 +38,7 @@ sudo ./run-server.sh c4raven-server-image.tar.gz
 To build that image yourself, on a machine with internet:
 
 ```
-sudo docker/build-server-image.sh --save
+sudo packaging/docker/build-server-image.sh --save
 ```
 
 Copy the folder `build/container/` to the other machine, and there:
@@ -136,7 +136,7 @@ With Docker, replace `podman` with `docker`.
 
 ## Raven on TAK Server
 
-`docker/setup-tak-docker.sh` finds TAK Server's running container on Docker
+`packaging/docker/setup-tak-docker.sh` finds TAK Server's running container on Docker
 or Podman and prints the next commands. With Podman you also need
 `podman-compose` (`sudo dnf install epel-release`, then
 `sudo dnf install podman-compose`), and TAK Server's container must be one of

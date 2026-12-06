@@ -1,7 +1,7 @@
 # The c4raven-tak binary stanza, used by build-deb.sh when PKG_NAME=c4raven-tak
 # (Raven on top of an existing TAK Server, docs/tak-server-mode.md). Built the
-# same way as c4raven-server from debian/control: Maintainer comes from there,
-# and the same offline rewrite applies, so the rules in debian/control's
+# same way as c4raven-server from packaging/debian/control: Maintainer comes from there,
+# and the same offline rewrite applies, so the rules in packaging/debian/control's
 # header comment hold here too (keep " Building the UI needs" as the start
 # of the LAST Description block; only Description prose below it).
 #

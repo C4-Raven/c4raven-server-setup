@@ -204,8 +204,8 @@ fi
 echo "== the install paths use all this"
 # ===========================================================================
 INS="$REPO_DIR/install.sh"
-POST="$REPO_DIR/debian/c4raven-server.postinst"
-CONFSH="$REPO_DIR/rpm/configure.sh"
+POST="$REPO_DIR/packaging/debian/c4raven-server.postinst"
+CONFSH="$REPO_DIR/packaging/rpm/configure.sh"
 
 line_of() { grep -n -m1 -- "$2" "$1" | cut -d: -f1; }
 t_true "install.sh fetches lib/installer.sh" -- grep -q 'lib/installer.sh' "$INS"
@@ -245,7 +245,7 @@ for f in "$POST" "$CONFSH"; do
   t_true "$(basename "$f") verifies migrations reached head" -- grep -q 'ih_heads_match' "$f"
 done
 t_true "build-deb.sh ships lib/installer.sh" -- grep -qE 'lib/installer.sh" "\$(STAGE|PKGDATA)' "$REPO_DIR/tools/build-deb.sh"
-t_true "build-rpm.sh ships lib/installer.sh" -- grep -q 'lib/installer.sh" "$STAGE' "$REPO_DIR/rpm/build-rpm.sh"
+t_true "build-rpm.sh ships lib/installer.sh" -- grep -q 'lib/installer.sh" "$STAGE' "$REPO_DIR/packaging/rpm/build-rpm.sh"
 
 for f in raven_http raven_certificate_enrollment raven_certificate_enrollment_domain; do
   t_true "nginx_configs/$f clears a client-supplied X-Ssl-Cert" -- \
@@ -564,8 +564,8 @@ t_has "$out" "added '127.0.1.1 ubuntu-26' to /etc/hosts" "hostname: and it says 
 out=$(IH_ROOT="$HROOT" IH_HOSTNAME='bad_name' IH_GETENT=fake_getent_no ih_ensure_hostname_resolves 2>&1; echo "rc=$?")
 t_has "$out" "rc=1" "hostname: a name that is not a plain hostname is not written"
 t_hasnt "$(cat "$HROOT/etc/hosts")" "bad_name" "hostname: and /etc/hosts does not get it"
-t_true "offline/install.sh fixes the hostname before apt installs anything" -- \
-  awk '/^ensure_hostname_resolves$/ { f = 1 } /"\$\{APT\[@\]\}" update/ { exit !f }' "$REPO_DIR/offline/install.sh"
+t_true "packaging/offline/install.sh fixes the hostname before apt installs anything" -- \
+  awk '/^ensure_hostname_resolves$/ { f = 1 } /"\$\{APT\[@\]\}" update/ { exit !f }' "$REPO_DIR/packaging/offline/install.sh"
 for f in "$REPO_DIR/install.sh" "$POST" "$CONFSH"; do
   t_true "$(basename "$f") runs ih_ensure_hostname_resolves" -- grep -q 'ih_ensure_hostname_resolves' "$f"
 done
@@ -578,11 +578,11 @@ echo "== first administrator"
 t_eq "$(ih_first_login "$(printf 'noise\nFirst login: username '"'Admin'"', x\n')")" \
   "First login: username 'Admin', x" "ih_first_login picks seed_admin.py's line"
 t_eq "$(ih_first_login 'Nothing to do'; echo "rc=$?")" "rc=0" "ih_first_login: nothing, and no failure, when there is none"
-for f in install.sh install-tak.sh rpm/configure.sh rpm/configure-tak.sh debian/c4raven-server.postinst debian/c4raven-tak.postinst; do
+for f in install.sh install-tak.sh packaging/rpm/configure.sh packaging/rpm/configure-tak.sh packaging/debian/c4raven-server.postinst packaging/debian/c4raven-tak.postinst; do
   t_true "$f repeats seed_admin.py's First login line" -- grep -qF 'ih_first_login "$' "$REPO_DIR/$f"
 done
 t_false "no installer names the first account 'administrator' itself" -- \
-  grep -rnE "['\"]administrator['\"]" "$REPO_DIR"/install.sh "$REPO_DIR"/install-tak.sh "$REPO_DIR"/rpm "$REPO_DIR"/debian "$REPO_DIR"/docker "$REPO_DIR"/offline
+  grep -rnE "['\"]administrator['\"]" "$REPO_DIR"/install.sh "$REPO_DIR"/install-tak.sh "$REPO_DIR"/packaging
 
 # ===========================================================================
 echo "== ih_poetry_install (pinned, hashed Poetry)"
@@ -627,15 +627,15 @@ t_eq "$(grep -cE '^[A-Za-z0-9_.-]+==' "$PR")" "$(grep -cE '^[A-Za-z0-9_.-]+==[^ 
   "  ... every requirement is name==version (one version, no ranges)"
 t_eq "$(awk '/^[A-Za-z0-9_.-]+==/ {if (p && !h) bad++; p=1; h=0} /--hash=sha256:[0-9a-f]{64}/ {h=1} END {if (p && !h) bad++; print bad+0}' "$PR")" 0 \
   "  ... and every one has at least one sha256"
-for f in install.sh install-tak.sh rpm/configure.sh rpm/configure-tak.sh debian/c4raven-server.postinst debian/c4raven-tak.postinst; do
+for f in install.sh install-tak.sh packaging/rpm/configure.sh packaging/rpm/configure-tak.sh packaging/debian/c4raven-server.postinst packaging/debian/c4raven-tak.postinst; do
   t_false "$f does not pipe install.python-poetry.org into python" -- grep -q 'install.python-poetry.org' "$REPO_DIR/$f"
   t_true "$f installs Poetry through ih_poetry_install" -- grep -q 'ih_poetry_install run_as_app' "$REPO_DIR/$f"
 done
 t_true "install.sh fetches lib/poetry-requirements.txt" -- grep -q 'REPO_RAW/lib/poetry-requirements.txt' "$REPO_DIR/install.sh"
 t_true "install-tak.sh fetches lib/poetry-requirements.txt" -- grep -q 'REPO_RAW/lib/poetry-requirements.txt' "$REPO_DIR/install-tak.sh"
 t_true "build-deb.sh ships lib/poetry-requirements.txt" -- grep -q 'lib/poetry-requirements.txt" "$PKGDATA' "$REPO_DIR/tools/build-deb.sh"
-t_true "build-rpm.sh ships lib/poetry-requirements.txt" -- grep -q 'lib/poetry-requirements.txt" "$STAGE' "$REPO_DIR/rpm/build-rpm.sh"
-t_true "stage-tak.sh ships lib/poetry-requirements.txt" -- grep -q 'lib/poetry-requirements.txt" "$pkgdata' "$REPO_DIR/rpm/stage-tak.sh"
+t_true "build-rpm.sh ships lib/poetry-requirements.txt" -- grep -q 'lib/poetry-requirements.txt" "$STAGE' "$REPO_DIR/packaging/rpm/build-rpm.sh"
+t_true "stage-tak.sh ships lib/poetry-requirements.txt" -- grep -q 'lib/poetry-requirements.txt" "$pkgdata' "$REPO_DIR/packaging/rpm/stage-tak.sh"
 
 # ===========================================================================
 echo "== mediamtx checksums"
@@ -643,7 +643,7 @@ echo "== mediamtx checksums"
 for a in amd64 arm64 armv7; do
   sum=$(ih_mediamtx_sha256 "$a")
   t_true "ih_mediamtx_sha256 pins $a" -- bash -c '[[ "$1" =~ ^[0-9a-f]{64}$ ]]' _ "$sum"
-  for f in install.sh rpm/configure.sh; do
+  for f in install.sh packaging/rpm/configure.sh; do
     t_true "  ... $f has the same $a sum" -- grep -qE "^ +$a\) MTX_SHA256=$sum ;;" "$REPO_DIR/$f"
   done
 done
@@ -707,19 +707,19 @@ for f in install.sh install-tak.sh; do
     t_no "$f checks the Python floor after detect_distro and before any package step" "detect_distro $l_dist, check $l_chk, first package step $l_pkg"
   fi
 done
-t_true "rpm/configure.sh refuses a RAVEN_PYTHON below the floor" -- grep -q 'if ! ih_python_ok "$RAVEN_PYTHON"; then' "$REPO_DIR/rpm/configure.sh"
-t_true "rpm/configure-tak.sh picks only a Python in range (RAVEN_PYTHON included)" -- \
-  bash -c "sed -n '/^pick_python() {/,/^}/p' '$REPO_DIR/rpm/configure-tak.sh' | grep -c 'ih_python_ok' | grep -qx 2"
-t_false "rpm/configure-tak.sh no longer accepts 3.10" -- grep -q '(3, 10)' "$REPO_DIR/rpm/configure-tak.sh"
-for f in debian/control debian/c4raven-tak.control; do
+t_true "packaging/rpm/configure.sh refuses a RAVEN_PYTHON below the floor" -- grep -q 'if ! ih_python_ok "$RAVEN_PYTHON"; then' "$REPO_DIR/packaging/rpm/configure.sh"
+t_true "packaging/rpm/configure-tak.sh picks only a Python in range (RAVEN_PYTHON included)" -- \
+  bash -c "sed -n '/^pick_python() {/,/^}/p' '$REPO_DIR/packaging/rpm/configure-tak.sh' | grep -c 'ih_python_ok' | grep -qx 2"
+t_false "packaging/rpm/configure-tak.sh no longer accepts 3.10" -- grep -q '(3, 10)' "$REPO_DIR/packaging/rpm/configure-tak.sh"
+for f in packaging/debian/control packaging/debian/c4raven-tak.control; do
   t_true "$f depends on python3 (>= 3.11.5)" -- grep -q '^ python3 (>= 3.11.5),$' "$REPO_DIR/$f"
 done
-t_true "c4raven-tak.spec requires python3 >= 3.11.5" -- grep -q '^Requires: *python3 >= 3.11.5$' "$REPO_DIR/rpm/c4raven-tak.spec"
+t_true "c4raven-tak.spec requires python3 >= 3.11.5" -- grep -q '^Requires: *python3 >= 3.11.5$' "$REPO_DIR/packaging/rpm/c4raven-tak.spec"
 
 # ===========================================================================
 echo "== the firewall record goes with the package"
 # ===========================================================================
-for f in debian/c4raven-server.postrm debian/c4raven-tak.postrm; do
+for f in packaging/debian/c4raven-server.postrm packaging/debian/c4raven-tak.postrm; do
   t_true "$f purge removes the firewall record" -- \
     bash -c "sed -n '/^  purge)/,/;;/p' '$REPO_DIR/$f' | grep -q 'rm -f /var/lib/c4raven-server/firewall-opened'"
 done
@@ -787,12 +787,12 @@ t_false "update.sh does not install the helper from the working tree" -- \
 t_true "update.sh takes it from the checked commit" -- grep -q 'helper_from_commit "$TMP/raven_tak_helper.py"' "$REPO_DIR/update.sh"
 t_true "install-tak.sh takes it from the checked commit" -- grep -q 'ih_verified_checkout_file "$APP_USER" "$APP_HOME/c4raven-server"' "$REPO_DIR/install-tak.sh"
 t_false "install-tak.sh does not install it from the working tree" -- grep -q '^HELPER_SRC="$APP_HOME' "$REPO_DIR/install-tak.sh"
-for f in rpm/configure-tak.sh debian/c4raven-tak.postinst; do
+for f in packaging/rpm/configure-tak.sh packaging/debian/c4raven-tak.postinst; do
   t_true "$f takes it from the wheel or the checked commit" -- grep -q 'tak_helper_from_package "$APP_USER" "$APP_HOME" "$PKGDATA"' "$REPO_DIR/$f"
   t_false "$f does not ask the app's Python or the venv for it" -- grep -qE "site-packages/raven/tak/helper|import os, raven" "$REPO_DIR/$f"
 done
 t_true "the .deb ships git_verified_blob.py" -- grep -q 'lib/git_verified_blob.py" "$PKGDATA/lib/git_verified_blob.py"' "$REPO_DIR/tools/build-deb.sh"
-t_true "the .rpm (tak) ships git_verified_blob.py" -- grep -q 'lib/git_verified_blob.py" "$pkgdata/lib/git_verified_blob.py"' "$REPO_DIR/rpm/stage-tak.sh"
+t_true "the .rpm (tak) ships git_verified_blob.py" -- grep -q 'lib/git_verified_blob.py" "$pkgdata/lib/git_verified_blob.py"' "$REPO_DIR/packaging/rpm/stage-tak.sh"
 
 # ===========================================================================
 echo "== update.sh: setup files from the release's commit (setup_raw_for_release)"
@@ -848,7 +848,7 @@ rm -f "$AA/chown.calls"; echo changed > "$AA/home/raven/.bash_profile"
 t_true "account and folder there: succeeds" -- aa "$AA/home/raven"
 t_eq "$(cat "$AA/home/raven/.bash_profile")" changed "  ... the folder is left as it is"
 t_false "  ... nothing chowned" -- test -e "$AA/chown.calls"
-for f in rpm/configure.sh rpm/configure-tak.sh; do
+for f in packaging/rpm/configure.sh packaging/rpm/configure-tak.sh; do
   t_false "$f: no useradd --create-home (the folder comes from ih_app_account)" -- grep -q 'useradd .*--create-home' "$REPO_DIR/$f"
 done
 
@@ -934,26 +934,26 @@ t_has "$fw" 'FW_ASKED_PORTS="${FW_PLAIN[*]}"' "  ... and is passed as asked for 
 t_has "$fw" '8089/tcp "${FW_PLAIN[@]}"' "  ... at the end of the firewall_open call"
 
 # The .deb: debconf template, question, postinst.
-TPL="$REPO_DIR/debian/c4raven-server.templates"
+TPL="$REPO_DIR/packaging/debian/c4raven-server.templates"
 t_true "templates: c4raven-server/tcp-streaming-enable is a boolean, default false" -- \
   bash -c "sed -n '/^Template: c4raven-server\/tcp-streaming-enable$/,/^\$/p' '$TPL' | tr '\n' ' ' | grep -q 'Type: boolean Default: false'"
 t_true "config asks it (db_input high) after Meshtastic" -- \
-  bash -c "[ \$(grep -n 'db_input high c4raven-server/tcp-streaming-enable' '$REPO_DIR/debian/c4raven-server.config' | cut -d: -f1) -gt \$(grep -n 'db_input high c4raven-server/meshtastic-enable' '$REPO_DIR/debian/c4raven-server.config' | cut -d: -f1) ]"
+  bash -c "[ \$(grep -n 'db_input high c4raven-server/tcp-streaming-enable' '$REPO_DIR/packaging/debian/c4raven-server.config' | cut -d: -f1) -gt \$(grep -n 'db_input high c4raven-server/meshtastic-enable' '$REPO_DIR/packaging/debian/c4raven-server.config' | cut -d: -f1) ]"
 t_true "  ... starting from config.yml until the question has been seen" -- \
-  bash -c "grep -q 'db_fget c4raven-server/tcp-streaming-enable seen' '$REPO_DIR/debian/c4raven-server.config' && grep -q 'db_set c4raven-server/tcp-streaming-enable true' '$REPO_DIR/debian/c4raven-server.config'"
+  bash -c "grep -q 'db_fget c4raven-server/tcp-streaming-enable seen' '$REPO_DIR/packaging/debian/c4raven-server.config' && grep -q 'db_set c4raven-server/tcp-streaming-enable true' '$REPO_DIR/packaging/debian/c4raven-server.config'"
 t_true "postinst reads the answer into config.yml" -- \
   bash -c "grep -q 'db_get c4raven-server/tcp-streaming-enable' '$POST' && grep -q \"conf\\['RAVEN_ENABLE_TCP_STREAMING_PORT'\\] = sys.argv\\[1\\] == 'true'\" '$POST'"
 t_true "postinst adds 8088/tcp to the firewall list only when on" -- \
   bash -c "grep -A3 'if \[ \"\$TCP_STREAMING_ENABLE\" = \"true\" \]; then' '$POST' | grep -q 'RAVEN_PORTS+=(8088/tcp)'"
-for f in debian/c4raven-tak.templates debian/c4raven-tak.config debian/c4raven-tak.postinst rpm/configure-tak.sh rpm/setup-tak.conf install-tak.sh; do
+for f in packaging/debian/c4raven-tak.templates packaging/debian/c4raven-tak.config packaging/debian/c4raven-tak.postinst packaging/rpm/configure-tak.sh packaging/rpm/setup-tak.conf install-tak.sh; do
   t_false "$f does not ask about 8088 (TAK Server owns its streaming ports)" -- \
     grep -qE 'tcp-streaming-enable|RAVEN_ENABLE_TCP_STREAMING_PORT' "$REPO_DIR/$f"
 done
 
 # The .rpm: setup.conf and configure.sh, the block run for real.
-t_true "setup.conf: RAVEN_ENABLE_TCP_STREAMING_PORT=false" -- grep -qx 'RAVEN_ENABLE_TCP_STREAMING_PORT=false' "$REPO_DIR/rpm/setup.conf"
-t_true "online/install-el9.sh asks it and saves it in setup.conf" -- \
-  bash -c "grep -q 'ask_yn RAVEN_ENABLE_TCP_STREAMING_PORT \"Turn on the unencrypted device port 8088/tcp?' '$REPO_DIR/online/install-el9.sh' && sed -n '/^ANSWERS=/,/\"\$/p' '$REPO_DIR/online/install-el9.sh' | grep -q RAVEN_ENABLE_TCP_STREAMING_PORT"
+t_true "setup.conf: RAVEN_ENABLE_TCP_STREAMING_PORT=false" -- grep -qx 'RAVEN_ENABLE_TCP_STREAMING_PORT=false' "$REPO_DIR/packaging/rpm/setup.conf"
+t_true "packaging/online/install-el9.sh asks it and saves it in setup.conf" -- \
+  bash -c "grep -q 'ask_yn RAVEN_ENABLE_TCP_STREAMING_PORT \"Turn on the unencrypted device port 8088/tcp?' '$REPO_DIR/packaging/online/install-el9.sh' && sed -n '/^ANSWERS=/,/\"\$/p' '$REPO_DIR/packaging/online/install-el9.sh' | grep -q RAVEN_ENABLE_TCP_STREAMING_PORT"
 RPM_BLOCK=$(sed -n '/^if \[ -z "\$RAVEN_ENABLE_TCP_STREAMING_PORT" \]; then$/,/^esac$/p' "$CONFSH")
 t_ne "$RPM_BLOCK" "" "configure.sh has the 8088 block"
 # rp VALUE [CONFIG.YML LINE]: what configure.sh writes, and the value the

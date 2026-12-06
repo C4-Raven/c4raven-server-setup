@@ -37,10 +37,10 @@ t_eq "$(printf '%s\n' kernel-5.14.0-741.el9.x86_64.rpm kernel-core-5.14.0-741.el
 # ===========================================================================
 echo "== install.sh for EL9"
 # ===========================================================================
-INST="$REPO_DIR/offline/install-el9.sh"
+INST="$REPO_DIR/packaging/offline/install-el9.sh"
 t_eq "$(grep -ohE '@[A-Z]+@' "$INST" | sort -u | tr '\n' ' ')" "@ARCH@ @VERSION@ " \
      "it has only the placeholders the build fills in"
-t_eq "$(grep -ohE '@[A-Z]+@' "$REPO_DIR/offline/README-el9.txt" | sort -u | tr '\n' ' ')" "@ARCH@ @KEYS@ @VERSION@ " \
+t_eq "$(grep -ohE '@[A-Z]+@' "$REPO_DIR/packaging/offline/README-el9.txt" | sort -u | tr '\n' ' ')" "@ARCH@ @KEYS@ @VERSION@ " \
      "and so does the README"
 if grep -qE '^ID="?(rocky|almalinux|rhel|centos|ol)"?' /etc/os-release 2>/dev/null; then
   t_ok "refusal on another distribution SKIPPED -- this is an EL machine"
@@ -56,7 +56,7 @@ t_eq "$(grep -cE '^(NAME|VERSION|ID|VARIANT|PRETTY_NAME)=' "$INST")" 0 "none of 
 t_has "$src" "--disablerepo='*'" "no repository configured on the machine is used"
 t_has "$src" "module_hotfixes=1" "an enabled module stream cannot hide the bundled packages"
 t_has "$src" "best=0" "a newer package already installed is acceptable"
-t_has "$(cat "$REPO_DIR/rpm/configure.sh")" 'RAVEN_SETUP_DEFER:-' \
+t_has "$(cat "$REPO_DIR/packaging/rpm/configure.sh")" 'RAVEN_SETUP_DEFER:-' \
       "the package's setup honours the RAVEN_SETUP_DEFER install.sh exports"
 
 # ===========================================================================
@@ -77,20 +77,20 @@ for f in "$@"; do
 done
 STUB
 chmod 755 "$WORK/bin/rpmkeys"
-as_fake_root bash "$REPO_DIR/offline/verify-rpms.sh" "$WORK/repo" "$WORK/keys" >/dev/null; rc=$?
+as_fake_root bash "$REPO_DIR/packaging/offline/verify-rpms.sh" "$WORK/repo" "$WORK/keys" >/dev/null; rc=$?
 t_eq "$rc" 0 "accepts signed packages plus the unsigned c4raven-server"
 touch "$WORK/repo/unsigned-1.rpm"
-out=$(as_fake_root bash "$REPO_DIR/offline/verify-rpms.sh" "$WORK/repo" "$WORK/keys"); rc=$?
+out=$(as_fake_root bash "$REPO_DIR/packaging/offline/verify-rpms.sh" "$WORK/repo" "$WORK/keys"); rc=$?
 t_ne "$rc" 0 "refuses any other unsigned package"
 t_has "$out" "unsigned-1.rpm" "and names it"
 mv "$WORK/repo/unsigned-1.rpm" "$WORK/repo/foreign-1.rpm"
-as_fake_root bash "$REPO_DIR/offline/verify-rpms.sh" "$WORK/repo" "$WORK/keys" >/dev/null; rc=$?
+as_fake_root bash "$REPO_DIR/packaging/offline/verify-rpms.sh" "$WORK/repo" "$WORK/keys" >/dev/null; rc=$?
 t_ne "$rc" 0 "refuses a package signed by an unknown key"
 
 # ===========================================================================
 echo "== c4raven-update"
 # ===========================================================================
-UPD="$REPO_DIR/offline/c4raven-update"
+UPD="$REPO_DIR/packaging/offline/c4raven-update"
 out=$(bash "$UPD" --help)
 t_has "$out" "sudo c4raven-update BUNDLE.tar" "--help works without root"
 t_hasnt "$out" "set -euo" "and prints only the help"

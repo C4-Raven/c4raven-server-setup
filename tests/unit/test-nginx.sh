@@ -39,8 +39,8 @@ T="$REPO_DIR/nginx_configs"
 BASE="$T/raven_certificate_enrollment"
 DOM="$T/raven_certificate_enrollment_domain"
 INSTALL="$REPO_DIR/install.sh"
-POSTINST="$REPO_DIR/debian/c4raven-server.postinst"
-CONFIGURE="$REPO_DIR/rpm/configure.sh"
+POSTINST="$REPO_DIR/packaging/debian/c4raven-server.postinst"
+CONFIGURE="$REPO_DIR/packaging/rpm/configure.sh"
 
 # Directives only, comments stripped -- the templates explain themselves at
 # length and those explanations mention the very words we grep for.
@@ -249,7 +249,7 @@ t_true "install.sh still substitutes SERVER_CERT_FILE into the base 8446 file" -
   grep -q 'nginx_site_file raven_certificate_enrollment)' "$INSTALL"
 # Both package builds ship every template in nginx_configs/ and must leave
 # DOMAIN_NAME for install time.
-for b in "$REPO_DIR/tools/build-deb.sh" "$REPO_DIR/rpm/build-rpm.sh"; do
+for b in "$REPO_DIR/tools/build-deb.sh" "$REPO_DIR/packaging/rpm/build-rpm.sh"; do
   [ -f "$b" ] || continue
   t_true "$(basename "$b") ships every nginx_configs/ template" -- grep -q 'nginx_configs/\*' "$b"
   t_true "$(basename "$b") refuses a staged domain template without DOMAIN_NAME" -- \
@@ -258,7 +258,7 @@ for b in "$REPO_DIR/tools/build-deb.sh" "$REPO_DIR/rpm/build-rpm.sh"; do
     grep -E '^\s*(-e )?"s~DOMAIN_NAME' "$b"
 done
 t_true "rpm %postun instructions remove the domain block" -- \
-  grep -q 'conf.d/raven_certificate_enrollment_domain.conf' "$REPO_DIR/rpm/c4raven-server.spec"
+  grep -q 'conf.d/raven_certificate_enrollment_domain.conf' "$REPO_DIR/packaging/rpm/c4raven-server.spec"
 
 # ---------------------------------------------------------------------------
 # Rendering, the way the installers do it, into a scratch nginx tree.
@@ -278,7 +278,7 @@ render() {  # render OUTDIR WITH_DOMAIN(0|1)
     sed -e "s~DOMAIN_NAME~$DOMAIN~g" -e "s~/etc/letsencrypt/live~$WORK/le~g" \
         "$DOM" > "$out/sites/raven_certificate_enrollment_domain"
   fi
-  cp "$REPO_DIR/rpm/proxy_params" "$out/proxy_params"
+  cp "$REPO_DIR/packaging/rpm/proxy_params" "$out/proxy_params"
   cat > "$out/nginx.conf" <<EOF
 pid $out/nginx.pid;
 error_log $out/logs/error.log;

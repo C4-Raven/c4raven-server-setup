@@ -12,8 +12,8 @@ and have been modified by C4 Raven since August 2026:
 
   nginx_configs/*
   mediamtx.yml
-  rabbitmq.conf
+  lib/rabbitmq.conf
 
 Everything else -- install.sh, update.sh, tools/build-offline.sh, tools/build-deb.sh,
-debian/, rpm/, offline/, lib/, the seed scripts and tests/ -- was written
+packaging/, lib/ (apart from lib/rabbitmq.conf), the seed scripts and tests/ -- was written
 by C4 Raven.

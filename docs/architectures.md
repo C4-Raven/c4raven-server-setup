@@ -117,7 +117,7 @@ constant:
 `build-offline.sh` derives `GLIBC_MAX` from `SUITES` and audits what it
 compiled against it. EL9's 2.34 is below every current Ubuntu, so an RPM
 payload built on Ubuntu would need `GLIBC_MAX=2.34`, which no current
-Ubuntu can satisfy. `rpm/build-rpm.sh` refuses to build an offline
+Ubuntu can satisfy. `packaging/rpm/build-rpm.sh` refuses to build an offline
 payload anywhere but EL9 (`ALLOW_NON_EL9_BUILD=1` lifts it, with the
 same "you are on your own" caveat as `ALLOW_CROSS_BUILD`).
 

@@ -180,7 +180,7 @@ sudo ./install.sh
 
 ### Podman or Docker
 
-`docker/build-server-image.sh` and `docker/run-server.sh` run the whole server
+`packaging/docker/build-server-image.sh` and `packaging/docker/run-server.sh` run the whole server
 in one container. See [Raven in containers](docs/containers.md).
 
 ## Federation Hub

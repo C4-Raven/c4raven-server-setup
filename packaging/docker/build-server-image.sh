@@ -2,15 +2,15 @@
 # build-server-image.sh -- build the c4raven-server image: the whole Raven
 # server in one container (docs/containers.md), with docker or podman.
 #
-#   docker/build-server-image.sh           # main tips of c4raven-server and c4raven-ui
-#   SERVER_SHA=... UI_SHA=... docker/build-server-image.sh
-#   docker/build-server-image.sh --save    # also write build/container/, the folder to
+#   packaging/docker/build-server-image.sh           # main tips of c4raven-server and c4raven-ui
+#   SERVER_SHA=... UI_SHA=... packaging/docker/build-server-image.sh
+#   packaging/docker/build-server-image.sh --save    # also write build/container/, the folder to
 #                                          # copy to a machine without internet
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$(cd "$HERE/.." && pwd)"
-# shellcheck source=docker/engine.sh
+REPO="$(cd "$HERE/../.." && pwd)"
+# shellcheck source=packaging/docker/engine.sh
 . "$HERE/engine.sh"
 case "${1:-}" in ''|--save) ;; *) echo "usage: $0 [--save]" >&2; exit 2 ;; esac
 

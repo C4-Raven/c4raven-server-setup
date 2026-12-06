@@ -140,17 +140,17 @@ rm -rf "$IH_ROOT/crw"
 echo "== units"
 # ===========================================================================
 mkdir -p "$TMP/units"
-tak_render_unit "$REPO_DIR/debian/raven.service" "$TMP/units/raven.service" /crw/raven
+tak_render_unit "$REPO_DIR/packaging/debian/raven.service" "$TMP/units/raven.service" /crw/raven
 u=$(cat "$TMP/units/raven.service")
 t_has "$u" "Requires=cot_parser.service" "raven.service requires cot_parser only"
 t_hasnt "$u" "eud_handler" "raven.service has no eud_handler"
 t_has "$u" "Wants=raven-tak-feed.service" "raven.service brings up the CoT feed"
 t_has "$u" "ExecStart=/crw/raven/c4raven-server/.venv/bin/raven" "paths moved to the install home"
-tak_render_unit "$REPO_DIR/debian/raven-tak-helper.service" "$TMP/units/h.service" /crw/raven
+tak_render_unit "$REPO_DIR/packaging/debian/raven-tak-helper.service" "$TMP/units/h.service" /crw/raven
 u=$(cat "$TMP/units/h.service")
 t_has "$u" "User=tak" "the helper runs as tak"
 t_has "$u" "ReadWritePaths=$TAKH/certs" "the helper may write TAK's certs folder only"
-t_has "$(cat "$REPO_DIR/debian/raven-tak-helper.socket")" "SocketGroup=raven" "only raven (and tak) reach the helper socket"
+t_has "$(cat "$REPO_DIR/packaging/debian/raven-tak-helper.socket")" "SocketGroup=raven" "only raven (and tak) reach the helper socket"
 
 # ===========================================================================
 echo "== raven-admin certificate"
@@ -253,22 +253,22 @@ stub podman 'exit 0'
 # ===========================================================================
 echo "== static checks on the install paths"
 # ===========================================================================
-for f in install-tak.sh uninstall-tak.sh debian/c4raven-tak.postinst debian/c4raven-tak.prerm debian/c4raven-tak.postrm lib/tak.sh; do
+for f in install-tak.sh uninstall-tak.sh packaging/debian/c4raven-tak.postinst packaging/debian/c4raven-tak.prerm packaging/debian/c4raven-tak.postrm lib/tak.sh; do
   body=$(grep -v '^[[:space:]]*#' "$REPO_DIR/$f")
   t_hasnt "$body" "restart takserver" "$f never restarts takserver"
   t_hasnt "$body" "stop takserver" "$f never stops takserver"
   t_hasnt "$body" "martidb" "$f never names martidb"
 done
-for f in install-tak.sh debian/c4raven-tak.postinst; do
+for f in install-tak.sh packaging/debian/c4raven-tak.postinst; do
   body=$(grep -v '^[[:space:]]*#' "$REPO_DIR/$f")
   t_hasnt "$body" "enable mediamtx raven cot_parser eud_handler" "$f does not enable eud_handler"
   t_has "$body" "raven-tak-feed" "$f starts raven-tak-feed"
   t_has "$body" "raven-tak-helper.socket" "$f enables raven-tak-helper.socket"
 done
-t_has "$(cat "$REPO_DIR/debian/c4raven-tak.control")" "Conflicts: c4raven-server" "c4raven-tak conflicts with c4raven-server"
-t_hasnt "$(grep -v '^#' "$REPO_DIR/debian/c4raven-tak.control")" " postgresql," "c4raven-tak does not pull in a second PostgreSQL"
+t_has "$(cat "$REPO_DIR/packaging/debian/c4raven-tak.control")" "Conflicts: c4raven-server" "c4raven-tak conflicts with c4raven-server"
+t_hasnt "$(grep -v '^#' "$REPO_DIR/packaging/debian/c4raven-tak.control")" " postgresql," "c4raven-tak does not pull in a second PostgreSQL"
 
-for f in install-tak.sh debian/c4raven-tak.postinst rpm/configure-tak.sh docker/c4raven-tak-entrypoint.sh; do
+for f in install-tak.sh packaging/debian/c4raven-tak.postinst packaging/rpm/configure-tak.sh packaging/docker/c4raven-tak-entrypoint.sh; do
   body=$(grep -v '^[[:space:]]*#' "$REPO_DIR/$f")
   t_hasnt "$body" "create-ca" "$f makes no Raven CA"
   t_hasnt "$body" "issue-server-certificate" "$f issues nothing from a Raven CA"

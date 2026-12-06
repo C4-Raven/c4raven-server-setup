@@ -848,8 +848,8 @@ bundle_suite() {
   local A="$WORK/apt-$pkg-$suite"
   local B="$WORK/bundle-$pkg-$suite"
   local name="${pkg}-offline_${PKG_VERSION}_${suite}_${TARGET_ARCH}"
-  local readme="$HERE/offline/README.txt"
-  [ "$pkg" = c4raven-tak ] && readme="$HERE/offline/README-tak.txt"
+  local readme="$HERE/packaging/offline/README.txt"
+  [ "$pkg" = c4raven-tak ] && readme="$HERE/packaging/offline/README-tak.txt"
   log "apt dependencies for Ubuntu $suite ($TARGET_ARCH)"
   mkdir -p "$A"/etc/apt/{sources.list.d,apt.conf.d,preferences.d} \
            "$A"/var/lib/apt/lists/partial "$A"/var/cache/apt/archives/partial "$A"/var/lib/dpkg
@@ -917,7 +917,7 @@ EOF
     || { tail -30 "$T/simulate.log" >&2; die "the $suite bundle is missing packages"; }
 
   sed -e "s/@SUITE@/$suite/g" -e "s/@VERSION@/$PKG_VERSION/g" -e "s/@ARCH@/$TARGET_ARCH/g" -e "s/@PKG@/$pkg/g" \
-    "$HERE/offline/install.sh" > "$B/$name/install.sh"
+    "$HERE/packaging/offline/install.sh" > "$B/$name/install.sh"
   chmod 755 "$B/$name/install.sh"
   sed -e "s/@SUITE@/$suite/g" -e "s/@VERSION@/$PKG_VERSION/g" -e "s/@ARCH@/$TARGET_ARCH/g" -e "s/@PKG@/$pkg/g" \
     "$readme" > "$B/$name/README.txt"

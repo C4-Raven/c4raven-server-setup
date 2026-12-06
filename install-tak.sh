@@ -46,7 +46,7 @@ fetch() {
   curl -fsSL $CURL_RETRY "$@"
 }
 
-fetch "$REPO_RAW/colors.sh" -o "$INSTALLER_DIR/colors.sh"
+fetch "$REPO_RAW/lib/colors.sh" -o "$INSTALLER_DIR/colors.sh"
 # shellcheck source=/dev/null
 . "$INSTALLER_DIR/colors.sh"
 fetch "$REPO_RAW/lib/distro.sh" -o "$INSTALLER_DIR/distro.sh"
@@ -94,10 +94,10 @@ ih_python_check "$PYTHON_BIN" || exit 1
 
 EL_REPOS_SCRIPT=""
 if [ "$DISTRO_FAMILY" = rhel ]; then
-  if curl -fsSL "$REPO_RAW/rpm/c4raven-el9-repos.sh" -o "$INSTALLER_DIR/c4raven-el9-repos.sh"; then
+  if curl -fsSL "$REPO_RAW/packaging/rpm/c4raven-el9-repos.sh" -o "$INSTALLER_DIR/c4raven-el9-repos.sh"; then
     EL_REPOS_SCRIPT="$INSTALLER_DIR/c4raven-el9-repos.sh"
   else
-    echo "${RED}Could not fetch rpm/c4raven-el9-repos.sh.${NC}"
+    echo "${RED}Could not fetch packaging/rpm/c4raven-el9-repos.sh.${NC}"
     echo "${YELLOW}Falling back to lib/distro.sh's built-in repository setup (EPEL, CRB, RabbitMQ).${NC}"
   fi
 fi
@@ -554,7 +554,7 @@ if [ "$HTTP_REDIRECT" = 1 ]; then
   nginx_disable_default_site || true
 fi
 if [ ! -f /etc/nginx/proxy_params ]; then
-  fetch "$REPO_RAW/rpm/proxy_params" -o "$INSTALLER_DIR/proxy_params"
+  fetch "$REPO_RAW/packaging/rpm/proxy_params" -o "$INSTALLER_DIR/proxy_params"
   sudo install -m 644 "$INSTALLER_DIR/proxy_params" /etc/nginx/proxy_params
 fi
 for f in raven_tak_http raven_tak_https rabbitmq mediamtx; do
@@ -631,7 +631,7 @@ selinux_fix_webroot "$WEBROOT"
 # RabbitMQ (Raven's own broker; TAK Server does not use one)
 # ---------------------------------------------------------------------------
 step "Configuring RabbitMQ"
-fetch "$REPO_RAW/rabbitmq.conf" -o "$INSTALLER_DIR/rabbitmq.conf"
+fetch "$REPO_RAW/lib/rabbitmq.conf" -o "$INSTALLER_DIR/rabbitmq.conf"
 ih_rabbitmq_setup "$INSTALLER_DIR/rabbitmq.conf" || exit 1
 sudo systemctl enable "$RABBIT_SERVICE"
 if ! sudo systemctl restart "$RABBIT_SERVICE"; then
@@ -667,10 +667,10 @@ unset SECRETS_OLD
 sudo chown "$APP_USER:$APP_USER" "$APP_HOME/.raven-secrets.env"
 sudo chmod 600 "$APP_HOME/.raven-secrets.env"
 
-# The same unit files the .deb ships (debian/), with this install's paths.
+# The same unit files the .deb ships (packaging/debian/), with this install's paths.
 for u in raven.service cot_parser.service mediamtx.service raven-tak-feed.service \
          raven-tak-helper.service raven-tak-helper.socket; do
-  fetch "$REPO_RAW/debian/$u" -o "$INSTALLER_DIR/$u"
+  fetch "$REPO_RAW/packaging/debian/$u" -o "$INSTALLER_DIR/$u"
   tak_render_unit "$INSTALLER_DIR/$u" "/etc/systemd/system/$u" "$APP_HOME"
 done
 sudo systemctl daemon-reload

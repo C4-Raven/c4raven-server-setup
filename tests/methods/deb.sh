@@ -69,7 +69,7 @@ c4raven-server c4raven-server/meshtastic-enable boolean false
 c4raven-server c4raven-server/tcp-streaming-enable boolean false
 EOF
 
-# debian/control Depends on nodejs (>= 20.19) and noble ships 18.19, so the
+# packaging/debian/control Depends on nodejs (>= 20.19) and noble ships 18.19, so the
 # package cannot install until NodeSource is set up -- which is what the
 # control file tells users to do first. Use the installer's own helper.
 say "setting up NodeSource Node.js 22"

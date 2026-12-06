@@ -13,7 +13,7 @@
 #   * asks the same questions as install-tak.sh: web UI port (443 if free,
 #     else 9443), the first Raven admin account, TAK logins, web map,
 #     Meshtastic
-#   * writes docker/.env (0600) for docker compose
+#   * writes packaging/docker/.env (0600) for docker compose
 #
 # Unattended: RAVEN_NONINTERACTIVE=1 plus RAVEN_UI_PORT, RAVEN_ADMIN_CREATE,
 # RAVEN_TAK_LOGIN_ENABLE, RAVEN_MAP_ENABLE, RAVEN_ENABLE_MESHTASTIC,
@@ -23,7 +23,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$(cd "$HERE/.." && pwd)"
+REPO="$(cd "$HERE/../.." && pwd)"
 ENV_FILE="$HERE/.env"
 RAVEN_UID=990
 
@@ -74,7 +74,7 @@ fi
 # docker and podman differ in three things here: the compose command, who may
 # run it, and the restart policy that counts at boot.
 COMPOSE="docker compose" SUDO="" RAVEN_RESTART=unless-stopped
-# shellcheck source=docker/engine.sh
+# shellcheck source=packaging/docker/engine.sh
 . "$HERE/engine.sh"
 if engine_is_podman "$TAK_ENGINE"; then
   COMPOSE="podman-compose" SUDO="sudo " RAVEN_RESTART=always
@@ -115,7 +115,7 @@ fi
 # --- .env -------------------------------------------------------------------------
 tmp=$(mktemp)
 {
-  echo "# Written by docker/setup-tak-docker.sh; re-run it rather than editing by hand."
+  echo "# Written by packaging/docker/setup-tak-docker.sh; re-run it rather than editing by hand."
   echo "TAK_CONTAINER=$TAK_CONTAINER"
   echo "TAK_NETWORK=$TAK_NETWORK"
   echo "TAK_DIR=$TAK_HOME"
@@ -147,8 +147,8 @@ cat << EOF
 
 Ready. Build the image (once per version) and start Raven:
 
-    ${SUDO}RAVEN_ENGINE=$(engine_is_podman "$TAK_ENGINE" && echo podman || echo docker) docker/build-tak-image.sh
-    ${SUDO}$COMPOSE -f docker/docker-compose.tak.yml --env-file docker/.env up -d
+    ${SUDO}RAVEN_ENGINE=$(engine_is_podman "$TAK_ENGINE" && echo podman || echo docker) packaging/docker/build-tak-image.sh
+    ${SUDO}$COMPOSE -f packaging/docker/docker-compose.tak.yml --env-file packaging/docker/.env up -d
 $([ -z "$SUDO" ] || echo "    sudo systemctl enable podman-restart.service   # start again after a reboot")
 
 Web UI: $url

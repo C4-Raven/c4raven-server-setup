@@ -549,7 +549,7 @@ t_has "$log" "epel-release" \
 t_match "$log" 'config-manager --set-enabled (crb|powertools)' \
       "...and enables CRB/PowerTools, where the -devel packages live"
 
-# The documented form: hand it rpm/c4raven-el9-repos.sh and it runs that
+# The documented form: hand it packaging/rpm/c4raven-el9-repos.sh and it runs that
 # instead, so the baseurls live in one place.
 sandbox_log_reset
 probe rocky-9 x86_64 '
@@ -559,14 +559,14 @@ t_has "$(sandbox_log)" "sudo bash $SANDBOX/repos.sh" \
       "rhel setup_extra_repos defers to the helper script when one is supplied"
 unset PROBE_PATH
 
-if [ -f "$REPO_DIR/rpm/c4raven-el9-repos.sh" ]; then
-  t_ok "rpm/c4raven-el9-repos.sh exists (setup_extra_repos' documented argument)"
+if [ -f "$REPO_DIR/packaging/rpm/c4raven-el9-repos.sh" ]; then
+  t_ok "packaging/rpm/c4raven-el9-repos.sh exists (setup_extra_repos' documented argument)"
 else
-  t_no "rpm/c4raven-el9-repos.sh exists" "setup_extra_repos documents it as the single source of truth for EL repo URLs"
+  t_no "packaging/rpm/c4raven-el9-repos.sh exists" "setup_extra_repos documents it as the single source of truth for EL repo URLs"
 fi
 
 # The fallback's RabbitMQ key: downloaded, and used only when its fingerprint
-# is the pinned one. Real gpg; curl hands out a key from rpm/keys/.
+# is the pinned one. Real gpg; curl hands out a key from packaging/rpm/keys/.
 if type -P gpg >/dev/null && type -P install >/dev/null; then
   mkdir -p "$SANDBOX/extra/gpgtools"
   ln -sf "$(type -P gpg)" "$SANDBOX/extra/gpgtools/gpg"
@@ -580,20 +580,20 @@ EOF
   export EL_RPM_GPG_DIR="$SANDBOX/rpm-gpg"
   PROBE_PATH=gpgtools:mutate
   sandbox_log_reset
-  export STUB_KEY="$REPO_DIR/rpm/keys/RPM-GPG-KEY-rabbitmq-erlang"
+  export STUB_KEY="$REPO_DIR/packaging/rpm/keys/RPM-GPG-KEY-rabbitmq-erlang"
   t_false "el_rabbitmq_key refuses a key with another fingerprint" -- \
     probe_rc rocky-9 x86_64 el_rabbitmq_key
   t_false "  ... and installs nothing" -- test -e "$EL_RPM_GPG_DIR/RPM-GPG-KEY-rabbitmq-server"
   # The pinned key with a second key appended would import both.
-  cat "$REPO_DIR/rpm/keys/RPM-GPG-KEY-rabbitmq-server" "$REPO_DIR/rpm/keys/RPM-GPG-KEY-rabbitmq-erlang" > "$SANDBOX/rabbit-plus-one.asc"
+  cat "$REPO_DIR/packaging/rpm/keys/RPM-GPG-KEY-rabbitmq-server" "$REPO_DIR/packaging/rpm/keys/RPM-GPG-KEY-rabbitmq-erlang" > "$SANDBOX/rabbit-plus-one.asc"
   export STUB_KEY="$SANDBOX/rabbit-plus-one.asc"
   t_false "el_rabbitmq_key refuses the pinned key with another key appended" -- \
     probe_rc rocky-9 x86_64 el_rabbitmq_key
   t_false "  ... and installs nothing" -- test -e "$EL_RPM_GPG_DIR/RPM-GPG-KEY-rabbitmq-server"
-  export STUB_KEY="$REPO_DIR/rpm/keys/RPM-GPG-KEY-rabbitmq-server"
+  export STUB_KEY="$REPO_DIR/packaging/rpm/keys/RPM-GPG-KEY-rabbitmq-server"
   probe rocky-9 x86_64 'el_rabbitmq_key' >/dev/null 2>&1
   t_true "el_rabbitmq_key installs the key with the pinned fingerprint" -- \
-    cmp -s "$EL_RPM_GPG_DIR/RPM-GPG-KEY-rabbitmq-server" "$REPO_DIR/rpm/keys/RPM-GPG-KEY-rabbitmq-server"
+    cmp -s "$EL_RPM_GPG_DIR/RPM-GPG-KEY-rabbitmq-server" "$REPO_DIR/packaging/rpm/keys/RPM-GPG-KEY-rabbitmq-server"
   t_has "$(sandbox_log)" "rpm --import $EL_RPM_GPG_DIR/RPM-GPG-KEY-rabbitmq-server" "  ... and imports it for gpgcheck"
   unset PROBE_PATH EL_RPM_GPG_DIR STUB_KEY
 else
@@ -715,10 +715,10 @@ probe ubuntu-24.04 x86_64 'firewall_open 443/tcp' >/dev/null 2>&1
 t_hasnt "$(sandbox_log)" "ufw delete" "ufw: 8088 turned off deletes no rule"
 unset PROBE_PATH
 
-# rpm/configure.sh has its own firewall_open (it also writes the rules with
+# packaging/rpm/configure.sh has its own firewall_open (it also writes the rules with
 # firewall-offline-cmd when firewalld is not started yet); it keeps the same
 # record through distro.sh's helpers.
-rpm_fw=$(sed -n '/^firewall_open() {/,/^}/p; /^_fw_rpm_is_open() {/,/^}/p' "$REPO_DIR/rpm/configure.sh")
+rpm_fw=$(sed -n '/^firewall_open() {/,/^}/p; /^_fw_rpm_is_open() {/,/^}/p' "$REPO_DIR/packaging/rpm/configure.sh")
 sandbox_stub firewall-offline-cmd --in fw-offline <<'EOF'
 #!/bin/sh
 printf 'firewall-offline-cmd %s\n' "$*" >> "$CALL_LOG"
@@ -788,7 +788,7 @@ t_has "$log" "setsebool -P httpd_can_network_connect 1" \
       "selinux_fixup lets nginx proxy to the backend (without it every proxy_pass 502s)"
 # The ports that genuinely need labelling, and the only ones worth asserting:
 # nginx cannot name_bind them under the stock targeted policy otherwise.
-# rpm/configure.sh labels exactly these four and explains why the other two
+# packaging/rpm/configure.sh labels exactly these four and explains why the other two
 # in lib/distro.sh's list are not needed -- 8080 is already http_cache_port_t
 # and 8443 is already http_port_t, so `semanage port -a` against them fails
 # and is swallowed by `|| true`.
@@ -803,13 +803,13 @@ for p in $SELINUX_REQUIRED_PORTS; do
 done
 
 # Drift guard: the rpm path and the shared shim must not disagree about which
-# ports need labelling. Anything rpm/configure.sh labels must also be labelled
+# ports need labelling. Anything packaging/rpm/configure.sh labels must also be labelled
 # by selinux_fixup, or a Rocky install done through the shim is missing it.
-if [ -f "$REPO_DIR/rpm/configure.sh" ]; then
-  rpm_ports=$(sed -n 's/^ *for p in \(\([0-9]\+ *\)\+\); do$/\1/p' "$REPO_DIR/rpm/configure.sh" \
+if [ -f "$REPO_DIR/packaging/rpm/configure.sh" ]; then
+  rpm_ports=$(sed -n 's/^ *for p in \(\([0-9]\+ *\)\+\); do$/\1/p' "$REPO_DIR/packaging/rpm/configure.sh" \
               | tr ' ' '\n' | grep -E '^(8446|8322|1936|8883|8080|8443)$' | sort -u | tr '\n' ' ')
   if [ -z "$rpm_ports" ]; then
-    t_no "rpm/configure.sh's semanage port list could be read" \
+    t_no "packaging/rpm/configure.sh's semanage port list could be read" \
          "the loop's shape changed -- re-point this drift guard at it"
   else
     missing=""
@@ -817,7 +817,7 @@ if [ -f "$REPO_DIR/rpm/configure.sh" ]; then
       case " $log " in *"http_port_t -p tcp $p"*) ;; *) missing="$missing $p" ;; esac
     done
     t_eq "$missing" "" \
-         "every port rpm/configure.sh labels is also labelled by selinux_fixup"
+         "every port packaging/rpm/configure.sh labels is also labelled by selinux_fixup"
   fi
 fi
 

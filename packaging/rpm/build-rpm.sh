@@ -25,9 +25,9 @@
 # payload, the build host and glibc ceiling it must match.
 #
 # FLAVOR (optional, default server): `tak` builds c4raven-tak-<version>.rpm,
-# "Raven on TAK Server" (rpm/c4raven-tak.spec, staged by rpm/stage-tak.sh):
+# "Raven on TAK Server" (packaging/rpm/c4raven-tak.spec, staged by packaging/rpm/stage-tak.sh):
 # Raven beside an existing TAK Server, no Raven CoT listeners, answers in
-# /etc/c4raven-tak/setup.conf, setup in rpm/configure-tak.sh. EL9 and EL10.
+# /etc/c4raven-tak/setup.conf, setup in packaging/rpm/configure-tak.sh. EL9 and EL10.
 set -euo pipefail
 umask 022   # the installed files must be readable by the raven user
 
@@ -38,7 +38,7 @@ case "$PKG_VERSION" in
 esac
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$(cd "$HERE/.." && pwd)"
+REPO="$(cd "$HERE/../.." && pwd)"
 DIST="${DIST:-.el9}"
 OFFLINE_PAYLOAD="${OFFLINE_PAYLOAD:-}"
 FLAVOR="${FLAVOR:-server}"
@@ -201,7 +201,7 @@ rm -rf "$STAGE"
 mkdir -p "$TOP"/{SOURCES,SPECS,BUILD,BUILDROOT,RPMS,SRPMS}
 
 if [ "$FLAVOR" = tak ]; then
-  # shellcheck source=rpm/stage-tak.sh
+  # shellcheck source=packaging/rpm/stage-tak.sh
   . "$HERE/stage-tak.sh"
   stage_tak "$STAGE"
 else
@@ -221,11 +221,11 @@ install -m 755 "$HERE/configure.sh"  "$STAGE/usr/libexec/c4raven-server/configur
 # them (Debian's /lib/systemd/system is the same directory via the usr-merge
 # symlink, but rpm wants the real path).
 for svc in raven eud_handler eud_handler_ssl cot_parser mediamtx; do
-  install -m 644 "$REPO/debian/$svc.service" "$STAGE/usr/lib/systemd/system/$svc.service"
+  install -m 644 "$REPO/packaging/debian/$svc.service" "$STAGE/usr/lib/systemd/system/$svc.service"
 done
 # Reloads nginx when a certificate revocation rewrites ca.crl (ssl_crl)
 for unit in raven-crl-reload.path raven-crl-reload.service; do
-  install -m 644 "$REPO/debian/$unit" "$STAGE/usr/lib/systemd/system/$unit"
+  install -m 644 "$REPO/packaging/debian/$unit" "$STAGE/usr/lib/systemd/system/$unit"
 done
 if [ -n "$OFFLINE_PAYLOAD" ]; then
   # The offline install has no source checkout: the backend lives in a plain
@@ -258,7 +258,7 @@ for f in "$REPO"/nginx_configs/*; do
   chmod 644 "$STAGE/usr/share/c4raven-server/nginx_configs/$(basename "$f")"
 done
 subst "$REPO/mediamtx.yml" "$STAGE/usr/share/c4raven-server/mediamtx.yml"
-install -m 644 "$REPO/rabbitmq.conf" "$REPO/seed_admin.py" "$REPO/lib/seed_plugin.py" \
+install -m 644 "$REPO/lib/rabbitmq.conf" "$REPO/seed_admin.py" "$REPO/lib/seed_plugin.py" \
                "$STAGE/usr/share/c4raven-server/"
 # Debian's nginx ships /etc/nginx/proxy_params and EL's does not; the raven_http
 # and raven_https templates `include` it, so nginx would refuse to start.

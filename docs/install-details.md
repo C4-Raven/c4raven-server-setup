@@ -45,7 +45,7 @@ Three limits that are structural rather than a to-do list:
 - **An EL9 offline payload must be compiled on EL9** for the same
   reason in the other direction: Rocky 9 is glibc 2.34, Ubuntu 24.04 is
   2.39, 25.10 is 2.42 and 26.04 is 2.43, so wheels compiled on Ubuntu
-  fail at *import* on Rocky. `rpm/build-rpm.sh` refuses it.
+  fail at *import* on Rocky. `packaging/rpm/build-rpm.sh` refuses it.
   `tools/build-offline-el9.sh` runs on any Linux machine but compiles in a
   Rocky 9 root filesystem; see [`docs/rocky-el9.md`](rocky-el9.md#offline).
 - **Federation Hub needs a TAK.gov download.** On Ubuntu/Debian either
@@ -296,14 +296,14 @@ resolve `rabbitmq-server` and `certbot` *before* the package is
 installed, so this cannot live inside the package:
 
 ```
-sudo ./rpm/c4raven-el9-repos.sh
+sudo ./packaging/rpm/c4raven-el9-repos.sh
 sudo dnf install ./c4raven-server-*.el9.*.rpm
 ```
 
 That enables EPEL 9 and CRB, adds the RabbitMQ repository, and switches
 the `nodejs` module stream to 22 (EL9's default is 18, which cannot
 build the UI). Build the RPM itself with `PKG_VERSION=2.3.0
-./rpm/build-rpm.sh`; it is `noarch` like the `.deb`, builds nothing at
+./packaging/rpm/build-rpm.sh`; it is `noarch` like the `.deb`, builds nothing at
 package-build time, and does the whole setup on the target machine from
 `/usr/libexec/c4raven-server/configure.sh`.
 
@@ -645,15 +645,15 @@ from source. Like c4raven-updater, it always pulls the latest `main`.
 - **`install.sh`** / **`update.sh`** — see above.
 - **`lib/distro.sh`** — the distro/architecture shim everything else is
   meant to go through, sourced by `install.sh` (which fetches it
-  alongside `colors.sh`, since `curl | bash` has no repo on disk) and by
+  alongside `lib/colors.sh`, since `curl | bash` has no repo on disk) and by
   the RPM's setup script. `detect_distro` sets the family, the
   architecture in dpkg's and mediamtx's spellings, the nginx paths, the
   service names and the interpreter to build the venv with; the rest of
   the file is package names, `firewall_open`, the SELinux fixups and
   PostgreSQL's initdb. Nothing in it changes the system until you call
   one of the doers, and every function is safe to run twice.
-- **`rpm/`** — the EL9 counterpart of `debian/`:
-  `c4raven-server.spec` mirrors `debian/control` and the maintainer
+- **`packaging/rpm/`** — the EL9 counterpart of `packaging/debian/`:
+  `c4raven-server.spec` mirrors `packaging/debian/control` and the maintainer
   scripts, `build-rpm.sh` mirrors `build-deb.sh` (stage a tree, hand it
   to `rpmbuild`), `configure.sh` mirrors `postinst` step for step, and
   `setup.conf` + `c4raven-setup` stand in for debconf and
@@ -670,14 +670,14 @@ from source. Like c4raven-updater, it always pulls the latest `main`.
   arm64 included, on native runners — nightly; QEMU is deliberately not
   used, because Node and the Erlang JIT don't survive it reliably enough
   for a red/green signal.
-- **`debian/`**, **`tools/build-deb.sh`** — the `.deb` package source.
+- **`packaging/debian/`**, **`tools/build-deb.sh`** — the `.deb` package source.
   `build-deb.sh` stages a package tree and calls `dpkg-deb --build`
   directly (not `dpkg-buildpackage`/debhelper — there's no compilation at
   package-build time, the venv is built by postinst on the target
   machine). `.github/workflows/release.yml` runs it on every `v*` tag push
   and attaches the result to a GitHub Release. Tags are `vX.Y.Z` (e.g.
   `v2.1.3`); keep the same scheme so `dpkg` orders upgrades correctly.
-- **`tools/build-offline.sh`**, **`offline/`** — the offline build (see
+- **`tools/build-offline.sh`**, **`packaging/offline/`** — the offline build (see
   [Offline](#offline-no-internet-on-the-server)). It stages the wheels,
   UI, mediamtx and plugin, then calls `build-deb.sh` with
   `OFFLINE_PAYLOAD` set; the payload lands in
@@ -685,7 +685,7 @@ from source. Like c4raven-updater, it always pulls the latest `main`.
   the same postinst to installing from local files. Offline installs run
   from a plain venv at `/opt/raven/venv` (a symlink into
   `/opt/raven/venvs/`, swapped on upgrade) instead of the git checkout.
-  `offline/` holds the `install.sh` and `README.txt` templates each
+  `packaging/offline/` holds the `install.sh` and `README.txt` templates each
   archive ships with.
 - **`lib/seed_icons.py`** — used by the offline package: loads the bundled
   `iconsets.sqlite` into an empty `icons` table (exit 3 when it already
@@ -694,7 +694,7 @@ from source. Like c4raven-updater, it always pulls the latest `main`.
   APK into the data folder's `packages/`, writes its `packages` row and
   regenerates the `product.infz` indexes. Never downgrades; exit 3 when
   the same or a newer revision is already published.
-- **`nginx_configs/`**, **`mediamtx.yml`**, **`rabbitmq.conf`** — templates
+- **`nginx_configs/`**, **`mediamtx.yml`**, **`lib/rabbitmq.conf`** — templates
   `install.sh` fetches and fills in (`SERVER_CERT_FILE`, `RAVEN_DATA_PLACEHOLDER`, ...)
   at install time. `build-deb.sh` runs the same substitution over the same
   files at build time for the `.deb` (every path they reference is a fixed
@@ -716,7 +716,7 @@ from source. Like c4raven-updater, it always pulls the latest `main`.
 One dependency has gone away: **`pgloader`**. It used to be declared but
 is not invoked anywhere in any C4 Raven repo — it belonged to a
 sqlite-to-postgres migration path this server does not have. It is out
-of `debian/control` and was never carried
+of `packaging/debian/control` and was never carried
 into the RPM. Existing servers are unaffected; `sudo apt remove
 pgloader` if you want the disk back.
 

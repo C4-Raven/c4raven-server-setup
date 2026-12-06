@@ -2,7 +2,7 @@
 # c4raven-server: the whole post-install configuration, for Enterprise Linux 9
 # (Rocky / AlmaLinux / RHEL), x86_64 and aarch64.
 #
-# This is the RPM's answer to debian/c4raven-server.postinst and it mirrors it
+# This is the RPM's answer to packaging/debian/c4raven-server.postinst and it mirrors it
 # step for step. It is NOT inlined into the %post scriptlet on purpose:
 #
 #   * %post has no debconf, so the interactive answers the .deb collects before
@@ -16,7 +16,7 @@
 # number of times.
 set -euo pipefail
 
-# The online installer (online/install-el9.sh) sets this for its `dnf install`
+# The online installer (packaging/online/install-el9.sh) sets this for its `dnf install`
 # and then runs c4raven-setup itself: dnf hides a scriptlet's output until it
 # ends, and this takes ten minutes.
 if [ "${RAVEN_SETUP_DEFER:-}" = 1 ]; then
@@ -853,8 +853,8 @@ if [ "${RAVEN_OPEN_FIREWALL,,}" = "true" ]; then
   # FW_ASKED_PORTS: see firewall_select in lib/distro.sh. 8087/udp is never
   # opened.
   #
-  # KEEP IN STEP with the removal list in rpm/c4raven-server.spec's %postun and
-  # the comment on RAVEN_OPEN_FIREWALL in rpm/setup.conf.
+  # KEEP IN STEP with the removal list in packaging/rpm/c4raven-server.spec's %postun and
+  # the comment on RAVEN_OPEN_FIREWALL in packaging/rpm/setup.conf.
   # No secrets file yet (it is written further down): the first run, which
   # opens every port. Later runs (each dnf upgrade) never reopen one an
   # admin closed.
@@ -908,7 +908,7 @@ if [ -n "$DOMAIN" ]; then
   # The lineage is certbot's to name (live/<domain>-0001 after a re-issue with
   # a changed domain set), so ask it, falling back to live/<domain>; and an
   # expired certificate is no better than none.
-  # KEEP IN STEP with install.sh and debian/c4raven-server.postinst.
+  # KEEP IN STEP with install.sh and packaging/debian/c4raven-server.postinst.
   LE_DIR="/etc/letsencrypt/live/$DOMAIN"
   LE_CERT=$(certbot certificates -d "$DOMAIN" 2>/dev/null \
             | sed -n 's/^[[:space:]]*Certificate Path:[[:space:]]*//p' | sed -n 1p || true)

@@ -8,7 +8,7 @@
 #   tests/run-matrix.sh --keep                           # leave containers up to poke at
 #   tests/run-matrix.sh --reboot-check                   # also restart and re-verify
 #
-# A cell whose inputs do not exist yet (lib/distro.sh, rpm/build-rpm.sh, an
+# A cell whose inputs do not exist yet (lib/distro.sh, packaging/rpm/build-rpm.sh, an
 # offline bundle, credentials for the private repos) is SKIPPED with the
 # reason printed, never failed. Only a real regression goes red.
 #

@@ -30,7 +30,7 @@ trap 'rm -rf "$TMP"' EXIT
 # the backend is at once it is updated (see setup_raw_for_release), not master.
 REPO_RAW_BASE=https://raw.githubusercontent.com/C4-Raven/c4raven-server-setup
 REPO_RAW="$REPO_RAW_BASE/master"
-# colors.sh's four lines, here rather than downloaded and sourced.
+# lib/colors.sh's four lines, here rather than downloaded and sourced.
 YELLOW=$(tput setaf 3 2>/dev/null || true)
 GREEN=$(tput setaf 2 2>/dev/null || true)
 RED=$(tput setaf 1 2>/dev/null || true)

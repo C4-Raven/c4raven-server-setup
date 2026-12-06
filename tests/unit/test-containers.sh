@@ -1,5 +1,5 @@
 #!/bin/bash
-# Unit tests for docker/: engine detection, run-server.sh's engine command
+# Unit tests for packaging/docker/: engine detection, run-server.sh's engine command
 # lines, and static checks on the Dockerfile and compose file. docker and
 # podman are stubs on PATH; nothing is built or started.
 set -uo pipefail
@@ -8,7 +8,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=tests/lib/assert.sh
 . "$HERE/../lib/assert.sh"
 harness_paths
-D="$REPO_DIR/docker"
+D="$REPO_DIR/packaging/docker"
 
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT

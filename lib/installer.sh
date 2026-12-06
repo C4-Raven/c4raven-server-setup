@@ -223,7 +223,7 @@ ih_require_systemd() {
 # started. Returns 0 when the name resolves (now), 1 when it could not fix
 # it (having said why); callers treat that as a warning.
 #
-# KEEP IN STEP with the copy in offline/install.sh, which runs before this
+# KEEP IN STEP with the copy in packaging/offline/install.sh, which runs before this
 # file is on disk.
 # Tests: IH_ROOT re-roots /etc/hosts, IH_HOSTNAME and IH_GETENT stand in for
 # the hostname and getent.

@@ -9,7 +9,7 @@
 #                        [--skip-login] [--quiet]
 #
 # Every assertion below is derived from what install.sh and
-# debian/c4raven-server.postinst actually do, in the same order they do it.
+# packaging/debian/c4raven-server.postinst actually do, in the same order they do it.
 # "It installed" is not an assertion: a .deb whose postinst exits 0 while
 # raven crash-loops is the failure mode this file exists to catch, which is
 # why the service checks look at NRestarts and not just is-active.
@@ -287,7 +287,7 @@ want_port() {
   esac
 }
 # This list is the fourth place the port facts are written down (after
-# install.sh's and rpm/configure.sh's firewall lists and lib/distro.sh's
+# install.sh's and packaging/rpm/configure.sh's firewall lists and lib/distro.sh's
 # SELinux list) and it has drifted twice. Every listener the firewall opens
 # belongs here: a port that is firewalled open but not actually bound is a
 # silent half-install. `ss -lntuH` above covers UDP as well as TCP.
@@ -479,7 +479,7 @@ if [ "$ext" = postgis ]; then
   pass "postgis extension installed in '$DB_NAME'"
 elif [ "${DISTRO_FAMILY:-}" = rhel ]; then
   # EL9 ships no PostGIS outside PGDG, so every EL install path installs it
-  # best-effort and carries on without it (install.sh, rpm/configure.sh, the
+  # best-effort and carries on without it (install.sh, packaging/rpm/configure.sh, the
   # spec's weak dependency, docs/rocky-el9.md). Hard-failing here would make
   # every Rocky cell red by design and hide the real regressions.
   softfail "postgis extension installed in '$DB_NAME'" \

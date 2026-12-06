@@ -74,7 +74,7 @@ detect_distro() {
   #
   # Caveat for callers: this *does* dump os-release's own variables (NAME,
   # VERSION, ID, CPE_NAME, HOME_URL, ...) into the caller's scope. Nothing in
-  # install.sh or rpm/configure.sh uses those names today, but don't start.
+  # install.sh or packaging/rpm/configure.sh uses those names today, but don't start.
   if [ -r /etc/os-release ]; then
     # shellcheck source=/dev/null
     . /etc/os-release
@@ -98,7 +98,7 @@ detect_distro() {
   # '~*linux_$ARCH_MTX'`, so a wrong answer here downloads a binary that
   # unpacks cleanly and then dies with "Exec format error" the first time
   # mediamtx.service starts. This is the same mapping, with the same two
-  # rules, as debian/c4raven-server.postinst:
+  # rules, as packaging/debian/c4raven-server.postinst:
   #
   #   1. Ask dpkg when dpkg is there. A 32-bit armhf userland on a 64-bit
   #      kernel -- the stock Raspberry Pi OS layout -- has `uname -m` report
@@ -110,7 +110,7 @@ detect_distro() {
   #      them, so say so now rather than at first boot. Reported by returning
   #      non-zero at the end of this function, once every other variable has
   #      been set -- callers that only want the nginx/pkg layout (see
-  #      rpm/configure.sh, which runs `detect_distro || true`) still get it.
+  #      packaging/rpm/configure.sh, which runs `detect_distro || true`) still get it.
   local _dpkg_arch="" _arch_bad=""
   if command -v dpkg >/dev/null 2>&1; then
     _dpkg_arch=$(dpkg --print-architecture 2>/dev/null) || _dpkg_arch=""
@@ -713,10 +713,10 @@ stack_packages_optional() {
 # `dnf install ffmpeg` on an EPEL-only box fails. RPM Fusion is the only source
 # of the full ffmpeg and is deliberately not used -- the server's single
 # ffmpeg call is a `-c:v copy -f rtsp` remux, which needs no patent-encumbered
-# codec. (rpm/c4raven-server.spec says `Recommends: ffmpeg-free` for the same
+# codec. (packaging/rpm/c4raven-server.spec says `Recommends: ffmpeg-free` for the same
 # reason. Don't "fix" either back to a bare `ffmpeg`.)
 #
-# rpm/c4raven-el9-repos.sh is the single source of truth for which repo each
+# packaging/rpm/c4raven-el9-repos.sh is the single source of truth for which repo each
 # one comes from and for the aarch64 erlang caveat; reuse it rather than
 # duplicating the baseurls here.
 # ---------------------------------------------------------------------------
@@ -749,7 +749,7 @@ setup_extra_repos() {
   # repodata for both arches). Without this file `pkg_install $(stack_packages)`
   # dies on "No match for argument: rabbitmq-server" with nothing to say why.
   #
-  # A mirror of the [rabbitmq-server] stanza in rpm/c4raven-el9-repos.sh, which
+  # A mirror of the [rabbitmq-server] stanza in packaging/rpm/c4raven-el9-repos.sh, which
   # stays the source of truth -- keep the two in step. Only the noarch server
   # repo is duplicated: it is the one install.sh cannot proceed without, it is
   # noarch so one URL serves both arches, and erlang comes from EPEL (26.2.5,
@@ -781,7 +781,7 @@ EOF
 
 # el_rabbitmq_key -- $EL_RPM_GPG_DIR/RPM-GPG-KEY-rabbitmq-server, the key
 # that signs rabbitmq.com's el/9 repository, checked against its fingerprint
-# (the same key as rpm/keys/RPM-GPG-KEY-rabbitmq-server).
+# (the same key as packaging/rpm/keys/RPM-GPG-KEY-rabbitmq-server).
 EL_RPM_GPG_DIR="${EL_RPM_GPG_DIR:-/etc/pki/rpm-gpg}"
 EL_RABBITMQ_KEY_URL="https://github.com/rabbitmq/signing-keys/releases/download/3.0/cloudsmith.rabbitmq-server.9F4587F226208342.key"
 EL_RABBITMQ_KEY_FPR=C072C9604725BAA218E1F2479F4587F226208342

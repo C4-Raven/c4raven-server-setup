@@ -9,7 +9,7 @@
 # certificate with TAK's own makeCert.sh: the raven-admin client cert (it
 # stays listed in TAK). The web UI keeps Raven's own self-signed certificate.
 #
-# Same shape as rpm/configure.sh (answers from /etc/c4raven-tak/setup.conf or
+# Same shape as packaging/rpm/configure.sh (answers from /etc/c4raven-tak/setup.conf or
 # the environment, safe to re-run with `c4raven-tak-setup`), with these
 # differences:
 #   * stops before changing anything if TAK Server is not installed here
@@ -61,7 +61,7 @@ is_true() {
 }
 
 # ---------------------------------------------------------------------------
-# Answers: environment > setup.conf > default (same as rpm/configure.sh)
+# Answers: environment > setup.conf > default (same as packaging/rpm/configure.sh)
 # ---------------------------------------------------------------------------
 load_answers() {
   local _env_answers="" _v
@@ -402,7 +402,7 @@ EOF
   ih_app_account "$APP_USER" "$APP_HOME" || { echo "Could not set up the '$APP_USER' account and its folder $APP_HOME." >&2; exit 1; }
   run_as_app "mkdir -p '$DATA_DIR/logs'"
 
-  # --- 3. Backend (same as rpm/configure.sh) -----------------------------
+  # --- 3. Backend (same as packaging/rpm/configure.sh) -----------------------------
   echo "Installing the Raven backend..."
   install_backend
   raven_exec "flask raven generate-config"
@@ -549,7 +549,7 @@ raven_exec() {
   fi
 }
 
-# KEEP IN STEP with the backend step of rpm/configure.sh.
+# KEEP IN STEP with the backend step of packaging/rpm/configure.sh.
 install_backend() {
   if offline; then
     local pytag wheels new_venv pip
@@ -668,7 +668,7 @@ setup_tak_certs() {
     || { echo "Could not create the web UI's certificate (see above)." >&2; exit 1; }
 }
 
-# KEEP IN STEP with the mediamtx step of rpm/configure.sh.
+# KEEP IN STEP with the mediamtx step of packaging/rpm/configure.sh.
 install_mediamtx() {
   local public_host="$1" arch tarball yml="$DATA_DIR/mediamtx/mediamtx.yml"
   echo "Installing mediamtx..."
@@ -709,7 +709,7 @@ configure_nginx() {
   elif ! grep -qF "$NGINX_STREAMS_DIR/" "$NGINX_CONF"; then
     echo "WARNING: $NGINX_CONF has a stream{} block without $NGINX_STREAMS_DIR/*.conf; RTSPS/RTMPS will not be served." >&2
   fi
-  # EL's stock port-80 default server (see rpm/configure.sh).
+  # EL's stock port-80 default server (see packaging/rpm/configure.sh).
   local rc=0
   "$RAVEN_PYTHON" "$PKGDATA/nginx_default_server.py" --disable "$NGINX_CONF" --backup-suffix .c4raven.bak || rc=$?
   if [ "$rc" = 0 ] && ! nginx -t >/dev/null 2>&1; then
@@ -818,7 +818,7 @@ run_certbot() {
   systemctl enable --now certbot-renew.timer || true
 }
 
-# KEEP IN STEP with the frontend step of rpm/configure.sh.
+# KEEP IN STEP with the frontend step of packaging/rpm/configure.sh.
 install_frontend() {
   if offline; then
     echo "Deploying the bundled C4 Raven UI..."

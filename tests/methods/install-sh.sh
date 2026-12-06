@@ -29,7 +29,7 @@ esac
 
 # --- point the installer at this working tree ------------------------------
 # install.sh hardcodes REPO_RAW to the master branch on raw.githubusercontent
-# and curls colors.sh, mediamtx.yml, rabbitmq.conf, seed_admin.py and the
+# and curls lib/colors.sh, mediamtx.yml, lib/rabbitmq.conf, seed_admin.py and the
 # nginx templates from it. Left alone, a PR build would silently test
 # master's copies of all of those, which is worse than not testing at all.
 # curl speaks file://, so rewriting the one assignment is enough.

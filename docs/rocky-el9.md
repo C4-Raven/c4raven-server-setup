@@ -66,7 +66,7 @@ PostGIS suggests and nothing here uses.
 
 ```
 PKG_VERSION=2.5.24 tools/build-online-el9.sh      # build/c4raven-server-online_2.5.24_el9.tar.gz
-PKG_VERSION=2.5.24 rpm/build-rpm.sh               # only the RPM
+PKG_VERSION=2.5.24 packaging/rpm/build-rpm.sh               # only the RPM
 ```
 
 `UPDATER_SRC=/path/to/c4raven-updater` packs that checkout's commit instead of

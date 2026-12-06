@@ -1,7 +1,7 @@
-# c4raven-server.spec -- the Enterprise Linux 9 counterpart of debian/control
-# and debian/c4raven-server.{postinst,prerm,postrm}.
+# c4raven-server.spec -- the Enterprise Linux 9 counterpart of packaging/debian/control
+# and packaging/debian/c4raven-server.{postinst,prerm,postrm}.
 #
-# Built by rpm/build-rpm.sh, which stages a package tree exactly the way
+# Built by packaging/rpm/build-rpm.sh, which stages a package tree exactly the way
 # build-deb.sh does and hands it to rpmbuild as Source0. There is no
 # compilation at package-build time: the backend's venv is built on the *target*
 # machine by %post, matching install.sh and the .deb.
@@ -47,7 +47,7 @@ BuildArch:      noarch
 %endif
 
 # --- hard runtime requirements --------------------------------------------
-# Translated from debian/control. Package name differences are flagged inline.
+# Translated from packaging/debian/control. Package name differences are flagged inline.
 Requires:       bash
 Requires:       coreutils
 Requires:       util-linux
@@ -97,7 +97,7 @@ Requires:       python3-certbot-nginx
 Recommends:     python3-certbot-nginx
 %endif
 # Third-party: yum1.rabbitmq.com / yum2.rabbitmq.com (noarch), plus erlang from
-# EPEL 9. See rpm/c4raven-el9-repos.sh -- the repo must exist before dnf can
+# EPEL 9. See packaging/rpm/c4raven-el9-repos.sh -- the repo must exist before dnf can
 # resolve this, which is why it can't be shipped inside the package.
 Requires:       rabbitmq-server
 
@@ -129,7 +129,7 @@ Requires:       policycoreutils-python-utils
 # firewalld for the port openings; guarded in the setup so the package still
 # installs in a container without it.
 Recommends:     firewalld
-# `pgloader` from debian/control is a dead dependency and is deliberately not
+# `pgloader` from packaging/debian/control is a dead dependency and is deliberately not
 # carried over.
 
 Requires(post):   systemd
@@ -218,7 +218,7 @@ fi
 #
 # Unlike dpkg there is no ordering hazard here: rpm runs %preun before removing
 # the unit files, so `systemctl disable` can still clean up the wants/ symlinks
-# (the exact problem debian/c4raven-server.prerm exists to work around).
+# (the exact problem packaging/debian/c4raven-server.prerm exists to work around).
 if [ $1 -eq 0 ]; then
     systemctl stop raven cot_parser eud_handler eud_handler_ssl mediamtx >/dev/null 2>&1 || true
     systemctl disable raven cot_parser eud_handler eud_handler_ssl mediamtx >/dev/null 2>&1 || true

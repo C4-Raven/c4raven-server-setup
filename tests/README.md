@@ -34,11 +34,11 @@ Exit codes are autotools' convention: `0` pass, `1` fail, **`77` skip**.
 ## Tier 1 — `tests/lint.sh`
 
 `bash -n`/`sh -n` and shellcheck (severity ≥ warning, `-x`, `-e SC1091`) over
-every shell script in the repo — including the `debian/` maintainer scripts
+every shell script in the repo — including the `packaging/debian/` maintainer scripts
 and the generated offline installer, which carry no `.sh` suffix and are the
 ones most often missed. Plus `py_compile`, a YAML parse of the workflows,
 `systemd-analyze verify` on the shipped units, `rpmspec --parse` on
-`rpm/*.spec`, and a sweep for unsubstituted `RAVEN_DATA_PLACEHOLDER` / `SERVER_CERT_FILE`
+`packaging/rpm/*.spec`, and a sweep for unsubstituted `RAVEN_DATA_PLACEHOLDER` / `SERVER_CERT_FILE`
 / `CA_CERT_FILE` placeholders outside the templates meant to have them.
 
 **Proves:** nothing is syntactically broken, and no template shipped
@@ -94,7 +94,7 @@ already happened at least once.
   anything is staged under `build/`. The `arch` line's exact format is
   round-tripped through `build-deb.sh`'s real awk expression, because the
   writer and the reader are 400 lines apart in two files.
-- **`debian/control`'s trailing Description paragraph stays last.** This is
+- **`packaging/debian/control`'s trailing Description paragraph stays last.** This is
   an unguarded ordering coupling: `build-deb.sh`'s offline rewrite drops
   *everything* from the `" Building the UI needs"` marker to EOF. Its own
   `END` block catches the marker being reworded away, and tier 1 catches it
@@ -104,7 +104,7 @@ already happened at least once.
   reads the marker out of `build-deb.sh` (so changing one side only is what
   fails), asserts no control field follows it, then extracts and runs
   `build-deb.sh`'s **actual** awk program — not a copy that could drift —
-  over `debian/control`, checking both the success path and that the `END`
+  over `packaging/debian/control`, checking both the success path and that the `END`
   guard still fires when the marker is gone.
 
 **Proves:** the refusals still fire, and the two sides of each contract still

@@ -5,15 +5,15 @@
 #
 #   PKG_VERSION=2.5.24 tools/build-online-el9.sh
 #
-# Inside: the noarch RPM (rpm/build-rpm.sh), the repository setup, install.sh
-# (online/install-el9.sh), a README and the updater. The customer's server
+# Inside: the noarch RPM (packaging/rpm/build-rpm.sh), the repository setup, install.sh
+# (packaging/online/install-el9.sh), a README and the updater. The customer's server
 # downloads the backend and UI source from the public GitHub repositories and
 # builds them; nothing here holds a credential.
 #
 # UPDATER_SRC  c4raven-updater checkout (its HEAD commit is packed) or a plain
 #              folder (packed as it is). Default: a fresh clone of its master.
 # OUT_DIR      where the download goes. Default: build/
-# SERVER_SHA, UI_SHA, as for rpm/build-rpm.sh. Default: the v<version> tag when
+# SERVER_SHA, UI_SHA, as for packaging/rpm/build-rpm.sh. Default: the v<version> tag when
 #              it exists, otherwise main.
 #
 # Needs rpmbuild. Without it (Ubuntu: apt install rpm) but with
@@ -64,7 +64,7 @@ fi
 rpm_path="build/rpm/RPMS/noarch/c4raven-server-$PKG_VERSION-1.el9.noarch.rpm"
 rm -f "$HERE/$rpm_path"
 if command -v rpmbuild >/dev/null 2>&1; then
-  "$HERE/rpm/build-rpm.sh"
+  "$HERE/packaging/rpm/build-rpm.sh"
 elif [ -f "$HERE/lib/el9_sandbox.sh" ] && command -v bwrap >/dev/null 2>&1; then
   # shellcheck source=/dev/null
   . "$HERE/lib/el9_sandbox.sh"
@@ -72,18 +72,18 @@ elif [ -f "$HERE/lib/el9_sandbox.sh" ] && command -v bwrap >/dev/null 2>&1; then
   [ -d "$sandbox" ] || el9_rootfs "$sandbox" "$HERE/build"
   el9_run "$sandbox" --bind "$HERE" /mnt \
     --setenv PKG_VERSION "$PKG_VERSION" --setenv SERVER_SHA "$SERVER_SHA" --setenv UI_SHA "$UI_SHA" -- \
-    bash -c 'command -v rpmbuild >/dev/null || dnf -y -q install rpm-build; /mnt/rpm/build-rpm.sh'
+    bash -c 'command -v rpmbuild >/dev/null || dnf -y -q install rpm-build; /mnt/packaging/rpm/build-rpm.sh'
 else
   die "rpmbuild not found. Ubuntu/Debian: apt install rpm. Rocky: dnf install rpm-build"
 fi
-[ -f "$HERE/$rpm_path" ] || die "rpm/build-rpm.sh did not produce $rpm_path"
+[ -f "$HERE/$rpm_path" ] || die "packaging/rpm/build-rpm.sh did not produce $rpm_path"
 cp "$HERE/$rpm_path" "$D/"
 
 # --- the rest ---
-install -m 755 "$HERE/rpm/c4raven-el9-repos.sh" "$D/"
+install -m 755 "$HERE/packaging/rpm/c4raven-el9-repos.sh" "$D/"
 cp "$HERE/LICENSE" "$HERE/NOTICE" "$D/"
-sed "s/@VERSION@/$PKG_VERSION/g" "$HERE/online/install-el9.sh" > "$D/install.sh"
-sed "s/@VERSION@/$PKG_VERSION/g" "$HERE/online/README.txt" > "$D/README.txt"
+sed "s/@VERSION@/$PKG_VERSION/g" "$HERE/packaging/online/install-el9.sh" > "$D/install.sh"
+sed "s/@VERSION@/$PKG_VERSION/g" "$HERE/packaging/online/README.txt" > "$D/README.txt"
 chmod 755 "$D/install.sh"
 chmod -R u=rwX,go=rX "$D"
 

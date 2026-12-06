@@ -3,7 +3,7 @@
 # TAK.gov TAK Server, which keeps its users, certificates, groups and policy
 # (docs/tak-server-mode.md).
 #
-# Built by `FLAVOR=tak rpm/build-rpm.sh`, which stages the package tree the
+# Built by `FLAVOR=tak packaging/rpm/build-rpm.sh`, which stages the package tree the
 # same way it does for c4raven-server.spec and hands it over as Source0.
 # Nothing is compiled at package-build time; the backend's venv is built on
 # the target by the setup script (%%posttrans -> configure-tak.sh).
@@ -91,7 +91,7 @@ Recommends:     npm
 %endif
 Requires:       nginx
 Requires:       nginx-mod-stream
-# rabbitmq-server: Team RabbitMQ's repo plus erlang (see rpm/c4raven-el9-repos.sh).
+# rabbitmq-server: Team RabbitMQ's repo plus erlang (see packaging/rpm/c4raven-el9-repos.sh).
 Requires:       rabbitmq-server
 # semanage / semodule for the raven-tak module and the port labels.
 Requires:       policycoreutils

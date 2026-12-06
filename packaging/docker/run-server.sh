@@ -19,7 +19,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=docker/engine.sh
+# shellcheck source=packaging/docker/engine.sh
 . "$HERE/engine.sh"
 IMAGE="${RAVEN_IMAGE:-localhost/c4raven-server:latest}"
 NAME="${RAVEN_CONTAINER:-c4raven}"
@@ -45,7 +45,7 @@ if [ -n "${1:-}" ]; then
   "$ENGINE" load -i "$1"
 fi
 if ! "$ENGINE" image inspect "$IMAGE" >/dev/null 2>&1; then
-  echo "error: no image $IMAGE here. Build it with docker/build-server-image.sh, or give the image file: $0 IMAGE.tar.gz" >&2
+  echo "error: no image $IMAGE here. Build it with packaging/docker/build-server-image.sh, or give the image file: $0 IMAGE.tar.gz" >&2
   exit 1
 fi
 

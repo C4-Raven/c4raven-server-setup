@@ -4,7 +4,7 @@
 #   tak     "Raven on TAK Server" (docs/tak-server-mode.md): one image, several
 #           roles, run by docker-compose.tak.yml next to TAK's own containers
 #
-# Built by docker/build-server-image.sh and docker/build-tak-image.sh, with
+# Built by packaging/docker/build-server-image.sh and packaging/docker/build-tak-image.sh, with
 # docker or podman, which put c4raven-server and c4raven-ui (at pinned
 # commits) and the setup files into the build context:
 #
@@ -89,8 +89,8 @@ COPY --from=ui /src/c4raven-ui/dist/ /var/www/html/raven/
 COPY c4raven-ui/ /usr/share/c4raven-ui-source/
 COPY --from=mediamtx /opt/mediamtx /opt/raven/mediamtx
 COPY setup/ /usr/share/c4raven-setup/
-COPY setup/docker/nginx.conf /etc/nginx/nginx.conf
-RUN cp /usr/share/c4raven-setup/rpm/proxy_params /etc/nginx/proxy_params
+COPY setup/packaging/docker/nginx.conf /etc/nginx/nginx.conf
+RUN cp /usr/share/c4raven-setup/packaging/rpm/proxy_params /etc/nginx/proxy_params
 
 ENV RAVEN_FEDHUB_ENABLE=False \
     RAVEN_MEDIAMTX_ENABLE=True \
@@ -113,10 +113,10 @@ RUN groupadd --system --gid 991 postgres \
  && apt-get install -y --no-install-recommends postgresql rabbitmq-server \
  && rm -rf /var/lib/apt/lists/* /var/lib/rabbitmq/.erlang.cookie /var/lib/rabbitmq/mnesia \
       /etc/ssl/private/ssl-cert-snakeoil.key /etc/ssl/certs/ssl-cert-snakeoil.pem \
- && cp /usr/share/c4raven-setup/docker/rabbitmq_enabled_plugins /etc/rabbitmq/enabled_plugins \
- && cp /usr/share/c4raven-setup/rabbitmq.conf /etc/rabbitmq/rabbitmq.conf \
+ && cp /usr/share/c4raven-setup/packaging/docker/rabbitmq_enabled_plugins /etc/rabbitmq/enabled_plugins \
+ && cp /usr/share/c4raven-setup/lib/rabbitmq.conf /etc/rabbitmq/rabbitmq.conf \
  && echo 'deprecated_features.permit.transient_nonexcl_queues = true' >> /etc/rabbitmq/rabbitmq.conf \
- && install -m 755 /usr/share/c4raven-setup/docker/c4raven-server-entrypoint.sh /usr/local/bin/c4raven-server-entrypoint
+ && install -m 755 /usr/share/c4raven-setup/packaging/docker/c4raven-server-entrypoint.sh /usr/local/bin/c4raven-server-entrypoint
 ENV RAVEN_DATA_FOLDER=/data/raven
 VOLUME ["/data"]
 ENTRYPOINT ["/usr/local/bin/c4raven-server-entrypoint"]
@@ -128,7 +128,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends openjdk-17-jre-headless \
  && rm -rf /var/lib/apt/lists/* \
  && mkdir -p /run/raven-tak-helper /var/lib/raven-tak-helper \
- && install -m 755 /usr/share/c4raven-setup/docker/c4raven-tak-entrypoint.sh /usr/local/bin/c4raven-tak-entrypoint
+ && install -m 755 /usr/share/c4raven-setup/packaging/docker/c4raven-tak-entrypoint.sh /usr/local/bin/c4raven-tak-entrypoint
 ENV RAVEN_DATA_FOLDER=/opt/raven/data \
     RAVEN_TAK_SERVER_MODE=True
 VOLUME ["/opt/raven/data"]

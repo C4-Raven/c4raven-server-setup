@@ -97,7 +97,7 @@ on_el9() {
 
   log "Building the RPM"
   SERVER_SHA=$(awk '$1=="server" {print $2}' "$PAYLOAD/MANIFEST") UI_SHA=$(awk '$1=="ui" {print $2}' "$PAYLOAD/MANIFEST") \
-    OFFLINE_PAYLOAD="$PAYLOAD" "$HERE/rpm/build-rpm.sh" > "$W/rpm.log" 2>&1 \
+    OFFLINE_PAYLOAD="$PAYLOAD" "$HERE/packaging/rpm/build-rpm.sh" > "$W/rpm.log" 2>&1 \
     || { tail -30 "$W/rpm.log" >&2; die "build-rpm.sh failed"; }
   RPM=$(ls "$HERE/build/rpm/RPMS/$ARCH/c4raven-server-$PKG_VERSION"-*.rpm)
 
@@ -117,7 +117,7 @@ on_el9() {
     if [ "$ARCH" = x86_64 ]; then
       printf '\n[rabbitmq-erlang]\nname=rabbitmq-erlang\nbaseurl=https://yum1.rabbitmq.com/erlang/el/9/x86_64 https://yum2.rabbitmq.com/erlang/el/9/x86_64\ngpgcheck=0\n'
     else
-      # KEEP IN STEP with rpm/c4raven-el9-repos.sh: EPEL's erlang caps RabbitMQ.
+      # KEEP IN STEP with packaging/rpm/c4raven-el9-repos.sh: EPEL's erlang caps RabbitMQ.
       echo 'excludepkgs=rabbitmq-server-4.3.[3-9]* rabbitmq-server-4.3.[1-9][0-9]* rabbitmq-server-4.[4-9]* rabbitmq-server-[5-9]*'
     fi
   } > "$W/repos.d/build.repo"
@@ -146,7 +146,7 @@ on_el9() {
   p=$(find "$B/repo" -name '*.rpm' -exec rpm -qp --nosignature --qf '%{NAME} %{MODULARITYLABEL}\n' {} + | { grep -v ' (none)$' || true; })
   [ -z "$p" ] || die "these are modular builds, which cannot be installed from a plain repository: $p"
   log "Checking package signatures"
-  bash "$HERE/offline/verify-rpms.sh" "$B/repo" "$HERE/rpm/keys"
+  bash "$HERE/packaging/offline/verify-rpms.sh" "$B/repo" "$HERE/packaging/rpm/keys"
   cp "$RPM" "$B/repo/"
   createrepo_c --quiet "$B/repo"
 
@@ -162,19 +162,19 @@ on_el9() {
   # --- the rest of the bundle ----------------------------------------------
   log "Packing"
   local f
-  sed -e "s/@VERSION@/$PKG_VERSION/g" -e "s/@ARCH@/$ARCH/g" "$HERE/offline/install-el9.sh" > "$B/install.sh"
+  sed -e "s/@VERSION@/$PKG_VERSION/g" -e "s/@ARCH@/$ARCH/g" "$HERE/packaging/offline/install-el9.sh" > "$B/install.sh"
   {
-    for f in "$HERE"/rpm/keys/*; do
+    for f in "$HERE"/packaging/rpm/keys/*; do
       gpg --show-keys --with-colons "$f" 2>/dev/null \
         | awk -F: -v f="${f##*RPM-GPG-KEY-}" '$1=="fpr" && !n++ {printf "  %-16s %s\n", f, $10}'
     done
   } > "$W/fingerprints"
-  [ "$(wc -l < "$W/fingerprints")" = "$(find "$HERE/rpm/keys" -type f | wc -l)" ] || die "could not read the key fingerprints"
+  [ "$(wc -l < "$W/fingerprints")" = "$(find "$HERE/packaging/rpm/keys" -type f | wc -l)" ] || die "could not read the key fingerprints"
   sed -e "/@KEYS@/{r $W/fingerprints" -e 'd}' -e "s/@VERSION@/$PKG_VERSION/g" -e "s/@ARCH@/$ARCH/g" \
-    "$HERE/offline/README-el9.txt" > "$B/README.txt"
-  install -m 755 "$HERE/offline/verify-rpms.sh" "$HERE/offline/c4raven-update" "$B/"
+    "$HERE/packaging/offline/README-el9.txt" > "$B/README.txt"
+  install -m 755 "$HERE/packaging/offline/verify-rpms.sh" "$HERE/packaging/offline/c4raven-update" "$B/"
   chmod 755 "$B/install.sh"
-  cp -r "$HERE/rpm/keys" "$B/keys"
+  cp -r "$HERE/packaging/rpm/keys" "$B/keys"
   cp -r "$PAYLOAD/licenses" "$B/LICENSES"
   cp -r "$W/src/updater" "$B/updater"
   {

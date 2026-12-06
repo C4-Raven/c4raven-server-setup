@@ -63,7 +63,7 @@
 #   tak_write_mode_config CONFIG_YML DATA_DIR PUBLIC_HOST
 #                           RAVEN_TAK_SERVER_MODE=True and the RAVEN_TAK_* keys
 #   tak_render_unit SRC DEST APP_HOME [VENV_BIN]
-#                           a debian/*.service file with this install's paths
+#                           a packaging/debian/*.service file with this install's paths
 #                           (and raven.service without eud_handler)
 #   tak_raven_unit_filter   sed program: raven.service for TAK mode (stdin->stdout)
 #   tak_helper_install SRC  install raven_tak_helper.py root-owned in
@@ -811,7 +811,7 @@ tak_raven_unit_filter() {
       -e '/^Requires=/a Wants=raven-tak-feed.service'
 }
 
-# tak_render_unit SRC DEST APP_HOME [VENV_BIN] -- write SRC (a debian/*
+# tak_render_unit SRC DEST APP_HOME [VENV_BIN] -- write SRC (a packaging/debian/*
 # unit, which uses /opt/raven and /opt/tak) to DEST for this install.
 # VENV_BIN replaces /opt/raven/c4raven-server/.venv/bin (the offline venv).
 tak_render_unit() {

@@ -12,8 +12,8 @@
 # First time, on the host (makes raven-admin with TAK's tools inside TAK's
 # container and writes .env next to this file):
 #
-#     docker/setup-tak-docker.sh
-#     docker compose -f docker/docker-compose.tak.yml --env-file docker/.env up -d
+#     packaging/docker/setup-tak-docker.sh
+#     docker compose -f packaging/docker/docker-compose.tak.yml --env-file packaging/docker/.env up -d
 #
 # With podman: the same, as root, with podman-compose (EPEL 9) in place of
 # "docker compose"; setup-tak-docker.sh prints the commands.
@@ -34,7 +34,7 @@ x-raven: &raven
   network_mode: "service:web"
   depends_on: [web]
   environment: &raven-env
-    RAVEN_TAK_HOST: ${TAK_CONTAINER:?run docker/setup-tak-docker.sh first}
+    RAVEN_TAK_HOST: ${TAK_CONTAINER:?run packaging/docker/setup-tak-docker.sh first}
     RAVEN_PUBLIC_HOST: ${RAVEN_PUBLIC_HOST:?}
     RAVEN_UI_PORT: ${RAVEN_UI_PORT:-443}
     RAVEN_DOMAIN: ${RAVEN_DOMAIN:-}
@@ -118,7 +118,7 @@ services:
     network_mode: "service:web"
     depends_on: [web]
     volumes:
-      - ../rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro,z
+      - ../../lib/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro,z
       - ./rabbitmq_enabled_plugins:/etc/rabbitmq/enabled_plugins:ro,z
       - rabbitmq-data:/var/lib/rabbitmq
 
@@ -140,7 +140,7 @@ networks:
   default: {}
   tak:
     external: true
-    name: ${TAK_NETWORK:?run docker/setup-tak-docker.sh first}
+    name: ${TAK_NETWORK:?run packaging/docker/setup-tak-docker.sh first}
 
 volumes:
   raven-db:

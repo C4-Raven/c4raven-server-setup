@@ -440,7 +440,7 @@ stream {
     # Firewall
     #
     # The same port list, through the same shim, as install.sh and
-    # rpm/configure.sh. All three install paths have to agree: the .deb
+    # packaging/rpm/configure.sh. All three install paths have to agree: the .deb
     # used to open nothing, so on an Ubuntu box whose admin had enabled
     # ufw it came up green in the web UI with every EUD and media port
     # shut and no ATAK client able to connect.
@@ -538,7 +538,7 @@ stream {
       # The lineage is certbot's to name (live/<domain>-0001 after a re-issue
       # with a changed domain set), so ask it, falling back to live/<domain>;
       # and an expired certificate is no better than none.
-      # KEEP IN STEP with install.sh and rpm/configure.sh.
+      # KEEP IN STEP with install.sh and packaging/rpm/configure.sh.
       LE_DIR="/etc/letsencrypt/live/$DOMAIN"
       LE_CERT=$(certbot certificates -d "$DOMAIN" 2>/dev/null \
                 | sed -n 's/^[[:space:]]*Certificate Path:[[:space:]]*//p' | sed -n 1p || true)

@@ -28,7 +28,7 @@ trap 'rm -rf "$INSTALLER_DIR"' EXIT
 cd "$INSTALLER_DIR"
 REPO_RAW="${REPO_RAW:-https://raw.githubusercontent.com/C4-Raven/c4raven-server-setup/master}"
 fetch() { curl -fsSL --retry 5 --retry-delay 3 --retry-connrefused "$@"; }
-fetch "$REPO_RAW/colors.sh" -o colors.sh
+fetch "$REPO_RAW/lib/colors.sh" -o colors.sh
 # shellcheck source=/dev/null
 . ./colors.sh
 for f in distro installer tak; do fetch "$REPO_RAW/lib/$f.sh" -o "$f.sh"; done

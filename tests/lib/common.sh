@@ -59,7 +59,7 @@ repo_shell_scripts() {
       *.sh) [ -f "$f" ] && printf '%s\n' "$f"; continue ;;
       *.py|*.yml|*.yaml|*.md|*.conf|*.service|*.templates|*.deb|*.apk) continue ;;
     esac
-    # debian/* maintainer scripts and offline/install.sh carry no .sh suffix.
+    # packaging/debian/* maintainer scripts and packaging/offline/install.sh carry no .sh suffix.
     [ -f "$f" ] || continue
     case "$(head -c 128 "$f" 2>/dev/null | tr -d '\0')" in
       '#!'*/sh*|'#!'*/bash*|'#!'*env\ sh*|'#!'*env\ bash*) printf '%s\n' "$f" ;;
@@ -114,7 +114,7 @@ ALL_ARCHES="amd64 arm64"
 # install-sh   curl|bash path, online, builds everything on the target
 # deb          build-deb.sh + apt install, online postinst
 # deb-offline  build-offline.sh bundle, no network at install time
-# rpm          rpm/build-rpm.sh + dnf install   (Rocky only)
+# rpm          packaging/rpm/build-rpm.sh + dnf install   (Rocky only)
 # shellcheck disable=SC2034
 ALL_METHODS="install-sh install-sh-netfail install-sh-killed deb deb-offline rpm"
 

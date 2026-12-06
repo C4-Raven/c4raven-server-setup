@@ -212,9 +212,9 @@ t_false "build-offline.sh no longer exports without hashes" -- grep -q -- "--wit
 t_true "build-offline.sh downloads with --require-hashes from the hashed list" \
   grep -q -- '--require-hashes \\$' "$B"
 t_true "  ... the hashed list" grep -q -- '-r "$WORK/requirements-index-hashed.txt"' "$B"
-t_true "docker/Dockerfile installs Poetry from lib/poetry-requirements.txt with --require-hashes" \
-  bash -c 'grep -q "COPY setup/lib/poetry-requirements.txt" "$1" && grep -q -- "--require-hashes --only-binary=:all: --no-deps" "$1"' _ "$REPO_DIR/docker/Dockerfile"
-t_false "docker/Dockerfile no longer pip-installs poetry by version alone" -- grep -q 'pip install --no-cache-dir "poetry==' "$REPO_DIR/docker/Dockerfile"
+t_true "packaging/docker/Dockerfile installs Poetry from lib/poetry-requirements.txt with --require-hashes" \
+  bash -c 'grep -q "COPY setup/lib/poetry-requirements.txt" "$1" && grep -q -- "--require-hashes --only-binary=:all: --no-deps" "$1"' _ "$REPO_DIR/packaging/docker/Dockerfile"
+t_false "packaging/docker/Dockerfile no longer pip-installs poetry by version alone" -- grep -q 'pip install --no-cache-dir "poetry==' "$REPO_DIR/packaging/docker/Dockerfile"
 
 # ===========================================================================
 echo "== the contract between build-offline.sh and build-deb.sh"
@@ -242,24 +242,24 @@ fi
 # ===========================================================================
 echo "== build-rpm.sh guards"
 # ===========================================================================
-if [ ! -f "$REPO_DIR/rpm/build-rpm.sh" ]; then
-  t_ok "build-rpm.sh guards SKIPPED -- rpm/build-rpm.sh does not exist yet"
+if [ ! -f "$REPO_DIR/packaging/rpm/build-rpm.sh" ]; then
+  t_ok "build-rpm.sh guards SKIPPED -- packaging/rpm/build-rpm.sh does not exist yet"
 else
   # RPM reserves '-' as the Version-Release separator, so a version like
   # 2.2.3-rc1 produces a package that cannot be upgraded past.
-  r=$(run_guard rpm/build-rpm.sh "PKG_VERSION=2.2.3-rc1")
+  r=$(run_guard packaging/rpm/build-rpm.sh "PKG_VERSION=2.2.3-rc1")
   t_ne "$(guard_rc "$r")" "0" "build-rpm.sh refuses a PKG_VERSION containing '-'"
   t_has "$(guard_out "$r")" "-" "...with an explanation"
 
-  r=$(run_guard rpm/build-rpm.sh "PKG_VERSION=")
+  r=$(run_guard packaging/rpm/build-rpm.sh "PKG_VERSION=")
   t_ne "$(guard_rc "$r")" "0" "build-rpm.sh refuses an empty PKG_VERSION"
 fi
 
 # ===========================================================================
-echo "== the RPM spec and debian/control describe the same package"
+echo "== the RPM spec and packaging/debian/control describe the same package"
 # ===========================================================================
-SPEC="$REPO_DIR/rpm/c4raven-server.spec"
-CTRL="$REPO_DIR/debian/control"
+SPEC="$REPO_DIR/packaging/rpm/c4raven-server.spec"
+CTRL="$REPO_DIR/packaging/debian/control"
 if [ -f "$SPEC" ] && [ -f "$CTRL" ]; then
   t_eq "$(awk -F': *' '/^Name:/{print $2; exit}' "$SPEC")" \
        "$(awk -F': *' '/^Package:/{print $2; exit}' "$CTRL")" \
@@ -269,14 +269,14 @@ if [ -f "$SPEC" ] && [ -f "$CTRL" ]; then
   # runtime bug rather than a packaging omission.
   for u in raven cot_parser eud_handler eud_handler_ssl mediamtx; do
     t_has "$(cat "$SPEC")" "$u.service" "the spec references $u.service"
-    [ -f "$REPO_DIR/debian/$u.service" ] \
-      && t_ok "debian/$u.service exists" \
-      || t_no "debian/$u.service exists"
+    [ -f "$REPO_DIR/packaging/debian/$u.service" ] \
+      && t_ok "packaging/debian/$u.service exists" \
+      || t_no "packaging/debian/$u.service exists"
   done
 fi
 
 # ===========================================================================
-echo "== debian/control: the trailing Description paragraph must stay last"
+echo "== packaging/debian/control: the trailing Description paragraph must stay last"
 # ===========================================================================
 # build-deb.sh's offline rewrite drops EVERYTHING from the " Building the UI
 # needs" marker to EOF and appends its own paragraph. That makes the marker's
@@ -288,10 +288,10 @@ echo "== debian/control: the trailing Description paragraph must stay last"
 # a field or paragraph appended AFTER the marker is silently dropped from the
 # offline control file only, so the online .deb keeps it, the offline .deb
 # loses it, and both builds exit 0. That is the case below.
-CTRL="$REPO_DIR/debian/control"
+CTRL="$REPO_DIR/packaging/debian/control"
 DEB="$REPO_DIR/tools/build-deb.sh"
 if [ ! -f "$CTRL" ] || [ ! -f "$DEB" ]; then
-  t_ok "control ordering guard SKIPPED -- debian/control or build-deb.sh is absent"
+  t_ok "control ordering guard SKIPPED -- packaging/debian/control or build-deb.sh is absent"
 else
   # Read the marker out of build-deb.sh rather than hard-coding it here, so
   # that rewording it on one side only is what fails, not this test rotting.
@@ -307,7 +307,7 @@ else
     # and build-deb.sh strips everything above Package: before the awk runs).
     n=$(awk -v m="$MARKER" '/^Package:/{f=1} f && index($0,m)==1 {c++} END{print c+0}' "$CTRL")
     t_eq "$n" "1" \
-         "the marker appears exactly once as a real line in debian/control's binary stanza"
+         "the marker appears exactly once as a real line in packaging/debian/control's binary stanza"
 
     # The binary stanza is all build-deb.sh keeps; a marker above Package:
     # would make the awk drop the entire binary stanza.
@@ -328,7 +328,7 @@ else
     # The marker paragraph really is the LAST paragraph: no further content
     # can be appended below it without tripping one of the two checks above.
     t_eq "$(tail -1 "$CTRL" | cut -c1)" " " \
-         "debian/control's final line is a Description continuation, not a new field"
+         "packaging/debian/control's final line is a Description continuation, not a new field"
   fi
 
   # --- exercise build-deb.sh's actual awk, extracted from the script -------
@@ -346,7 +346,7 @@ else
   else
     out="$WORK/control.out"
     if awk -v arch=arm64 -f "$awkprog" "$binstanza" > "$out" 2>"$WORK/err"; then
-      t_ok "the real rewrite awk succeeds on the current debian/control"
+      t_ok "the real rewrite awk succeeds on the current packaging/debian/control"
       t_has "$(cat "$out")" "Architecture: arm64" "the rewrite stamps the arch it was given"
       t_has "$(cat "$out")" "no internet access" \
             "the rewrite appends the offline paragraph build-deb.sh then greps for"
@@ -361,7 +361,7 @@ else
       t_eq "$(grep -cE '^ (git|build-essential|python3-pip|python3-dev|nodejs)' "$out")" "0" \
            "the rewrite drops every build-time-only dependency"
     else
-      t_no "the real rewrite awk succeeds on the current debian/control" \
+      t_no "the real rewrite awk succeeds on the current packaging/debian/control" \
            "$(head -2 "$WORK/err" | tr '\n' ' ')"
     fi
 
@@ -382,8 +382,8 @@ else
   # filter is silently a no-op and the offline .deb keeps a build-only dep.
   for d in git build-essential python3-pip python3-dev nodejs; do
     grep -qE "^ ${d}[^,]*,\$" "$CTRL" \
-      && t_ok "the Depends filter's '$d' pattern matches a real line in debian/control" \
-      || t_no "the Depends filter's '$d' pattern matches a real line in debian/control" \
+      && t_ok "the Depends filter's '$d' pattern matches a real line in packaging/debian/control" \
+      || t_no "the Depends filter's '$d' pattern matches a real line in packaging/debian/control" \
               "build-deb.sh filters for it; if the spelling changed the filter quietly does nothing"
   done
 fi
@@ -392,13 +392,13 @@ fi
 # default and cot_parser crash-loops on the 541 it gets back. Every install
 # path must re-permit them -- and only on 4+, since 3.12's schema has no such
 # key and the broker would refuse to start on it.
-for f in install.sh rpm/configure.sh debian/c4raven-server.postinst; do
+for f in install.sh packaging/rpm/configure.sh packaging/debian/c4raven-server.postinst; do
   t_true "$f re-permits transient_nonexcl_queues for RabbitMQ 4+" -- \
     grep -q 'deprecated_features.permit.transient_nonexcl_queues = true' "$REPO_DIR/$f"
   t_true "$f gates the permit on RabbitMQ major >= 4" -- \
     grep -q '"$RABBIT_MAJOR" -ge 4' "$REPO_DIR/$f"
 done
-t_hasnt "$(cat "$REPO_DIR/rabbitmq.conf")" "deprecated_features" \
+t_hasnt "$(cat "$REPO_DIR/lib/rabbitmq.conf")" "deprecated_features" \
   "the shared rabbitmq.conf stays loadable by RabbitMQ 3.12 (no deprecated_features key)"
 
 # MediaMTX 1.13 renamed the RTSP server keys and dropped the per-path
@@ -428,13 +428,13 @@ t_true "the bundled source tarballs are written the same way" -- \
 # ===========================================================================
 echo "== EL9 repositories: RabbitMQ's packages and metadata are signature-checked"
 # ===========================================================================
-R="$REPO_DIR/rpm/c4raven-el9-repos.sh"
+R="$REPO_DIR/packaging/rpm/c4raven-el9-repos.sh"
 t_false "c4raven-el9-repos.sh turns no signature check off" -- grep -qE '^(repo_)?gpgcheck=0' "$R"
 for k in server erlang; do
-  # The key the script writes out, byte for byte the one in rpm/keys/ (which
+  # The key the script writes out, byte for byte the one in packaging/rpm/keys/ (which
   # the offline bundle checks every package against).
   sed -n "/RPM-GPG-KEY-rabbitmq-$k\" << 'EOF'\$/,/^EOF\$/p" "$R" | sed '1d;$d' > "$WORK/key-$k"
-  t_true "c4raven-el9-repos.sh writes rpm/keys/RPM-GPG-KEY-rabbitmq-$k" -- cmp -s "$WORK/key-$k" "$REPO_DIR/rpm/keys/RPM-GPG-KEY-rabbitmq-$k"
+  t_true "c4raven-el9-repos.sh writes packaging/rpm/keys/RPM-GPG-KEY-rabbitmq-$k" -- cmp -s "$WORK/key-$k" "$REPO_DIR/packaging/rpm/keys/RPM-GPG-KEY-rabbitmq-$k"
 done
 # Each stanza: gpgcheck=1, repo_gpgcheck=1 and its own key.
 awk '/^\[rabbitmq-/{name=$1} name && /^(repo_gpgcheck|gpgcheck|gpgkey)=/{print name, $0}' "$R" > "$WORK/stanzas"
@@ -443,7 +443,7 @@ for want in "[rabbitmq-server] repo_gpgcheck=1" "[rabbitmq-server] gpgcheck=1" "
   t_true "c4raven-el9-repos.sh: $want" -- grep -qxF "$want" "$WORK/stanzas"
 done
 sed -n "/RPM-GPG-KEY-EPEL-9 << 'EOF'\$/,/^EOF\$/p" "$R" | sed '1d;$d' > "$WORK/key-epel"
-t_true "c4raven-el9-repos.sh writes rpm/keys/RPM-GPG-KEY-EPEL-9 (RHEL)" -- cmp -s "$WORK/key-epel" "$REPO_DIR/rpm/keys/RPM-GPG-KEY-EPEL-9"
+t_true "c4raven-el9-repos.sh writes packaging/rpm/keys/RPM-GPG-KEY-EPEL-9 (RHEL)" -- cmp -s "$WORK/key-epel" "$REPO_DIR/packaging/rpm/keys/RPM-GPG-KEY-EPEL-9"
 t_true "  ... checks the downloaded epel-release with rpm -K and the key id before installing it" -- \
   bash -c 'sed -n "/^if \[ \"\$ID\" = rhel \]; then/,/^else/p" "$1" > "$2"; grep -q "rpm -K \"\$EPEL_RPM\"" "$2" && grep -q 8a3872bf3228467c "$2" && grep -q "dnf -y install dnf-plugins-core \"\$EPEL_RPM\"" "$2"' _ "$R" "$WORK/epel-block"
 t_false "  ... no longer hands dnf the URL" -- grep -qE 'dnf -y install .*\\$' "$WORK/epel-block"
@@ -451,9 +451,9 @@ t_false "lib/distro.sh's fallback repository turns no signature check off" -- gr
 if command -v gpg >/dev/null; then
   fpr() { gpg --homedir "$WORK/gnupg" --batch --show-keys --with-colons "$1" 2>/dev/null | awk -F: '$1=="fpr"{print $10; exit}'; }
   mkdir -m 700 "$WORK/gnupg"
-  t_eq "$(fpr "$REPO_DIR/rpm/keys/RPM-GPG-KEY-rabbitmq-server")" C072C9604725BAA218E1F2479F4587F226208342 "rpm/keys: the rabbitmq-server key is Cloudsmith's 9F4587F226208342"
-  t_eq "$(fpr "$REPO_DIR/rpm/keys/RPM-GPG-KEY-rabbitmq-erlang")" A16A42516F6A691BC1FF5621E495BB49CC4BBE5B "rpm/keys: the rabbitmq-erlang key is Cloudsmith's E495BB49CC4BBE5B"
-  t_eq "$(fpr "$REPO_DIR/rpm/keys/RPM-GPG-KEY-EPEL-9")" FF8AD1344597106ECE813B918A3872BF3228467C "rpm/keys: the EPEL 9 key is Fedora's 8A3872BF3228467C"
+  t_eq "$(fpr "$REPO_DIR/packaging/rpm/keys/RPM-GPG-KEY-rabbitmq-server")" C072C9604725BAA218E1F2479F4587F226208342 "packaging/rpm/keys: the rabbitmq-server key is Cloudsmith's 9F4587F226208342"
+  t_eq "$(fpr "$REPO_DIR/packaging/rpm/keys/RPM-GPG-KEY-rabbitmq-erlang")" A16A42516F6A691BC1FF5621E495BB49CC4BBE5B "packaging/rpm/keys: the rabbitmq-erlang key is Cloudsmith's E495BB49CC4BBE5B"
+  t_eq "$(fpr "$REPO_DIR/packaging/rpm/keys/RPM-GPG-KEY-EPEL-9")" FF8AD1344597106ECE813B918A3872BF3228467C "packaging/rpm/keys: the EPEL 9 key is Fedora's 8A3872BF3228467C"
   t_true "lib/distro.sh pins the same rabbitmq-server fingerprint" -- grep -qx 'EL_RABBITMQ_KEY_FPR=C072C9604725BAA218E1F2479F4587F226208342' "$REPO_DIR/lib/distro.sh"
 fi
 

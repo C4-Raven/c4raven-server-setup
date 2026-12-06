@@ -63,7 +63,7 @@ fetch() {
   curl -fsSL $CURL_RETRY "$@"
 }
 
-fetch "$REPO_RAW/colors.sh" -o "$INSTALLER_DIR/colors.sh"
+fetch "$REPO_RAW/lib/colors.sh" -o "$INSTALLER_DIR/colors.sh"
 # shellcheck source=/dev/null
 . "$INSTALLER_DIR/colors.sh"
 
@@ -108,21 +108,21 @@ fi
 # The backend needs Python 3.11.5+; stop here, before anything is installed.
 ih_python_check "$PYTHON_BIN" || exit 1
 
-# setup_extra_repos prefers rpm/c4raven-el9-repos.sh when it can see it: that
+# setup_extra_repos prefers packaging/rpm/c4raven-el9-repos.sh when it can see it: that
 # script, not this one, is the source of truth for which repository each EL
 # package comes from and for the aarch64 erlang caveat. Same curl-it-down
 # reason as above. Empty (and unused) on Debian.
 EL_REPOS_SCRIPT=""
 if [ "$DISTRO_FAMILY" = rhel ]; then
-  if curl -fsSL "$REPO_RAW/rpm/c4raven-el9-repos.sh" -o "$INSTALLER_DIR/c4raven-el9-repos.sh"; then
+  if curl -fsSL "$REPO_RAW/packaging/rpm/c4raven-el9-repos.sh" -o "$INSTALLER_DIR/c4raven-el9-repos.sh"; then
     EL_REPOS_SCRIPT="$INSTALLER_DIR/c4raven-el9-repos.sh"
   else
     # Don't let this fail quietly. setup_extra_repos' built-in fallback adds
     # EPEL, CRB and the RabbitMQ server repository, but not rabbitmq.com's
     # x86_64 erlang repo or the nodejs module stream that
-    # rpm/c4raven-el9-repos.sh sets up (so rabbitmq-server is capped at 4.3.2
+    # packaging/rpm/c4raven-el9-repos.sh sets up (so rabbitmq-server is capped at 4.3.2
     # by EPEL's erlang) -- say which copy of the repo logic is in use.
-    echo "${RED}Could not fetch rpm/c4raven-el9-repos.sh.${NC}"
+    echo "${RED}Could not fetch packaging/rpm/c4raven-el9-repos.sh.${NC}"
     echo "${YELLOW}Falling back to lib/distro.sh's built-in repository setup (EPEL, CRB,${NC}"
     echo "${YELLOW}RabbitMQ). If a package fails to resolve below, fix your network and re-run.${NC}"
   fi
@@ -627,7 +627,7 @@ step "Creating the certificate authority"
 # it wipes and regenerates certs/raven/ (CertificateAuthority.issue_certificate
 # does an unconditional rmtree), so only run it when there is no server
 # certificate yet -- a re-run must not swap the cert nginx and mediamtx use.
-# Same guard as debian/c4raven-server.postinst and rpm/configure.sh.
+# Same guard as packaging/debian/c4raven-server.postinst and packaging/rpm/configure.sh.
 run_as_app "cd '$APP_HOME/c4raven-server' && $FLASK_ENV poetry run flask raven create-ca"
 if ! sudo test -s "$DATA_DIR/ca/certs/raven/raven.pem" || ! sudo test -s "$DATA_DIR/ca/certs/raven/raven.nopass.key"; then
   run_as_app "cd '$APP_HOME/c4raven-server' && $FLASK_ENV poetry run flask raven issue-server-certificate"
@@ -708,7 +708,7 @@ fi
 # important one: nothing a service runs can gain privileges through a setuid
 # program (sudo, su, ...), so a compromise of a service stays inside the
 # $APP_USER account.
-# KEEP IN STEP with debian/*.service, which the .deb and the RPM ship.
+# KEEP IN STEP with packaging/debian/*.service, which the .deb and the RPM ship.
 SERVICE_HARDENING="NoNewPrivileges=yes
 PrivateTmp=yes
 PrivateDevices=yes
@@ -783,7 +783,7 @@ nginx_disable_default_site || true
 # /socket.io block. Debian's nginx package ships that file; EL's does not,
 # and nginx refuses to load its entire configuration over a missing include.
 if [ ! -f /etc/nginx/proxy_params ]; then
-  fetch "$REPO_RAW/rpm/proxy_params" -o "$INSTALLER_DIR/proxy_params"
+  fetch "$REPO_RAW/packaging/rpm/proxy_params" -o "$INSTALLER_DIR/proxy_params"
   sudo install -m 644 "$INSTALLER_DIR/proxy_params" /etc/nginx/proxy_params
 fi
 
@@ -903,7 +903,7 @@ if [ -n "$DOMAIN" ]; then
   # The lineage is certbot's to name (live/<domain>-0001 after a re-issue
   # with a changed domain set), so ask it, falling back to live/<domain>;
   # and an expired certificate is no better than none.
-  # KEEP IN STEP with debian/c4raven-server.postinst and rpm/configure.sh.
+  # KEEP IN STEP with packaging/debian/c4raven-server.postinst and packaging/rpm/configure.sh.
   LE_DIR="/etc/letsencrypt/live/$DOMAIN"
   LE_CERT=$(sudo certbot certificates -d "$DOMAIN" 2>/dev/null \
             | sed -n 's/^[[:space:]]*Certificate Path:[[:space:]]*//p' | sed -n 1p || true)
@@ -1066,7 +1066,7 @@ if ! sudo env RABBITMQ_PLUGINS_DIR="$RABBIT_PLUGINS_DIR" rabbitmq-plugins enable
   rabbit_diagnostics
   echo "${RED}rabbitmq-plugins could not enable rabbitmq_mqtt / rabbitmq_auth_backend_http (output and diagnostics above).${NC}" >&2; exit 1
 fi
-fetch "$REPO_RAW/rabbitmq.conf" -o "$INSTALLER_DIR/rabbitmq.conf"
+fetch "$REPO_RAW/lib/rabbitmq.conf" -o "$INSTALLER_DIR/rabbitmq.conf"
 sudo install -D -m 644 "$INSTALLER_DIR/rabbitmq.conf" /etc/rabbitmq/rabbitmq.conf
 # RabbitMQ 4.x (EL always gets it from rabbitmq.com; newer Debian/Ubuntu ship
 # it too) refuses transient non-exclusive queues by default -- the ones
@@ -1170,7 +1170,7 @@ done
 
 # nginx only reads ssl_crl (ca.crl) at (re)load and the server runs
 # unprivileged, so root's systemd reloads nginx whenever a certificate
-# revocation rewrites the CRL. Same units as debian/raven-crl-reload.*.
+# revocation rewrites the CRL. Same units as packaging/debian/raven-crl-reload.*.
 sudo tee /etc/systemd/system/raven-crl-reload.path >/dev/null << EOF
 [Unit]
 Description=Reload nginx when the Raven CA's CRL changes (a certificate was revoked)

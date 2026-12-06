@@ -27,8 +27,8 @@ export RAVEN_DATA_FOLDER="$DATA"
 export RABBITMQ_NODENAME=rabbit@localhost RABBITMQ_LOGS=- ERL_EPMD_ADDRESS=127.0.0.1
 export RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS="-kernel inet_dist_use_interface {127,0,0,1}"
 
-# shellcheck source=docker/entrypoint-common.sh
-. "$SHARE/docker/entrypoint-common.sh"
+# shellcheck source=packaging/docker/entrypoint-common.sh
+. "$SHARE/packaging/docker/entrypoint-common.sh"
 # shellcheck source=lib/installer.sh
 . "$SHARE/lib/installer.sh"
 

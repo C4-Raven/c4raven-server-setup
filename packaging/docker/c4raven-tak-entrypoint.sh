@@ -14,7 +14,7 @@
 #              mounted tak/certs, socket /run/raven-tak-helper/helper.sock
 #
 # Settings come from the environment (docker-compose.tak.yml / .env). The
-# raven-admin certificate must already be in DATA/tak (docker/setup-tak-docker.sh
+# raven-admin certificate must already be in DATA/tak (packaging/docker/setup-tak-docker.sh
 # makes it with TAK's own tools); this image never makes TAK certificates
 # on its own except through the helper, on the web UI's request.
 set -euo pipefail
@@ -28,8 +28,8 @@ KEY="$DATA/tak/web.key"
 SRC=/opt/raven/c4raven-server
 UI_PORT="${RAVEN_UI_PORT:-443}"
 
-# shellcheck source=docker/entrypoint-common.sh
-. "$SHARE/docker/entrypoint-common.sh"
+# shellcheck source=packaging/docker/entrypoint-common.sh
+. "$SHARE/packaging/docker/entrypoint-common.sh"
 
 # The settings docker-compose passes, written into config.yml (which
 # otherwise wins over the environment).
@@ -62,7 +62,7 @@ config_sync() {
 web_init() {
   install -d -o raven -g raven "$DATA" "$DATA/logs" "$DATA/mediamtx" "$DATA/mediamtx/recordings"
   if [ ! -s "$DATA/tak/raven-admin.pem" ] || [ ! -s "$DATA/tak/raven-admin.key" ] || [ ! -s "$DATA/tak/tak-ca.pem" ]; then
-    say "$DATA/tak has no raven-admin certificate. Run docker/setup-tak-docker.sh on the host first."
+    say "$DATA/tak has no raven-admin certificate. Run packaging/docker/setup-tak-docker.sh on the host first."
     exit 1
   fi
   cd "$DATA"

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Run by tests/offline-el9.sh inside the test system, with the bundle unpacked in
 # /bundle and no network. No systemd here, so only the packages are installed,
-# then the backend the way rpm/configure.sh installs it.
+# then the backend the way packaging/rpm/configure.sh installs it.
 set -euo pipefail
 ok() { echo "ok - $*"; }
 

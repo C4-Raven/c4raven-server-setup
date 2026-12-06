@@ -1,5 +1,5 @@
 #!/bin/bash
-# Method: rpm/build-rpm.sh, then `dnf install ./c4raven-server-*.rpm`.
+# Method: packaging/rpm/build-rpm.sh, then `dnf install ./c4raven-server-*.rpm`.
 #
 # Runs INSIDE the harness container as root. Env: DISTRO ARCH REPO.
 set -uo pipefail
@@ -15,16 +15,16 @@ esac
 
 cd "$REPO" || exit 1
 
-if [ ! -x "$REPO/rpm/build-rpm.sh" ]; then
-  if [ -e "$REPO/rpm/build-rpm.sh" ]; then
-    echo "SKIP: rpm/build-rpm.sh exists but is not executable (chmod +x it)." >&2
+if [ ! -x "$REPO/packaging/rpm/build-rpm.sh" ]; then
+  if [ -e "$REPO/packaging/rpm/build-rpm.sh" ]; then
+    echo "SKIP: packaging/rpm/build-rpm.sh exists but is not executable (chmod +x it)." >&2
   else
-    echo "SKIP: rpm/build-rpm.sh does not exist yet (workstream: rpm packaging)." >&2
+    echo "SKIP: packaging/rpm/build-rpm.sh does not exist yet (workstream: rpm packaging)." >&2
   fi
   exit "$EXIT_SKIP"
 fi
-if ! ls "$REPO"/rpm/*.spec >/dev/null 2>&1; then
-  echo "SKIP: no rpm/*.spec yet." >&2
+if ! ls "$REPO"/packaging/rpm/*.spec >/dev/null 2>&1; then
+  echo "SKIP: no packaging/rpm/*.spec yet." >&2
   exit "$EXIT_SKIP"
 fi
 
@@ -34,7 +34,7 @@ dnf -y install --setopt=install_weak_deps=False rpm-build rpmdevtools git tar gz
 PKG_VERSION="${PKG_VERSION:-0.0.0}"
 export PKG_VERSION
 say "building the .rpm (PKG_VERSION=$PKG_VERSION)"
-./rpm/build-rpm.sh || exit 1
+./packaging/rpm/build-rpm.sh || exit 1
 
 RPM_ARCH=$(rpm --eval '%{_arch}')
 mapfile -t RPMS < <(find "$REPO" -name 'c4raven-server-*.rpm' -not -name '*.src.rpm' | sort)
@@ -55,8 +55,8 @@ done
 # The package Requires rabbitmq-server, certbot and nginx-mod-stream from
 # EPEL/CRB and rabbitmq.com, which the image deliberately lacks -- set them up
 # the way the docs tell users to, so this exercises that script too.
-say "configuring the EL9 repositories (rpm/c4raven-el9-repos.sh)"
-bash "$REPO/rpm/c4raven-el9-repos.sh" || exit 1
+say "configuring the EL9 repositories (packaging/rpm/c4raven-el9-repos.sh)"
+bash "$REPO/packaging/rpm/c4raven-el9-repos.sh" || exit 1
 
 say "installing the package"
 # -x 'proj-data-*': the per-country PROJ datum grids (~760 MB, 318 MB of it

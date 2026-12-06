@@ -20,7 +20,7 @@
 #                       Signed: both its repositories sign their metadata
 #                       (repomd.xml.asc) and every package with Cloudsmith's
 #                       key for that repository, so gpgcheck and repo_gpgcheck
-#                       are on, with the keys below (also in rpm/keys/).
+#                       are on, with the keys below (also in packaging/rpm/keys/).
 #
 # NOT used, deliberately:
 #   PGDG (yum.postgresql.org) -- AppStream already has postgis (3.5.3, both
@@ -55,7 +55,7 @@ if [ "$ID" = rhel ]; then
   # not check the signature of an RPM given by URL, so: Fedora's EPEL 9 key,
   # written out here (fingerprint FF8A D134 4597 106E CE81  3B91 8A38 72BF
   # 3228 467C, the same as https://dl.fedoraproject.org/pub/epel/RPM-GPG-KEY-EPEL-9
-  # and rpm/keys/RPM-GPG-KEY-EPEL-9, checked 2026-12-06), imported, and the
+  # and packaging/rpm/keys/RPM-GPG-KEY-EPEL-9, checked 2026-12-06), imported, and the
   # downloaded epel-release checked against it (rpm -K, and signed by that
   # key's id) before it is installed.
   install -d -m 755 /etc/pki/rpm-gpg
@@ -148,7 +148,7 @@ fi
 # here rather than fetched, so nothing unverified is trusted. Fingerprints:
 #   server  C072 C960 4725 BAA2 18E1  F247 9F45 87F2 2620 8342
 #   erlang  A16A 4251 6F6A 691B C1FF  5621 E495 BB49 CC4B BE5B
-# KEEP IN STEP with rpm/keys/ (tests/unit/test-packaging.sh compares them).
+# KEEP IN STEP with packaging/rpm/keys/ (tests/unit/test-packaging.sh compares them).
 KEY_DIR=/etc/pki/rpm-gpg
 install -d -m 755 "$KEY_DIR"
 cat > "$KEY_DIR/RPM-GPG-KEY-rabbitmq-server" << 'EOF'

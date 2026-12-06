@@ -108,9 +108,9 @@ done
 # The maintainer scripts carry no .sh suffix and are the ones most likely to
 # be skipped by a naive *.sh glob -- they are also the ones that run as root
 # on a customer's machine.
-for f in debian/c4raven-server.postinst debian/c4raven-server.prerm \
-         debian/c4raven-server.postrm debian/c4raven-server.config \
-         offline/install.sh rpm/c4raven-setup; do
+for f in packaging/debian/c4raven-server.postinst packaging/debian/c4raven-server.prerm \
+         packaging/debian/c4raven-server.postrm packaging/debian/c4raven-server.config \
+         packaging/offline/install.sh packaging/rpm/c4raven-setup; do
   [ -f "$REPO_DIR/$f" ] || continue
   t_has "$scripts" "$REPO_DIR/$f" "lint sees the suffix-less maintainer script $f"
 done

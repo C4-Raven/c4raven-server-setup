@@ -1,6 +1,6 @@
 #!/bin/bash
-# The Rocky 9 online download: online/install-el9.sh's decisions and
-# rpm/configure.sh's source_checkout. Stubs only: no root, no network.
+# The Rocky 9 online download: packaging/online/install-el9.sh's decisions and
+# packaging/rpm/configure.sh's source_checkout. Stubs only: no root, no network.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -29,7 +29,7 @@ esac'
 stub dnf 'echo "dnf $* defer=${RAVEN_SETUP_DEFER:-}"'
 printf 'ID=rocky\nVERSION_ID=9.6\nPRETTY_NAME="Rocky Linux 9.6"\n' > "$W/rocky9"
 printf 'ID=ubuntu\nVERSION_ID=24.04\nPRETTY_NAME="Ubuntu 24.04"\n' > "$W/ubuntu"
-cp "$REPO_DIR/online/install-el9.sh" "$W/dl/install.sh"
+cp "$REPO_DIR/packaging/online/install-el9.sh" "$W/dl/install.sh"
 touch "$W/dl/c4raven-server-2.5.24-1.el9.noarch.rpm"
 (cd "$W/dl" && sha256sum install.sh > SHA256SUMS)
 
@@ -70,11 +70,11 @@ out=$(in_installer OS_RELEASE="$W/ubuntu" -- 'main --yes')
 t_has "$out" "Nothing on this machine was changed" "a refusal says nothing was changed"
 
 echo "== answers"
-cp "$REPO_DIR/rpm/setup.conf" "$W/setup.conf"; chmod 600 "$W/setup.conf"
+cp "$REPO_DIR/packaging/rpm/setup.conf" "$W/setup.conf"; chmod 600 "$W/setup.conf"
 in_installer RAVEN_DOMAIN=tak.example.org RAVEN_MAP_ENABLE=false "RAVEN_TURNSTILE_SECRET_KEY=a'b \$c" -- save_answers
 t_eq "$(. "$W/setup.conf"; echo "$RAVEN_DOMAIN|$RAVEN_MAP_ENABLE|$RAVEN_ENABLE_MESHTASTIC|$RAVEN_TURNSTILE_SECRET_KEY")" \
      "tak.example.org|false|false|a'b \$c" "given answers are saved, the others keep their value"
-t_eq "$(grep -c '^#' "$W/setup.conf")" "$(grep -c '^#' "$REPO_DIR/rpm/setup.conf")" "the comments stay"
+t_eq "$(grep -c '^#' "$W/setup.conf")" "$(grep -c '^#' "$REPO_DIR/packaging/rpm/setup.conf")" "the comments stay"
 t_eq "$(stat -c %a "$W/setup.conf")" "600" "the file stays private"
 in_installer -- save_answers
 t_eq "$(. "$W/setup.conf"; echo "$RAVEN_DOMAIN")" "tak.example.org" "a re-run without answers changes nothing"
@@ -118,7 +118,7 @@ in_installer -- install_updater
 t_eq "$(cat "$W/lib/c4raven-updater/SNAPSHOT")" "300 c" "an older copy is replaced"
 
 echo "== configure.sh"
-t_eq "$(RAVEN_SETUP_DEFER=1 bash "$REPO_DIR/rpm/configure.sh" >/dev/null 2>&1; echo $?)" "0" "RAVEN_SETUP_DEFER=1 stops it before anything"
+t_eq "$(RAVEN_SETUP_DEFER=1 bash "$REPO_DIR/packaging/rpm/configure.sh" >/dev/null 2>&1; echo $?)" "0" "RAVEN_SETUP_DEFER=1 stops it before anything"
 
 # source_checkout against a local "GitHub": commits 1, 2 and 3.
 export GIT_CONFIG_GLOBAL="$W/gitconfig" GIT_CONFIG_NOSYSTEM=1
@@ -131,7 +131,7 @@ for n in 1 2 3; do
   git -C "$W/hub/c4raven-server.git" add . && git -C "$W/hub/c4raven-server.git" commit -qm "$n"
 done
 sha() { git -C "$W/hub/c4raven-server.git" rev-parse "main~$((3 - $1))"; }
-fn=$(sed -n '/^source_checkout()/,/^}/p' "$REPO_DIR/rpm/configure.sh")
+fn=$(sed -n '/^source_checkout()/,/^}/p' "$REPO_DIR/packaging/rpm/configure.sh")
 setup_with() {  # setup_with COMMIT: what c4raven-setup does with a package built on it
   printf %s "$1" > "$W/SERVER_SHA"
   env APP_HOME="$W/opt" PKGDATA="$W" IH_RETRY_DELAY=0 bash -c '

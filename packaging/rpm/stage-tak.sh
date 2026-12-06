@@ -1,13 +1,13 @@
 # shellcheck shell=bash
-# Sourced by rpm/build-rpm.sh for FLAVOR=tak: stages the c4raven-tak package
-# tree ("Raven on TAK Server", rpm/c4raven-tak.spec). Uses build-rpm.sh's
+# Sourced by packaging/rpm/build-rpm.sh for FLAVOR=tak: stages the c4raven-tak package
+# tree ("Raven on TAK Server", packaging/rpm/c4raven-tak.spec). Uses build-rpm.sh's
 # HERE, REPO, OFFLINE_PAYLOAD, PKG_VERSION, SERVER_SHA and UI_SHA.
 #
 # Differences from the c4raven-server tree:
 #   * no eud_handler* units, no raven-crl-reload (Raven runs no CoT
 #     listeners and has no CA of its own in TAK mode)
 #   * raven.service without eud_handler (as lib/tak.sh's
-#     tak_raven_unit_filter does for script installs), plus the debian/
+#     tak_raven_unit_filter does for script installs), plus the packaging/debian/
 #     raven-tak-feed and raven-tak-helper units
 #   * only the TAK-mode nginx sites; RAVEN_UI_PORT and RAVEN_SERVER_NAME are
 #     filled in at install time
@@ -25,7 +25,7 @@ stage_tak() {
   units="$stage/usr/lib/systemd/system"
 
   for f in lib/installer.sh lib/poetry-requirements.txt lib/git_verified_blob.py lib/tak.sh nginx_configs/raven_tak_https nginx_configs/raven_tak_http \
-           debian/raven-tak-feed.service debian/raven-tak-helper.service debian/raven-tak-helper.socket; do
+           packaging/debian/raven-tak-feed.service packaging/debian/raven-tak-helper.service packaging/debian/raven-tak-helper.socket; do
     [ -f "$REPO/$f" ] || { echo "error: $f is missing from this checkout (needed for FLAVOR=tak)" >&2; exit 1; }
   done
 
@@ -39,12 +39,12 @@ stage_tak() {
   install -m 755 "$HERE/configure-tak.sh"  "$stage/usr/libexec/c4raven-tak/configure-tak.sh"
 
   # --- systemd units --------------------------------------------------------
-  tak_raven_unit "$REPO/debian/raven.service" > "$units/raven.service"
+  tak_raven_unit "$REPO/packaging/debian/raven.service" > "$units/raven.service"
   for svc in cot_parser mediamtx raven-tak-feed; do
-    install -m 644 "$REPO/debian/$svc.service" "$units/$svc.service"
+    install -m 644 "$REPO/packaging/debian/$svc.service" "$units/$svc.service"
   done
-  install -m 644 "$REPO/debian/raven-tak-helper.service" "$units/raven-tak-helper.service"
-  install -m 644 "$REPO/debian/raven-tak-helper.socket"  "$units/raven-tak-helper.socket"
+  install -m 644 "$REPO/packaging/debian/raven-tak-helper.service" "$units/raven-tak-helper.service"
+  install -m 644 "$REPO/packaging/debian/raven-tak-helper.socket"  "$units/raven-tak-helper.socket"
   chmod 644 "$units"/*.service
   if grep -q 'eud_handler' "$units/raven.service"; then
     echo "error: the staged raven.service still requires eud_handler" >&2
@@ -72,7 +72,7 @@ stage_tak() {
     subst_tak "$REPO/nginx_configs/$f" "$pkgdata/nginx_configs/$f"
   done
   subst_tak "$REPO/mediamtx.yml" "$pkgdata/mediamtx.yml"
-  install -m 644 "$REPO/rabbitmq.conf" "$REPO/seed_admin.py" "$pkgdata/"
+  install -m 644 "$REPO/lib/rabbitmq.conf" "$REPO/seed_admin.py" "$pkgdata/"
   install -m 644 "$HERE/proxy_params" "$pkgdata/proxy_params"
   install -m 755 "$HERE/nginx_default_server.py" "$pkgdata/nginx_default_server.py"
   install -m 644 "$HERE/raven-tak.cil" "$pkgdata/selinux/raven-tak.cil"
