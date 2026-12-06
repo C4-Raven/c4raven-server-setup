@@ -645,6 +645,9 @@ fi
 # ---------------------------------------------------------------------------
 step "Installing systemd services"
 SECRETS_OLD=$(sudo cat "$APP_HOME/.raven-secrets.env" 2>/dev/null || true)
+# A new server (no secrets file from an earlier run) is counted once, when an
+# install run finishes (ih_count_install); the mark survives a failed run.
+[ -n "$SECRETS_OLD" ] || sudo touch "$APP_HOME/.install-count-pending"
 secret_or() {
   local v
   v=$(printf '%s\n' "$SECRETS_OLD" | sed -n "s/^$1=//p" | tail -n 1)
@@ -756,6 +759,11 @@ UI_HOST="${DOMAIN:-$(hostname -I | awk '{print $1}')}"
 UI_URL="https://$UI_HOST"
 [ "$UI_PORT" = 443 ] || UI_URL="$UI_URL:$UI_PORT"
 echo "${GREEN}Setup complete. Raven is running on top of TAK Server ${TAK_VERSION}.${NC}"
+# Counted like install.sh (RAVEN_INSTALL_COUNT=0 skips it).
+if sudo test -f "$APP_HOME/.install-count-pending"; then
+  declare -F ih_count_install >/dev/null && ih_count_install 1 "$REPO_RAW"
+  sudo rm -f "$APP_HOME/.install-count-pending"
+fi
 echo "${GREEN}Web UI: $UI_URL${NC}"
 if [ "$CREATE_ADMIN" = true ]; then
   case "$SEEDED" in

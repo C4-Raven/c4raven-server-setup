@@ -101,6 +101,10 @@ The installer asks a few questions (a domain name for a Let's Encrypt
 certificate, Cloudflare Turnstile, the web map), then prints the address to
 log in at. The first administrator must set a new password at first login.
 
+When a new server's install finishes, the installer downloads one small file
+from the latest release, so it shows in the download count at the top of this
+page. Set `RAVEN_INSTALL_COUNT=0` to skip that.
+
 ### Ubuntu, `.deb` package
 
 Download the latest `c4raven-server_*_all.deb` from

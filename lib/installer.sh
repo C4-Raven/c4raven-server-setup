@@ -1000,3 +1000,20 @@ ih_rabbitmq_setup() {
     echo "deprecated_features.permit.transient_nonexcl_queues = true" | _ih_priv tee -a /etc/rabbitmq/rabbitmq.conf >/dev/null
   fi
 }
+
+# ih_count_install FIRST REPO_RAW -- count a finished one-line install in the
+# setup repo's release downloads (the "downloads" badge in the README): it
+# downloads one small file from the latest release and throws it away. Only
+# when FIRST is 1 (a new server, not a re-run), REPO_RAW is GitHub's own copy
+# of this repo (not a local checkout or a fork), and RAVEN_INSTALL_COUNT is not
+# 0. Skipped on GitHub Actions. GitHub sees the server's address, as for every
+# other download the installer makes. Never fails, gives up after 10 seconds.
+IH_COUNT_URL="https://github.com/C4-Raven/c4raven-server-setup/releases/latest/download/online-install.txt"
+ih_count_install() {
+  [ "${1:-0}" = 1 ] || return 0
+  [ "${2:-}" = "https://raw.githubusercontent.com/C4-Raven/c4raven-server-setup/master" ] || return 0
+  [ "${RAVEN_INSTALL_COUNT:-1}" != 0 ] || return 0
+  [ "${GITHUB_ACTIONS:-}" != true ] || return 0
+  curl -fsL --max-time 10 -o /dev/null "$IH_COUNT_URL" >/dev/null 2>&1 || true
+  return 0
+}

@@ -185,7 +185,7 @@ run_cell() {
   timeout "${TIMEOUT_MIN}m" \
     "$ENGINE" exec \
       --env "DISTRO=$distro" --env "ARCH=$arch" --env REPO=/opt/harness/repo \
-      --env "PKG_VERSION=${PKG_VERSION:-0.0.0}" --env GIT_TERMINAL_PROMPT=0 \
+      --env "PKG_VERSION=${PKG_VERSION:-0.0.0}" --env GIT_TERMINAL_PROMPT=0 --env RAVEN_INSTALL_COUNT=0 \
       --env "SERVER_SHA=${SERVER_SHA:-}" --env "UI_SHA=${UI_SHA:-}" \
       "${bundle_env[@]}" \
       "$name" bash "/opt/harness/repo/tests/methods/$method.sh" \

@@ -36,10 +36,18 @@ jobs:
             grep -E '^  c4raven-(server|ui) ' build.log | sed 's/^ */- /'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # install.sh downloads this from the latest release when a new server's
+      # install finishes, so one-line installs show in the download count.
+      - name: Install counter file
+        run: |
+          echo "C4 Raven: counts one-line installs (install.sh); nothing to download." > build/online-install.txt
+
       - name: Release
         uses: softprops/action-gh-release@v2
         with:
-          files: build/c4raven-server_${{ steps.version.outputs.version }}_all.deb
+          files: |
+            build/c4raven-server_${{ steps.version.outputs.version }}_all.deb
+            build/online-install.txt
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

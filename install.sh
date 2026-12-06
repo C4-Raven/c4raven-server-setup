@@ -1052,6 +1052,9 @@ step "Installing systemd services"
 # set (Federation Hub on, changed RabbitMQ credentials, extra variables);
 # only the data folder and the database URI are always (re)written.
 SECRETS_OLD=$(sudo cat "$APP_HOME/.raven-secrets.env" 2>/dev/null || true)
+# A new server (no secrets file from an earlier run) is counted once, when an
+# install run finishes (ih_count_install); the mark survives a failed run.
+[ -n "$SECRETS_OLD" ] || sudo touch "$APP_HOME/.install-count-pending"
 secret_or() {
   local v
   v=$(printf '%s\n' "$SECRETS_OLD" | sed -n "s/^$1=//p" | tail -n 1)
@@ -1257,6 +1260,12 @@ if [ "${#HC_FAILED[@]}" -gt 0 ]; then
 fi
 
 echo "${GREEN}Setup complete.${NC}"
+# A new server installed from GitHub adds one to the README's download count
+# (RAVEN_INSTALL_COUNT=0 skips it; ih_count_install in lib/installer.sh).
+if sudo test -f "$APP_HOME/.install-count-pending"; then
+  declare -F ih_count_install >/dev/null && ih_count_install 1 "$REPO_RAW"
+  sudo rm -f "$APP_HOME/.install-count-pending"
+fi
 if [ -n "$DOMAIN" ]; then
   echo "${GREEN}Web UI: https://${DOMAIN}${NC}"
 else

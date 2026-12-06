@@ -852,4 +852,34 @@ for f in rpm/configure.sh rpm/configure-tak.sh; do
   t_false "$f: no useradd --create-home (the folder comes from ih_app_account)" -- grep -q 'useradd .*--create-home' "$REPO_DIR/$f"
 done
 
+# ---- ih_count_install: one-line installs in the README's download count ----
+CI_DIR=$(mktemp -d)
+mkdir -p "$CI_DIR/bin"
+printf '#!/bin/sh\necho "$*" >> "%s/curl.calls"\n' "$CI_DIR" > "$CI_DIR/bin/curl"
+chmod +x "$CI_DIR/bin/curl"
+GH_RAW=https://raw.githubusercontent.com/C4-Raven/c4raven-server-setup/master
+cnt() { rm -f "$CI_DIR/curl.calls"; env -u GITHUB_ACTIONS PATH="$CI_DIR/bin:$PATH" "$@" bash -c '. "$1"; ih_count_install "$2" "$3"' _ "$LIB" "$CNT_FIRST" "$CNT_RAW"; }
+CNT_FIRST=1 CNT_RAW=$GH_RAW
+t_true "ih_count_install: a new server from GitHub succeeds" -- cnt
+t_has "$(cat "$CI_DIR/curl.calls")" "releases/latest/download/online-install.txt" "  ... downloads the latest release's counter file"
+t_has "$(cat "$CI_DIR/curl.calls")" "--max-time 10" "  ... with a time limit"
+cnt RAVEN_INSTALL_COUNT=0
+t_false "  ... not with RAVEN_INSTALL_COUNT=0" -- test -e "$CI_DIR/curl.calls"
+cnt GITHUB_ACTIONS=true
+t_false "  ... not on GitHub Actions" -- test -e "$CI_DIR/curl.calls"
+CNT_FIRST=0; cnt
+t_false "  ... not on a re-run" -- test -e "$CI_DIR/curl.calls"
+CNT_FIRST=1 CNT_RAW=file:///home/me/c4raven-server-setup; cnt
+t_false "  ... not from a local checkout" -- test -e "$CI_DIR/curl.calls"
+printf '#!/bin/sh\nexit 22\n' > "$CI_DIR/bin/curl"
+CNT_RAW=$GH_RAW
+t_true "  ... a failed download is not an error" -- cnt
+rm -rf "${CI_DIR:?}"
+for f in install.sh install-tak.sh; do
+  t_true "$f marks a new server for counting" -- grep -qF '[ -n "$SECRETS_OLD" ] || sudo touch "$APP_HOME/.install-count-pending"' "$REPO_DIR/$f"
+  t_true "$f counts it when the install finishes" -- grep -qF 'ih_count_install 1 "$REPO_RAW"' "$REPO_DIR/$f"
+done
+t_true "the release workflow attaches online-install.txt" -- grep -q 'build/online-install.txt' "$REPO_DIR/.github/workflows/release.yml"
+t_true "CI installs are not counted" -- grep -q 'RAVEN_INSTALL_COUNT=0' "$REPO_DIR/tests/run-matrix.sh"
+
 t_summary
