@@ -63,6 +63,7 @@ echo n >> "$ANSWERS"   # Cloudflare Turnstile
 echo n >> "$ANSWERS"   # public domain (certbot cannot work in here anyway)
 echo y >> "$ANSWERS"   # web map (the default for existing servers)
 echo n >> "$ANSWERS"   # Meshtastic radio integration (off by default)
+echo n >> "$ANSWERS"   # unencrypted device port 8088/tcp (off by default)
 say "answers fed to install.sh: $(tr '\n' ' ' < "$ANSWERS")"
 
 # --- run it exactly as a human would ---------------------------------------

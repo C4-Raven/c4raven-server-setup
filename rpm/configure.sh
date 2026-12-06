@@ -74,6 +74,9 @@ RAVEN_TURNSTILE_SITE_KEY="${RAVEN_TURNSTILE_SITE_KEY:-}"
 RAVEN_TURNSTILE_SECRET_KEY="${RAVEN_TURNSTILE_SECRET_KEY:-}"
 RAVEN_MAP_ENABLE="${RAVEN_MAP_ENABLE:-true}"
 RAVEN_ENABLE_MESHTASTIC="${RAVEN_ENABLE_MESHTASTIC:-false}"
+# Empty: a setup.conf from before 2.5.26 without the line; config.yml keeps
+# what it has (see below).
+RAVEN_ENABLE_TCP_STREAMING_PORT="${RAVEN_ENABLE_TCP_STREAMING_PORT:-}"
 RAVEN_CERTBOT_EMAIL="${RAVEN_CERTBOT_EMAIL:-}"
 # EL9's /usr/bin/python3 is 3.9; c4raven-server's pyproject.toml requires
 # ">=3.11.5, <3.15". python3.12 is a plain (non-modular) AppStream package on both
@@ -510,6 +513,31 @@ case "${RAVEN_ENABLE_MESHTASTIC,,}" in
 esac
 
 # ---------------------------------------------------------------------------
+# Unencrypted device port 8088/tcp (from setup.conf / the environment): off by
+# default. No encryption, no authentication: only for radio gateways that
+# cannot do TLS client certificates. On: also opened in firewalld below.
+# Unset (a setup.conf from before 2.5.26 has no line for it): config.yml keeps
+# its value, so a server whose admin turned it on by hand keeps it on.
+# ---------------------------------------------------------------------------
+if [ -z "$RAVEN_ENABLE_TCP_STREAMING_PORT" ]; then
+  if grep -qiE '^RAVEN_ENABLE_TCP_STREAMING_PORT:[[:space:]]*(true|yes|on|1)[[:space:]]*$' "$DATA_DIR/config.yml" 2>/dev/null; then
+    RAVEN_ENABLE_TCP_STREAMING_PORT=true
+  else
+    RAVEN_ENABLE_TCP_STREAMING_PORT=false
+  fi
+fi
+case "${RAVEN_ENABLE_TCP_STREAMING_PORT,,}" in
+  1|true|yes|on)
+    RAVEN_ENABLE_TCP_STREAMING_PORT=true
+    set_config RAVEN_ENABLE_TCP_STREAMING_PORT true bool
+    echo "Unencrypted device port 8088/tcp on: anything that can reach it can send to every map." ;;
+  *)
+    RAVEN_ENABLE_TCP_STREAMING_PORT=false
+    set_config RAVEN_ENABLE_TCP_STREAMING_PORT false bool
+    echo "Unencrypted device port 8088/tcp off." ;;
+esac
+
+# ---------------------------------------------------------------------------
 # Certificate authority
 #
 # Preflight, EL-only: raven/certificate_authority.py runs
@@ -819,8 +847,11 @@ if [ "${RAVEN_OPEN_FIREWALL,,}" = "true" ]; then
   # invisible if you derive this list from nginx_configs/ alone -- which is
   # exactly how it came to be missing here. Leave it shut and the box comes up
   # green in the web UI while no ATAK client can connect to it. The plain EUD
-  # ports (8088/tcp, 8087/udp) authenticate nobody, are off by default
-  # (RAVEN_ENABLE_TCP_STREAMING_PORT) and are deliberately not opened.
+  # ports (8088/tcp, 8087/udp) authenticate nobody and are off by default.
+  # 8088/tcp is added only with RAVEN_ENABLE_TCP_STREAMING_PORT=true; false
+  # leaves it as it is (never closed: an admin's own rule stays).
+  # FW_ASKED_PORTS: see firewall_select in lib/distro.sh. 8087/udp is never
+  # opened.
   #
   # KEEP IN STEP with the removal list in rpm/c4raven-server.spec's %postun and
   # the comment on RAVEN_OPEN_FIREWALL in rpm/setup.conf.
@@ -830,9 +861,12 @@ if [ "${RAVEN_OPEN_FIREWALL,,}" = "true" ]; then
   if [ ! -f "$APP_HOME/.raven-secrets.env" ] && declare -F firewall_record_start >/dev/null; then
     firewall_record_start
   fi
+  FW_PLAIN=()
+  if [ "$RAVEN_ENABLE_TCP_STREAMING_PORT" = true ]; then FW_PLAIN=(8088/tcp); fi
+  FW_ASKED_PORTS="${FW_PLAIN[*]}" \
   firewall_open 80/tcp 443/tcp 8080/tcp 8443/tcp 8446/tcp 8322/tcp 1936/tcp \
                 8883/tcp 8554/tcp 1935/tcp 8089/tcp \
-                8189/udp 8890/udp
+                8189/udp 8890/udp "${FW_PLAIN[@]}"
 fi
 
 # Take the 8446 domain block (written below on a previous run) out of nginx's

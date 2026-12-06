@@ -81,9 +81,9 @@ t_eq "$(. "$W/setup.conf"; echo "$RAVEN_DOMAIN")" "tak.example.org" "a re-run wi
 t_eq "$(in_installer -- 'domain_ok tak.example.org && domain_ok "" && ! domain_ok 10.0.0.1 && ! domain_ok "a b.c" && ! domain_ok localhost && echo right')" \
      "right" "domain names are checked"
 
-printf 'nonsense spaces\ntak.example.org\n\ny\nn\n' > "$W/tty"
-out=$(in_installer -- 'exec 8< <(cat "$0/tty"); TTY=/dev/fd/8; ask_questions >/dev/null 2>&1; echo "$RAVEN_DOMAIN|$RAVEN_MAP_ENABLE|$RAVEN_ENABLE_MESHTASTIC|$RAVEN_TURNSTILE_ENABLE"')
-t_eq "$out" "tak.example.org|true|true|false" "questions: a wrong domain is asked again, Enter takes the default"
+printf 'nonsense spaces\ntak.example.org\n\ny\n\nn\n' > "$W/tty"
+out=$(in_installer -- 'exec 8< <(cat "$0/tty"); TTY=/dev/fd/8; ask_questions >/dev/null 2>&1; echo "$RAVEN_DOMAIN|$RAVEN_MAP_ENABLE|$RAVEN_ENABLE_MESHTASTIC|$RAVEN_ENABLE_TCP_STREAMING_PORT|$RAVEN_TURNSTILE_ENABLE"')
+t_eq "$out" "tak.example.org|true|true|false|false" "questions: a wrong domain is asked again, Enter takes the default"
 
 # A terminal that goes away mid-question (here: input that ends) must stop it.
 out=$(printf 'tak.example.org\n' > "$W/tty"

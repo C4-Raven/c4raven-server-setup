@@ -256,6 +256,25 @@ with open(path, 'w') as f:
 PYEOF"
     echo "Meshtastic radio integration: $MESHTASTIC_ENABLE"
 
+    # -------------------------------------------------------------------
+    # Unencrypted device port 8088/tcp (from debconf): off by default.
+    # No encryption, no authentication: only for radio gateways that
+    # cannot do TLS client certificates. On: also opened in the firewall
+    # below.
+    # -------------------------------------------------------------------
+    db_get c4raven-server/tcp-streaming-enable
+    TCP_STREAMING_ENABLE="$RET"
+    run_as_app "python3 - '$TCP_STREAMING_ENABLE' << 'PYEOF'
+import sys, yaml
+path = '$DATA_DIR/config.yml'
+with open(path) as f:
+    conf = yaml.safe_load(f)
+conf['RAVEN_ENABLE_TCP_STREAMING_PORT'] = sys.argv[1] == 'true'
+with open(path, 'w') as f:
+    yaml.safe_dump(conf, f)
+PYEOF"
+    echo "Unencrypted device port 8088/tcp: $TCP_STREAMING_ENABLE"
+
     db_get c4raven-server/domain
     DOMAIN="$RET"
 
@@ -449,11 +468,20 @@ stream {
     # 127.0.0.1. Finally the EUD port: eud_handler_ssl binds 8089/tcp
     # directly rather than through nginx, so it is invisible if you derive
     # this list from nginx_configs/. The plain EUD ports (8088/tcp,
-    # 8087/udp) authenticate nobody, are off by default and are
-    # deliberately not opened.
+    # 8087/udp) authenticate nobody and are off by default. 8088/tcp is
+    # added only when the debconf question turned it on; answered false,
+    # it is left as it is (never closed: an admin's own rule stays).
+    # FW_ASKED_PORTS: see firewall_select in lib/distro.sh. 8087/udp is
+    # never opened.
     RAVEN_PORTS=(80/tcp 443/tcp 8080/tcp 8443/tcp 8446/tcp 8322/tcp 1936/tcp 8883/tcp
                  8554/tcp 1935/tcp 8189/udp 8890/udp
                  8089/tcp)
+    FW_ASKED_PORTS=""
+    if [ "$TCP_STREAMING_ENABLE" = "true" ]; then
+      RAVEN_PORTS+=(8088/tcp)
+      FW_ASKED_PORTS="8088/tcp"
+    fi
+    export FW_ASKED_PORTS
     OPEN_FW="${RAVEN_OPEN_FIREWALL:-true}"
     if [ "${OPEN_FW,,}" != "true" ]; then
       echo "RAVEN_OPEN_FIREWALL=$OPEN_FW -- leaving the firewall alone."

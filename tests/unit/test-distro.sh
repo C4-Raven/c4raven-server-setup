@@ -657,6 +657,33 @@ sandbox_log_reset
 out=$(probe rocky-9 x86_64 'firewall_open 443/tcp 8089/tcp' 2>&1)
 t_hasnt "$(sandbox_log)" "--add-port=" "  ... the next repair still opens nothing"
 t_hasnt "$out" "opened these before" "  ... and does not claim Raven opened (and an admin closed) a port it only found closed"
+
+# 8088/tcp, the unencrypted device port, turned on at a re-run. No release
+# before 2.5.26 opened it, so the installers pass it in FW_ASKED_PORTS.
+fw_reset
+echo 443/tcp > "$SANDBOX/fw-ports"
+probe rocky-9 x86_64 'FW_ASKED_PORTS=8088/tcp firewall_open 443/tcp 8089/tcp 8088/tcp' >/dev/null 2>&1
+log=$(sandbox_log)
+t_has "$log" "--add-port=8088/tcp" "8088 turned on, no record (older install): it is opened"
+t_hasnt "$log" "--add-port=8089/tcp" "  ... the other ports still follow the no-record rule"
+t_has "$(cat "$RAVEN_FIREWALL_RECORD")" "8088/tcp" "  ... and it is recorded"
+# With a record: a re-run that turns it on opens it ...
+fw_reset
+probe rocky-9 x86_64 'firewall_record_start; firewall_open 443/tcp' >/dev/null 2>&1
+sandbox_log_reset
+probe rocky-9 x86_64 'FW_ASKED_PORTS=8088/tcp firewall_open 443/tcp 8088/tcp' >/dev/null 2>&1
+t_has "$(sandbox_log)" "--add-port=8088/tcp" "8088 turned on at a re-run: it is opened (a newly wanted port)"
+# ... answering no later closes nothing ...
+sandbox_log_reset
+probe rocky-9 x86_64 'firewall_open 443/tcp' >/dev/null 2>&1
+t_hasnt "$(sandbox_log)" "--remove-port" "8088 turned off: its rule is left as it is"
+t_true "  ... 8088/tcp stays open" -- grep -qx 8088/tcp "$SANDBOX/fw-ports"
+# ... and once an admin closed it, turning it on again does not reopen it.
+sed -i '/^8088\/tcp$/d' "$SANDBOX/fw-ports"
+sandbox_log_reset
+out=$(probe rocky-9 x86_64 'FW_ASKED_PORTS=8088/tcp firewall_open 443/tcp 8088/tcp' 2>&1)
+t_hasnt "$(sandbox_log)" "--add-port=8088/tcp" "8088 opened by Raven, closed by an admin: not reopened"
+t_has "$out" "left closed (found closed, or closed by an admin): 8088/tcp" "  ... and it says so"
 unset PROBE_PATH
 
 PROBE_PATH=ufw-on:mutate
@@ -678,6 +705,14 @@ t_has "$out" "left closed (found closed, or closed by an admin): 443/tcp" "ufw: 
 fw_reset
 out=$(probe ubuntu-24.04 x86_64 'firewall_open 443/tcp' 2>&1)
 t_hasnt "$(sandbox_log)" "ufw allow" "ufw, no record (older install): nothing is opened"
+sandbox_log_reset
+probe ubuntu-24.04 x86_64 'FW_ASKED_PORTS=8088/tcp firewall_open 443/tcp 8088/tcp' >/dev/null 2>&1
+log=$(sandbox_log)
+t_has "$log" "ufw allow 8088/tcp" "ufw: 8088 turned on is opened"
+t_hasnt "$log" "ufw allow 443/tcp" "  ... and only it"
+sandbox_log_reset
+probe ubuntu-24.04 x86_64 'firewall_open 443/tcp' >/dev/null 2>&1
+t_hasnt "$(sandbox_log)" "ufw delete" "ufw: 8088 turned off deletes no rule"
 unset PROBE_PATH
 
 # rpm/configure.sh has its own firewall_open (it also writes the rules with

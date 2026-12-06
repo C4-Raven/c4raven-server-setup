@@ -227,10 +227,10 @@ t_true "install.sh ends with a health check that verifies migrations" -- \
   bash -c "grep -q 'ih_heads_match' '$INS' && grep -q 'alembic_version' '$INS'"
 t_true "install.sh's REPO_RAW stays a single ^REPO_RAW= line (tests/methods/install-sh.sh rewrites it)" -- \
   bash -c "[ \$(grep -c '^REPO_RAW=' '$INS') -eq 1 ]"
-# Four: Turnstile, the public domain, the web map and Meshtastic. Federation Hub's questions are
+# Five: Turnstile, the public domain, the web map, Meshtastic and port 8088. Federation Hub's questions are
 # install-fedhub.sh's own, and the matrix skips that step (RAVEN_FEDHUB_SKIP=1).
 t_true "install.sh does not add [y/n] questions the matrix does not answer" -- \
-  bash -c "[ \$(grep -v '^[[:space:]]*#' '$INS' | grep -c 'ask_yn \"') -eq 4 ]"
+  bash -c "[ \$(grep -v '^[[:space:]]*#' '$INS' | grep -c 'ask_yn \"') -eq 5 ]"
 
 for f in "$INS" "$POST" "$CONFSH" "$REPO_DIR/update.sh"; do
   # A key in config.yml overrides the env var of the same name; the server
@@ -881,5 +881,98 @@ for f in install.sh install-tak.sh; do
 done
 t_true "the release workflow attaches online-install.txt" -- grep -q 'build/online-install.txt' "$REPO_DIR/.github/workflows/release.yml"
 t_true "CI installs are not counted" -- grep -q 'RAVEN_INSTALL_COUNT=0' "$REPO_DIR/tests/run-matrix.sh"
+
+# ===========================================================================
+echo "== the unencrypted device port 8088/tcp question"
+# ===========================================================================
+# install.sh's block, run for real: sudo and run_as_app run here as this
+# user, the answers file and config.yml are in $TMP.
+P8=$TMP/p8088
+mkdir -p "$P8"
+P8_BLOCK=$(sed -n '/^# Unencrypted device port 8088\/tcp$/,/^# Certificate authority$/p' "$INS")
+P8_ASK=$(sed -n '/^ask_yn()/,/^}/p' "$INS" | sed "s#/dev/tty#$P8/tty#")
+t_has "$P8_BLOCK" 'ask_yn "Turn on the unencrypted device port 8088/tcp? Only some radios and gateways' \
+  "install.sh asks the 8088 question"
+t_true "  ... right after the Meshtastic question" -- \
+  bash -c "[ \$(grep -n -m1 'ask_yn \"Turn on the unencrypted' '$INS' | cut -d: -f1) -gt \$(grep -n -m1 'ask_yn \"Enable Meshtastic' '$INS' | cut -d: -f1) ]"
+# p8 [ENV=VALUE...]: run the block; prints config.yml's value and the
+# remembered answer.
+p8() {
+  env "$@" bash -c '
+    set -euo pipefail
+    . "$1"
+    GREEN= YELLOW= RED= NC=
+    sudo() { "$@"; }
+    run_as_app() { bash -c "$1"; }
+    ANSWERS_FILE=$2/answers DATA_DIR=$2 PYTHON_BIN=python3
+    export IH_ROOT=$2
+    eval "$3"
+    eval "$4" >/dev/null
+    python3 -c "import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))[\"RAVEN_ENABLE_TCP_STREAMING_PORT\"])" "$2/config.yml"
+    ih_env_value "$2/answers" RAVEN_ENABLE_TCP_STREAMING_PORT
+  ' _ "$LIB" "$P8" "$P8_ASK" "$P8_BLOCK" 2>&1 | tr '\n' ' '
+}
+p8_reset() { rm -f "$P8/answers"; printf '%s\n' "${1:-SOME_KEY: 1}" > "$P8/config.yml"; : > "$P8/answers"; }
+p8_reset; echo y > "$P8/tty"
+t_eq "$(p8)" "True true" "answered y: on in config.yml and remembered"
+p8_reset; echo n > "$P8/tty"
+t_eq "$(p8)" "False false" "answered n: off"
+p8_reset; : > "$P8/tty"
+t_eq "$(p8 RAVEN_ENABLE_TCP_STREAMING_PORT=true)" "True true" "unattended RAVEN_ENABLE_TCP_STREAMING_PORT=true: on, nothing asked"
+t_eq "$(p8 RAVEN_ENABLE_TCP_STREAMING_PORT=false)" "False false" "  ... =false: off"
+: > "$P8/tty"
+t_eq "$(p8)" "False false" "a re-run keeps the remembered answer without asking"
+t_eq "$(p8 RAVEN_ENABLE_TCP_STREAMING_PORT=yes)" "True true" "  ... the environment wins over it"
+p8_reset 'RAVEN_ENABLE_TCP_STREAMING_PORT: true'; : > "$P8/tty"
+t_eq "$(p8)" "True true" "no remembered answer, turned on by hand in config.yml: kept on, not asked"
+p8_reset 'RAVEN_ENABLE_TCP_STREAMING_PORT: true'
+t_eq "$(p8 RAVEN_ENABLE_TCP_STREAMING_PORT=false)" "False false" "  ... unless the environment says false"
+
+fw=$(grep -B4 -A3 'firewall_open 80/tcp' "$INS")
+t_has "$fw" 'if [ "$TCP_STREAMING_ENABLE" = true ]; then FW_PLAIN=(8088/tcp); fi' "install.sh: 8088/tcp joins the firewall list only when on"
+t_has "$fw" 'FW_ASKED_PORTS="${FW_PLAIN[*]}"' "  ... and is passed as asked for (opened even with no firewall record)"
+t_has "$fw" '8089/tcp "${FW_PLAIN[@]}"' "  ... at the end of the firewall_open call"
+
+# The .deb: debconf template, question, postinst.
+TPL="$REPO_DIR/debian/c4raven-server.templates"
+t_true "templates: c4raven-server/tcp-streaming-enable is a boolean, default false" -- \
+  bash -c "sed -n '/^Template: c4raven-server\/tcp-streaming-enable$/,/^\$/p' '$TPL' | tr '\n' ' ' | grep -q 'Type: boolean Default: false'"
+t_true "config asks it (db_input high) after Meshtastic" -- \
+  bash -c "[ \$(grep -n 'db_input high c4raven-server/tcp-streaming-enable' '$REPO_DIR/debian/c4raven-server.config' | cut -d: -f1) -gt \$(grep -n 'db_input high c4raven-server/meshtastic-enable' '$REPO_DIR/debian/c4raven-server.config' | cut -d: -f1) ]"
+t_true "  ... starting from config.yml until the question has been seen" -- \
+  bash -c "grep -q 'db_fget c4raven-server/tcp-streaming-enable seen' '$REPO_DIR/debian/c4raven-server.config' && grep -q 'db_set c4raven-server/tcp-streaming-enable true' '$REPO_DIR/debian/c4raven-server.config'"
+t_true "postinst reads the answer into config.yml" -- \
+  bash -c "grep -q 'db_get c4raven-server/tcp-streaming-enable' '$POST' && grep -q \"conf\\['RAVEN_ENABLE_TCP_STREAMING_PORT'\\] = sys.argv\\[1\\] == 'true'\" '$POST'"
+t_true "postinst adds 8088/tcp to the firewall list only when on" -- \
+  bash -c "grep -A3 'if \[ \"\$TCP_STREAMING_ENABLE\" = \"true\" \]; then' '$POST' | grep -q 'RAVEN_PORTS+=(8088/tcp)'"
+for f in debian/c4raven-tak.templates debian/c4raven-tak.config debian/c4raven-tak.postinst rpm/configure-tak.sh rpm/setup-tak.conf install-tak.sh; do
+  t_false "$f does not ask about 8088 (TAK Server owns its streaming ports)" -- \
+    grep -qE 'tcp-streaming-enable|RAVEN_ENABLE_TCP_STREAMING_PORT' "$REPO_DIR/$f"
+done
+
+# The .rpm: setup.conf and configure.sh, the block run for real.
+t_true "setup.conf: RAVEN_ENABLE_TCP_STREAMING_PORT=false" -- grep -qx 'RAVEN_ENABLE_TCP_STREAMING_PORT=false' "$REPO_DIR/rpm/setup.conf"
+t_true "online/install-el9.sh asks it and saves it in setup.conf" -- \
+  bash -c "grep -q 'ask_yn RAVEN_ENABLE_TCP_STREAMING_PORT \"Turn on the unencrypted device port 8088/tcp?' '$REPO_DIR/online/install-el9.sh' && sed -n '/^ANSWERS=/,/\"\$/p' '$REPO_DIR/online/install-el9.sh' | grep -q RAVEN_ENABLE_TCP_STREAMING_PORT"
+RPM_BLOCK=$(sed -n '/^if \[ -z "\$RAVEN_ENABLE_TCP_STREAMING_PORT" \]; then$/,/^esac$/p' "$CONFSH")
+t_ne "$RPM_BLOCK" "" "configure.sh has the 8088 block"
+# rp VALUE [CONFIG.YML LINE]: what configure.sh writes, and the value the
+# firewall step then sees.
+rp() {
+  printf '%s\n' "${2:-SOME_KEY: 1}" > "$P8/config.yml"
+  RAVEN_ENABLE_TCP_STREAMING_PORT=$1 DATA_DIR=$P8 bash -c '
+    set_config() { printf "%s=%s " "$1" "$2" >&3; }
+    eval "$1" 3>&1 >/dev/null
+    echo "fw=$RAVEN_ENABLE_TCP_STREAMING_PORT"' _ "$RPM_BLOCK"
+}
+t_eq "$(rp true)" "RAVEN_ENABLE_TCP_STREAMING_PORT=true fw=true" "configure.sh: true turns it on"
+t_eq "$(rp YES)" "RAVEN_ENABLE_TCP_STREAMING_PORT=true fw=true" "  ... yes too"
+t_eq "$(rp false 'RAVEN_ENABLE_TCP_STREAMING_PORT: true')" "RAVEN_ENABLE_TCP_STREAMING_PORT=false fw=false" "  ... false turns it off"
+t_eq "$(rp '')" "RAVEN_ENABLE_TCP_STREAMING_PORT=false fw=false" "  ... unset (setup.conf from before 2.5.26): config.yml's value, off"
+t_eq "$(rp '' 'RAVEN_ENABLE_TCP_STREAMING_PORT: true')" "RAVEN_ENABLE_TCP_STREAMING_PORT=true fw=true" "  ... unset, on by hand in config.yml: kept on"
+fw=$(grep -B4 -A3 'firewall_open 80/tcp' "$CONFSH")
+t_has "$fw" 'if [ "$RAVEN_ENABLE_TCP_STREAMING_PORT" = true ]; then FW_PLAIN=(8088/tcp); fi' "configure.sh: 8088/tcp joins the firewall list only when on"
+t_has "$fw" '8189/udp 8890/udp "${FW_PLAIN[@]}"' "  ... in the firewall_open call"
+t_false "the updater's update.sh never sets it" -- grep -q RAVEN_ENABLE_TCP_STREAMING_PORT "$REPO_DIR/update.sh"
 
 t_summary

@@ -5,6 +5,23 @@ repo, plus the [c4raven-server](https://github.com/C4-Raven/c4raven-server)
 backend and [c4raven-ui](https://github.com/C4-Raven/c4raven-ui) frontend
 they deploy.
 
+## 2.5.26 (unreleased)
+
+### Added
+
+- **The installers ask whether to turn on the unencrypted device port
+  8088/tcp.** Only some radios and gateways that can't use certificates need
+  it: it has no encryption and no authentication, so anything that can reach
+  it can send to every map. The default is no. Yes sets
+  `RAVEN_ENABLE_TCP_STREAMING_PORT` in `config.yml` and opens 8088/tcp in a
+  running firewall, also when it is turned on at a later run. No never closes
+  a firewall rule for 8088 that is already there. `install.sh` and the online
+  Rocky installer ask it, the `.deb` asks through debconf, the `.rpm` and the
+  offline Rocky bundle read it from `setup.conf`; unattended, set
+  `RAVEN_ENABLE_TCP_STREAMING_PORT=true` or `false`. A server where it was
+  turned on by hand in `config.yml` keeps it on. TAK Server mode does not ask:
+  TAK Server owns its streaming ports.
+
 ## 2.5.25 (6 December 2026)
 
 ### Security

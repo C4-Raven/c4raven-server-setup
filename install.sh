@@ -576,6 +576,50 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# Unencrypted device port 8088/tcp
+# ---------------------------------------------------------------------------
+# eud_handler listens on 8088/tcp for CoT over plain TCP when
+# RAVEN_ENABLE_TCP_STREAMING_PORT is on; it always runs and idles when off.
+# 8088 has no encryption and no authentication: anything that can reach it
+# can put markers on every map. It is for some radios and gateways that
+# cannot do TLS client certificates. Off by default; when on, 8088/tcp is also opened in the firewall below.
+#
+# Unattended: RAVEN_ENABLE_TCP_STREAMING_PORT=true or false. The answer is
+# remembered in $ANSWERS_FILE like Meshtastic; the environment always wins.
+# With no remembered answer (an install from before 2.5.26), a config.yml
+# where an admin already turned it on by hand keeps it on, unasked. Change it
+# later by running this installer again with the variable set.
+TCP_STREAMING_ENABLE=""
+if [ -z "${RAVEN_ENABLE_TCP_STREAMING_PORT+x}" ] && sudo test -f "$ANSWERS_FILE" && sudo grep -q '^RAVEN_ENABLE_TCP_STREAMING_PORT=' "$ANSWERS_FILE"; then
+  TCP_STREAMING_ENABLE=$(sudo sed -n 's/^RAVEN_ENABLE_TCP_STREAMING_PORT=//p' "$ANSWERS_FILE" | tail -n 1)
+  echo "${GREEN}Port 8088 from the previous run: ${TCP_STREAMING_ENABLE}. Set RAVEN_ENABLE_TCP_STREAMING_PORT=true or false to change it.${NC}"
+elif [ -z "${RAVEN_ENABLE_TCP_STREAMING_PORT+x}" ] \
+     && sudo grep -qiE '^RAVEN_ENABLE_TCP_STREAMING_PORT:[[:space:]]*(true|yes|on|1)[[:space:]]*$' "$DATA_DIR/config.yml" 2>/dev/null; then
+  TCP_STREAMING_ENABLE=true
+  echo "${GREEN}Port 8088 is already on in config.yml: kept on. Set RAVEN_ENABLE_TCP_STREAMING_PORT=false to turn it off.${NC}"
+elif ask_yn "Turn on the unencrypted device port 8088/tcp? Only some radios and gateways that can't use certificates need it. Anything that can reach it can send to every map, so say n unless you need it." RAVEN_ENABLE_TCP_STREAMING_PORT; then
+  TCP_STREAMING_ENABLE=true
+else
+  TCP_STREAMING_ENABLE=false
+fi
+case "$TCP_STREAMING_ENABLE" in true) ;; *) TCP_STREAMING_ENABLE=false ;; esac
+run_as_app "$PYTHON_BIN - '$TCP_STREAMING_ENABLE' << 'PYEOF'
+import sys, yaml
+path = '$DATA_DIR/config.yml'
+with open(path) as f:
+    conf = yaml.safe_load(f)
+conf['RAVEN_ENABLE_TCP_STREAMING_PORT'] = sys.argv[1] == 'true'
+with open(path, 'w') as f:
+    yaml.safe_dump(conf, f)
+PYEOF"
+ih_answers_set "$ANSWERS_FILE" RAVEN_ENABLE_TCP_STREAMING_PORT "$TCP_STREAMING_ENABLE"
+if [ "$TCP_STREAMING_ENABLE" = true ]; then
+  echo "${YELLOW}Unencrypted device port 8088/tcp on: anything that can reach it can send to every map.${NC}"
+else
+  echo "${GREEN}Unencrypted device port 8088/tcp off.${NC}"
+fi
+
+# ---------------------------------------------------------------------------
 # Certificate authority
 # ---------------------------------------------------------------------------
 step "Creating the certificate authority"
@@ -808,12 +852,20 @@ selinux_fix_logs "$DATA_DIR/logs"
 # miss when reading nginx_configs/ alone. Only the SSL one, 8089/tcp, is
 # opened -- leave it shut and a firewalld box comes up looking perfectly
 # healthy in the web UI while no ATAK client can connect to it. The plain
-# ports (8088/tcp, 8087/udp) authenticate nobody, are off by default
-# (RAVEN_ENABLE_TCP_STREAMING_PORT) and are deliberately NOT opened: an admin
-# who switches the plain listener on opens its port by hand, knowingly.
+# ports (8088/tcp, 8087/udp) authenticate nobody and are off by default.
+# 8088/tcp is opened only when the question above turned it on
+# (RAVEN_ENABLE_TCP_STREAMING_PORT); answered no, it is left as it is -- never
+# closed, so a rule an admin added by hand stays. It is passed in
+# FW_ASKED_PORTS too: no release before 2.5.26 opened it, so on an install
+# with no firewall record a closed 8088 is a port not opened yet, not one an
+# admin closed (see firewall_select in lib/distro.sh). 8087/udp is never
+# opened.
+FW_PLAIN=()
+if [ "$TCP_STREAMING_ENABLE" = true ]; then FW_PLAIN=(8088/tcp); fi
+FW_ASKED_PORTS="${FW_PLAIN[*]}" \
 firewall_open 80/tcp 443/tcp 8080/tcp 8443/tcp 8446/tcp 8322/tcp 1936/tcp 8883/tcp \
               8554/tcp 1935/tcp 8189/udp 8890/udp \
-              8089/tcp
+              8089/tcp "${FW_PLAIN[@]}"
 
 # Take the 8446 domain block (written below on a previous run) out of
 # nginx's sight first, and unconditionally: with a domain, it has

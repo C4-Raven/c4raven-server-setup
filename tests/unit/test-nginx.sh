@@ -180,8 +180,9 @@ for f in "$INSTALL" "$POSTINST" "$CONFIGURE"; do
   t_has "$fw" "8080/tcp" "$(basename "$f"): firewall list opens 8080/tcp"
   t_has "$fw" "8446/tcp" "$(basename "$f"): firewall list opens 8446/tcp"
   t_has "$fw" "8089/tcp" "$(basename "$f"): firewall list opens the SSL EUD port 8089/tcp"
-  # The plain EUD ports authenticate nobody and are off by default.
-  t_hasnt "$fw" "8088/tcp" "$(basename "$f"): firewall list leaves the plain EUD port 8088/tcp shut"
+  # The plain EUD ports authenticate nobody and are off by default: 8088/tcp
+  # is added only when the install question turned it on (test-installer.sh).
+  t_hasnt "$fw" "8088/tcp" "$(basename "$f"): the fixed firewall list leaves the plain EUD port 8088/tcp out"
   t_hasnt "$fw" "8087/udp" "$(basename "$f"): firewall list leaves the plain EUD port 8087/udp shut"
 done
 

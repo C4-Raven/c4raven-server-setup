@@ -42,3 +42,13 @@ Description: Enable Meshtastic radio integration?
  This adds a Meshtastic admin page and links Meshtastic mesh radios to TAK
  through the server's MQTT broker. Leave it off if you don't use Meshtastic
  radios. You can change this later with RAVEN_ENABLE_MESHTASTIC in config.yml.
+
+Template: c4raven-server/tcp-streaming-enable
+Type: boolean
+Default: false
+Description: Turn on the unencrypted device port 8088/tcp?
+ Only some radios and gateways that can't use certificates need it. It has
+ no encryption and no password: anything that can reach it can send to every
+ map, so leave it off unless you need it. When on, 8088/tcp is also opened in
+ a running firewall.
+ Change it later with: sudo dpkg-reconfigure c4raven-server

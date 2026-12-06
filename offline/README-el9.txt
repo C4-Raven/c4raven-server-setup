@@ -30,7 +30,8 @@ There are no questions. Nothing in the install uses the network.
 First login: https://<this machine's IP>, username "Admin", password
 "password". You must set a real password straight away.
 
-Settings (web map, Meshtastic radios, domain name, firewall, SELinux):
+Settings (web map, Meshtastic radios, the unencrypted device port 8088,
+domain name, firewall, SELinux):
 
   sudo c4raven-setup --edit
 

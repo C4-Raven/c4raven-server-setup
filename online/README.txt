@@ -15,7 +15,7 @@ Install:
   cd c4raven-server-online_@VERSION@_el9
   sudo ./install.sh
 
-It asks up to four questions first, then needs about 15 minutes. At the end it
+It asks up to five questions first, then needs about 15 minutes. At the end it
 checks that the server works and prints the address to open. Log in as "Admin"
 with the password "password"; you must set your own straight away.
 

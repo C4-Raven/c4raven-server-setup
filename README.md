@@ -98,8 +98,8 @@ curl -fsSL https://raw.githubusercontent.com/C4-Raven/c4raven-server-setup/maste
 ```
 
 The installer asks a few questions (a domain name for a Let's Encrypt
-certificate, Cloudflare Turnstile, the web map), then prints the address to
-log in at. The first administrator must set a new password at first login.
+certificate, Cloudflare Turnstile, the web map, Meshtastic, the unencrypted
+device port 8088), then prints the address to log in at. The first administrator must set a new password at first login.
 
 When a new server's install finishes, the installer downloads one small file
 from the latest release, so it shows in the download count at the top of this

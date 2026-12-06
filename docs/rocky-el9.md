@@ -201,6 +201,9 @@ unreachable from anywhere but localhost. What the setup opens:
 - tcp 80, 443, 8080, 8443, 8446, 8322, 1936, 8883
 - tcp 8554 (rtsp), 1935 (rtmp)
 - udp 8189 (WebRTC ICE), 8890 (SRT)
+- tcp 8088 (unencrypted devices), only with
+  `RAVEN_ENABLE_TCP_STREAMING_PORT=true` in `setup.conf`. Setting it back
+  to `false` turns the listener off but leaves the firewall rule alone.
 
 It only ever *adds* allow rules, and it will not enable a firewall that
 is switched off — turning one on mid-install would drop the SSH session
@@ -271,8 +274,8 @@ sudo ./install.sh
 
 It asks nothing. Log in at `https://<this machine's IP>` as `Admin` with the
 password `password`, which you must change straight away. Settings (domain name,
-web map, Meshtastic, firewall, SELinux) are changed with
-`sudo c4raven-setup --edit`.
+web map, Meshtastic, the unencrypted device port 8088, firewall, SELinux) are
+changed with `sudo c4raven-setup --edit`.
 
 **Updating** needs no internet either. Copy the newer `.tar` to the server and run
 

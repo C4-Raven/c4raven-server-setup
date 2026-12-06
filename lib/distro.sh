@@ -405,6 +405,12 @@ PYEOF
 # empty record first (firewall_record_start), so everything gets opened, also
 # by a finish-install.sh run after an install that failed halfway.
 # RAVEN_FIREWALL_REOPEN=1 opens every listed port whatever the record says.
+#
+# FW_ASKED_PORTS (space-separated) names ports this run's answers asked for
+# that no release before 2.5.26 ever opened (8088/tcp, the unencrypted device
+# port, when it is turned on). With no record, a closed one of those cannot be
+# an admin's closing of a port Raven opened, so it is opened. With a record it
+# is treated like any other port.
 # ---------------------------------------------------------------------------
 firewall_record_file() { printf '%s' "${RAVEN_FIREWALL_RECORD:-/var/lib/c4raven-server/firewall-opened}"; }
 
@@ -425,12 +431,13 @@ firewall_select() {
   local is_open=$1 f p rec="" have=0 closed=""; shift
   f=$(firewall_record_file)
   if _sudo test -f "$f"; then have=1; rec=$(_sudo cat "$f" 2>/dev/null) || rec=""; fi
+  # shellcheck disable=SC2086  # FW_ASKED_PORTS is a word list
   for p in "$@"; do
     "$is_open" "$p" && continue
     if [ "${RAVEN_FIREWALL_REOPEN:-0}" = 1 ]; then printf '%s\n' "$p"; continue; fi
     case $'\n'"$rec"$'\n' in
       *$'\n'"$p"$'\n'*) closed="$closed $p" ;;
-      *) if [ "$have" = 1 ]; then printf '%s\n' "$p"; else closed="$closed $p"; fi ;;
+      *) if [ "$have" = 1 ] || _fw_in "$p" ${FW_ASKED_PORTS:-}; then printf '%s\n' "$p"; else closed="$closed $p"; fi ;;
     esac
   done
   if [ -n "$closed" ]; then
