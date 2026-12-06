@@ -16,6 +16,7 @@
   <img src="https://img.shields.io/badge/Ubuntu-24.04%20%7C%2025.10%20%7C%2026.04-E95420?style=flat-square&logo=ubuntu&logoColor=white" alt="Ubuntu 24.04 | 25.10 | 26.04">
   <img src="https://img.shields.io/badge/Rocky%20Linux-9-10B981?style=flat-square&logo=rockylinux&logoColor=white" alt="Rocky Linux 9">
   <img src="https://img.shields.io/badge/install-online%20%7C%20.deb%20%7C%20.rpm%20%7C%20offline-2ea44f?style=flat-square" alt="Install: online, .deb, .rpm, offline">
+  <a href="https://github.com/C4-Raven/c4raven-server-setup/releases"><img src="https://img.shields.io/github/downloads/C4-Raven/c4raven-server-setup/total?style=flat-square&label=downloads" alt="Downloads"></a>
 </p>
 
 <p align="center">
