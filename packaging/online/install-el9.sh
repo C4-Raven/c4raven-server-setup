@@ -44,6 +44,11 @@ CHANGED=0
 # happened, for the summary.
 FEDHUB=no
 FEDHUB_RESULT=""
+# STATE_DIR/install-incomplete exists from the first change until the server
+# passes its checks, so the one-liner re-runs this installer (not just the
+# updater) after a stop. STATE_DIR/fedhub-choice remembers the Federation Hub
+# answer (yes or no), so upgrades don't ask again.
+STATE_DIR="${RAVEN_STATE_DIR:-/var/lib/c4raven-server}"
 
 step() { STEP="$1"; printf '\n==> %s\n' "$1"; }
 warn() { printf 'WARNING: %s\n' "$*" >&2; }
@@ -183,6 +188,10 @@ decide_fedhub() {
   elif [ -z "${RAVEN_FEDHUB_ARTIFACT:-}" ] \
        && [ "$(sed -n 's/^RAVEN_FEDHUB_DECLINED=//p' "$FEDHUB_ANSWERS" 2>/dev/null | tail -n 1)" = 1 ]; then
     FEDHUB=no; FEDHUB_RESULT="skipped (you chose 'never' earlier)"
+  elif [ -z "${RAVEN_FEDHUB_ARTIFACT:-}" ] && [ "$(fedhub_choice)" = no ]; then
+    FEDHUB=no; FEDHUB_RESULT="skipped (you said no when C4 Raven was installed)"
+  elif [ -z "${RAVEN_FEDHUB_ARTIFACT:-}" ] && [ "$(fedhub_choice)" = yes ]; then
+    FEDHUB=yes   # said yes before, but it is not installed yet: try again
   elif [ -n "${RAVEN_FEDHUB_ARTIFACT:-}" ] || [ "$ASK" = 0 ]; then
     FEDHUB=yes   # --yes: install-fedhub.sh --yes uses a release in ~/Downloads, or skips
   elif ! { : < "$TTY"; } 2>/dev/null; then
@@ -194,7 +203,20 @@ decide_fedhub() {
     unset _FEDHUB_WANT
     ask_yn _FEDHUB_WANT "Install Federation Hub too? It needs the TAK.gov Federation Hub .rpm (or Docker .zip) in ~/Downloads." n
     if [ "$_FEDHUB_WANT" = true ]; then FEDHUB=yes; else FEDHUB=no; FEDHUB_RESULT="skipped"; fi
+    FEDHUB_ASKED=1
   fi
+  # A relative path would be looked up from the updater's folder.
+  if [ -n "${RAVEN_FEDHUB_ARTIFACT:-}" ]; then
+    RAVEN_FEDHUB_ARTIFACT=$(readlink -f -- "$RAVEN_FEDHUB_ARTIFACT" || echo "$RAVEN_FEDHUB_ARTIFACT")
+    export RAVEN_FEDHUB_ARTIFACT
+  fi
+}
+FEDHUB_ASKED=0
+fedhub_choice() { sed -n '1{s/[^a-z]//g;p}' "$STATE_DIR/fedhub-choice" 2>/dev/null || true; }
+# save_fedhub_choice: only an answer typed at the question is remembered.
+save_fedhub_choice() {
+  [ "$FEDHUB_ASKED" = 1 ] || return 0
+  mkdir -p "$STATE_DIR" && echo "$FEDHUB" > "$STATE_DIR/fedhub-choice" || true
 }
 fedhub_guide() {
   echo "To add Federation Hub later, put the TAK.gov Federation Hub .rpm (or the"
@@ -335,6 +357,8 @@ main() {
   decide_fedhub
 
   CHANGED=1
+  mkdir -p "$STATE_DIR" && : > "$STATE_DIR/install-incomplete"
+  save_fedhub_choice
   step "Adding the package repositories (EPEL, CRB, RabbitMQ, Node.js 22)"
   retry env RAVEN_SETUP_DEFER=1 bash "$HERE/c4raven-el9-repos.sh"
   step "Installing the C4 Raven package and what it needs"
@@ -357,6 +381,7 @@ main() {
     echo "Some checks failed. Full diagnosis: sudo bash $UPDATER_DIR/diagnose-login.sh" >&2
     exit 1
   fi
+  rm -f "$STATE_DIR/install-incomplete"
 
   # shellcheck source=/dev/null
   domain=$(. "$CONF"; echo "${RAVEN_DOMAIN:-}")

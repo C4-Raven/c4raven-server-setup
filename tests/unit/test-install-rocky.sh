@@ -21,6 +21,7 @@ stub sleep ':'
 stub getent '[ -z "${T_HOME:-}" ] || echo "raven:x:990:990::$T_HOME:/bin/bash"'
 # rpm -q: T_HAVE (version) and T_HAVE_ARCH (noarch = the online download)
 stub rpm 'case "$*" in
+  *c4raven-tak*) [ -n "${T_TAK:-}" ] ;;
   *ARCH*) [ -n "${T_HAVE:-}" ] && printf %s "${T_HAVE_ARCH:-noarch}" ;;
   *-q*) [ -n "${T_HAVE:-}" ] && printf %s "$T_HAVE" ;;
 esac'
@@ -32,7 +33,7 @@ case "$*" in
   *) exec '"$REAL_CURL"' "$@" ;;
 esac'
 # sudo: never the real one. Says it was used, then runs the command.
-stub sudo 'echo "SUDO${1:+ $1}" | grep -o "SUDO\( -n\)\?"; [ "$1" != -n ] || shift; exec "$@"'
+stub sudo 'echo "$*" >> "${T_SUDO_LOG:-/dev/null}"; echo "SUDO${1:+ $1}" | grep -o "SUDO\( -n\)\?"; [ "$1" != -n ] || shift; exec "$@"'
 stub git 'echo "GIT $*"; mkdir -p "${*: -1}"; echo "echo SOURCE-UPDATE" > "${*: -1}/update.sh"'
 printf 'ID=rocky\nVERSION_ID=9.6\nPRETTY_NAME="Rocky Linux 9.6"\n' > "$W/rocky9"
 printf 'ID=ubuntu\nVERSION_ID=24.04\nPRETTY_NAME="Ubuntu 24.04"\n' > "$W/ubuntu"
@@ -57,7 +58,7 @@ rocky() {
   while [ "$1" != -- ]; do env+=("$1"); shift; done
   shift
   env PATH="$W/bin:$PATH" HOME="$W/home" OS_RELEASE="$W/rocky9" UNIT_DIR="$W/run" \
-      RAVEN_TTY="$W/tty" RAVEN_UPDATER_CMD="$W/c4raven-update" RETRY_DELAY=0 \
+      RAVEN_TTY="$W/tty" RAVEN_UPDATER_CMD="$W/c4raven-update" RETRY_DELAY=0 RAVEN_STATE_DIR="$W/state" \
       TMPDIR="$W" "${env[@]}" \
       timeout 30 bash -s -- "$@" < "$REPO_DIR/install-rocky.sh" 2>&1
 }
@@ -99,9 +100,11 @@ t_eq "$(in_rocky T_HOME=/opt/raven -- 'installed_kind; echo $KIND')" "none" "a l
 for row in "none||2.5.27|install:install" "none||2.5.27|update:not-installed" \
            "online|2.5.26|2.5.27|install:upgrade" "online|2.5.9|2.5.27|update:upgrade" \
            "online|2.5.27|2.5.27|install:code-update" "online|2.5.28|2.5.27|update:code-update" \
-           "offline|2.5.26|2.5.27|install:offline" "source||2.5.27|update:source"; do
-  IFS='|' read -r k h w m <<< "${row%%:*}"
-  t_eq "$(in_rocky -- "decide '$k' '$h' '$w' '$m'")" "${row##*:}" "decide: $k ${h:--} -> $w ($m) = ${row##*:}"
+           "offline|2.5.26|2.5.27|install:offline" "source||2.5.27|update:source" \
+           "online|2.5.27|2.5.27|install|1:finish" "online|2.5.27|2.5.27|update|1:finish" \
+           "online|2.5.26|2.5.27|install|1:upgrade"; do
+  IFS='|' read -r k h w m inc <<< "${row%%:*}"
+  t_eq "$(in_rocky -- "decide '$k' '$h' '$w' '$m' '${inc:-0}'")" "${row##*:}" "decide: $k ${h:--} -> $w ($m) = ${row##*:}"
 done
 
 echo "== download"
@@ -152,6 +155,20 @@ t_has "$out" "SUDO -n" "no terminal with --yes: sudo must not ask for a password
 t_has "$out" "stdin=" "  ... and stdin is empty"
 out=$(rocky RAVEN_ONLINE_TARBALL="$TARBALL" T_INSTALL_RC=1 --)
 t_has "$out" "The download is kept in" "a failed install keeps the download"
+out=$(rocky RAVEN_ONLINE_TARBALL="$TARBALL" T_SUDO_LOG="$W/sudo.log" RAVEN_TURNSTILE_SECRET_KEY=s3cr3t-key https_proxy=http://px:3128 --)
+t_has "$out" "INSTALL" "answers in a private file: the install still runs"
+t_hasnt "$(cat "$W/sudo.log")" "s3cr3t-key" "  ... and the Turnstile secret is not on sudo's command line (logged, and seen in ps)"
+t_eq "$(find "$W" -maxdepth 1 -name 'c4raven-answers.*' | wc -l)" "0" "  ... and the answers file is removed"
+rm -f "$W/sudo.log"
+t_has "$(rocky T_TAK=1 RAVEN_ONLINE_TARBALL="$TARBALL" --)" "Raven on top of TAK Server" "a Raven-on-TAK-Server machine is refused, with install-tak.sh"
+mkdir -p "$W/home/dl" && touch "$W/home/dl/hub.rpm"
+out=$(cd "$W/home/dl" && rocky RAVEN_ONLINE_TARBALL="$TARBALL" RAVEN_FEDHUB_ARTIFACT=hub.rpm --)
+t_has "$out" "fh=$W/home/dl/hub.rpm" "a relative RAVEN_FEDHUB_ARTIFACT is made absolute before the installer runs elsewhere"
+mkdir -p "$W/state" && : > "$W/state/install-incomplete"
+out=$(rocky T_HAVE=9.9.9 RAVEN_ONLINE_TARBALL="$TARBALL" --)
+t_has "$out" "stopped before it finished" "same version but the last install stopped: the installer runs again"
+t_has "$out" "INSTALL" "  ... (not just c4raven-update)"
+rm -f "$W/state/install-incomplete"
 t_has "$(rocky T_REDIRECT=https://github.com/C4-Raven/c4raven-server-setup/releases/tag/v9.9.9 RAVEN_RELEASE_BASE="file://$W/rel" --)" \
   "INSTALL" "the latest release found from the redirect is downloaded and run"
 

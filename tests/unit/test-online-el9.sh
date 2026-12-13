@@ -39,7 +39,7 @@ in_installer() {
   while [ "$1" != -- ]; do env+=("$1"); shift; done
   env PATH="$W/bin:$PATH" OS_RELEASE="$W/rocky9" UNIT_DIR="$W/run" SYSTEMD_RUN="$W/run" \
       RAVEN_SETUP_CONF="$W/setup.conf" RAVEN_UPDATER_DIR="$W/lib/c4raven-updater" \
-      RAVEN_UPDATER_CMD="$W/sbin/c4raven-update" "${env[@]}" \
+      RAVEN_UPDATER_CMD="$W/sbin/c4raven-update" RAVEN_STATE_DIR="$W/state" "${env[@]}" \
       timeout 20 bash -c '. "$0/dl/install.sh"; '"$2" "$W" 2>&1
 }
 
@@ -179,6 +179,15 @@ t_eq "$out" "yes" "the question: y installs it"
 printf '\n' > "$W/tty"
 out=$(fh -- 'exec 8< <(cat "$0/tty"); TTY=/dev/fd/8; decide_fedhub >/dev/null 2>&1; echo "$FEDHUB|$FEDHUB_RESULT"')
 t_eq "$out" "no|skipped" "the question: Enter skips it"
+out=$(fh -- 'exec 8< <(cat "$0/tty"); TTY=/dev/fd/8; decide_fedhub >/dev/null 2>&1; save_fedhub_choice; cat "$0/state/fedhub-choice"')
+t_eq "$out" "no" "the answer typed is remembered"
+t_eq "$(fh -- 'decide_fedhub; echo "$FEDHUB|$FEDHUB_RESULT"')" "no|skipped (you said no when C4 Raven was installed)" "  ... so an upgrade doesn't ask again"
+echo yes > "$W/state/fedhub-choice"
+t_eq "$(fh -- 'TTY=/nonexistent; decide_fedhub; echo "$FEDHUB"')" "yes" "  ... a yes whose hub isn't installed yet is tried again"
+t_eq "$(fh RAVEN_FEDHUB_SKIP=1 -- 'decide_fedhub; save_fedhub_choice; cat "$0/state/fedhub-choice"')" "yes" "  ... and only a typed answer overwrites it"
+rm -f "$W/state/fedhub-choice"
+mkdir -p "$W/dl2" && touch "$W/dl2/hub.rpm"
+t_eq "$(cd "$W/dl2" && fh RAVEN_FEDHUB_ARTIFACT=hub.rpm -- 'decide_fedhub; echo "$RAVEN_FEDHUB_ARTIFACT"')" "$W/dl2/hub.rpm" "a relative RAVEN_FEDHUB_ARTIFACT is made absolute (the hub installer runs from its own folder)"
 # read -p shows its prompt only on a terminal, so look at the source.
 t_true "the question names the .rpm and ~/Downloads" -- \
   grep -qF '"Install Federation Hub too? It needs the TAK.gov Federation Hub .rpm (or Docker .zip) in ~/Downloads."' "$REPO_DIR/packaging/online/install-el9.sh"

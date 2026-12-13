@@ -38,7 +38,10 @@ TTY="${RAVEN_TTY:-/dev/tty}"
 # environment, so these are passed across it by name (and RAVEN_FEDHUB_*).
 ANSWERS="RAVEN_DOMAIN RAVEN_CERTBOT_EMAIL RAVEN_MAP_ENABLE RAVEN_ENABLE_MESHTASTIC
          RAVEN_ENABLE_TCP_STREAMING_PORT RAVEN_TURNSTILE_ENABLE RAVEN_TURNSTILE_SITE_KEY
-         RAVEN_TURNSTILE_SECRET_KEY RAVEN_OPEN_FIREWALL RAVEN_INSTALL_COUNT"
+         RAVEN_TURNSTILE_SECRET_KEY RAVEN_OPEN_FIREWALL RAVEN_INSTALL_COUNT
+         http_proxy https_proxy no_proxy HTTP_PROXY HTTPS_PROXY NO_PROXY"
+# Left by the download's install.sh until the server passes its checks.
+INCOMPLETE="${RAVEN_STATE_DIR:-/var/lib/c4raven-server}/install-incomplete"
 YES=0
 UPDATE=0
 WORK=""
@@ -95,6 +98,10 @@ HAVE=""
 RAVEN_SRC_HOME=""
 installed_kind() {
   local arch home
+  if rpm -q c4raven-tak >/dev/null 2>&1; then
+    refuse "This machine runs Raven on top of TAK Server (the c4raven-tak package). This command is for a plain C4 Raven server; update that one with:
+    curl -fsSL https://raw.githubusercontent.com/C4-Raven/c4raven-server-setup/master/install-tak.sh | bash"
+  fi
   arch=$(rpm -q --qf '%{ARCH}' c4raven-server 2>/dev/null) || arch=""
   if [ -n "$arch" ]; then
     HAVE=$(rpm -q --qf '%{VERSION}' c4raven-server 2>/dev/null) || HAVE=""
@@ -110,7 +117,8 @@ installed_kind() {
   KIND=none
 }
 
-# decide KIND HAVE WANT MODE -> what to do. MODE is install or update.
+# decide KIND HAVE WANT MODE [INCOMPLETE] -> what to do. MODE is install or
+# update; INCOMPLETE=1 when the last install stopped before its checks passed.
 #   install      download and install
 #   upgrade      download a newer release and run its install.sh
 #   code-update  run c4raven-update
@@ -118,14 +126,16 @@ installed_kind() {
 #   offline      tell them to use a newer offline download
 #   not-installed  --update on a machine with nothing to update
 decide() {
-  local kind=$1 have=$2 want=$3 mode=$4 newest
+  local kind=$1 have=$2 want=$3 mode=$4 incomplete=${5:-0} newest
   case "$kind" in
     offline) echo offline ;;
     source) echo source ;;
     none) if [ "$mode" = update ]; then echo not-installed; else echo install; fi ;;
     online)
       newest=$(printf '%s\n%s\n' "$have" "$want" | sort -V | tail -n 1)
-      if [ "$want" != "$have" ] && [ "$newest" = "$want" ]; then echo upgrade; else echo code-update; fi ;;
+      if [ "$want" != "$have" ] && [ "$newest" = "$want" ]; then echo upgrade
+      elif [ "$incomplete" = 1 ]; then echo finish
+      else echo code-update; fi ;;
   esac
 }
 
@@ -186,7 +196,8 @@ fetch() {
     rc=0
     curl -fsSL --connect-timeout 20 -o "$2" "$1" || rc=$?
     [ "$rc" != 0 ] || return 0
-    [ "$rc" != 22 ] || return 22
+    # 22: the server said no (404...); 37: a file:// path that isn't there.
+    case "$rc" in 22|37) return 22 ;; esac
     [ "$n" -lt 5 ] || return "$rc"
     echo "Download failed (try $n of 5); trying again in ${delay}s." >&2
     sleep "$delay"
@@ -234,19 +245,25 @@ download() {
 
 # --- run ---------------------------------------------------------------------
 # as_root CMD...: through sudo unless already root. The answers go across
-# sudo by name; set-but-empty ones too (RAVEN_DOMAIN= means "no domain").
+# sudo in a private file, not on its command line (sudo logs that, and ps
+# shows it to everyone); set-but-empty ones too (RAVEN_DOMAIN= means "no
+# domain").
 as_root() {
-  local v
-  local -a env=(env "RAVEN_RERUN_HINT=$ONE_LINER")
+  local v f rc=0
+  export RAVEN_RERUN_HINT="$ONE_LINER"
   if [ "$(id -u)" = 0 ]; then
-    "${env[@]}" "$@"
+    "$@"
     return
   fi
+  f=$(mktemp -t c4raven-answers.XXXXXXXX)   # 0600, ours
   # shellcheck disable=SC2086
-  for v in $ANSWERS $(compgen -e | grep '^RAVEN_FEDHUB_' || true); do
-    [ -z "${!v+x}" ] || env+=("$v=${!v}")
+  for v in RAVEN_RERUN_HINT $ANSWERS $(compgen -e | grep '^RAVEN_FEDHUB_' || true); do
+    [ -z "${!v+x}" ] || printf 'export %s=%q\n' "$v" "${!v}" >> "$f"
   done
-  if have_tty; then sudo "${env[@]}" "$@"; else sudo -n "${env[@]}" "$@"; fi
+  local -a cmd=(bash -c '. "$1" && rm -f "$1" && shift && exec "$@"' as_root "$f" "$@")
+  if have_tty; then sudo "${cmd[@]}" || rc=$?; else sudo -n "${cmd[@]}" || rc=$?; fi
+  rm -f "$f" 2>/dev/null || true
+  return "$rc"
 }
 
 # run_attached CMD...: stdin is the terminal, never this script's own pipe
@@ -305,6 +322,11 @@ main() {
     esac
   done
   trap cleanup EXIT
+  # The installer runs from another folder: a relative path would miss.
+  if [ -n "${RAVEN_FEDHUB_ARTIFACT:-}" ]; then
+    RAVEN_FEDHUB_ARTIFACT=$(readlink -f -- "$RAVEN_FEDHUB_ARTIFACT" || echo "$RAVEN_FEDHUB_ARTIFACT")
+    export RAVEN_FEDHUB_ARTIFACT
+  fi
 
   check_system
   installed_kind
@@ -318,7 +340,8 @@ main() {
   esac
 
   ver=$(release_version)
-  action=$(decide "$KIND" "$HAVE" "$ver" "$([ "$UPDATE" = 1 ] && echo update || echo install)")
+  action=$(decide "$KIND" "$HAVE" "$ver" "$([ "$UPDATE" = 1 ] && echo update || echo install)" \
+                 "$([ -e "$INCOMPLETE" ] && echo 1 || echo 0)")
   case "$action" in
     not-installed)
       refuse "C4 Raven is not installed here, so there is nothing to update. To install it, run the same command without --update." ;;
@@ -328,6 +351,10 @@ main() {
       run_installer ;;
     upgrade)
       say "Updating C4 Raven $HAVE to $ver"
+      download "$ver"
+      run_installer ;;
+    finish)
+      say "The last install of C4 Raven $HAVE stopped before it finished; running its installer again"
       download "$ver"
       run_installer ;;
     code-update)
