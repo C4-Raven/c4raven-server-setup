@@ -5,10 +5,27 @@ repo, plus the [c4raven-server](https://github.com/C4-Raven/c4raven-server)
 backend and [c4raven-ui](https://github.com/C4-Raven/c4raven-ui) frontend
 they deploy.
 
-## Unreleased
+## 2.5.27 (13 December 2026)
+
+### Changed in the server: Federation Hub "Users routing" replaces the "Fed group"
+
+**Every server that updates stops federating until an admin routes users on
+Federation Hub > Users routing.** An admin picks which local users go to
+which partner server; their data goes to those partners only, and a
+partner's data reaches only the users routed to it. A partner with no routed
+users shares nothing either way. The old "Fed group" is removed once, on
+upgrade (kept and renamed "Fed group (removed)" if it was some users' only
+group). Plain-TCP (8088) devices and radios have no user, so they are not
+federated. Details: the
+[c4raven-server changelog](https://github.com/C4-Raven/c4raven-server/blob/main/CHANGELOG.md).
 
 ### Added
 
+- **Federation Hub from TAK.gov's `.rpm` on Rocky / Alma / RHEL 9**
+  (c4raven-updater's `install-fedhub.sh`): MongoDB 8.0 from its own signed
+  repository (key fingerprint pinned), Java 17, then the `.rpm`; the Docker
+  `.zip` still works. The offline Rocky Federation Hub bundle now carries
+  MongoDB 8.0 and Java 17, so the `.rpm` works offline too.
 - **A one-line install and update for Rocky / Alma / RHEL 9.**
   `curl -fsSL https://raw.githubusercontent.com/C4-Raven/c4raven-server-setup/master/install-rocky.sh | bash`
   finds the latest release, downloads the online Rocky download, checks its
