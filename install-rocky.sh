@@ -87,6 +87,21 @@ check_system() {
   fi
 }
 
+# check_sudo: before anything is downloaded, make sure this user may use sudo.
+check_sudo() {
+  local me
+  [ "$(id -u)" != 0 ] || return 0
+  if have_tty; then sudo -v < "$TTY" && return 0
+  else sudo -n true 2>/dev/null && return 0; fi
+  me=$(id -un)
+  have_tty || refuse "sudo needs a password and there is no terminal to type it on. Run this from a terminal, or as root."
+  refuse "Your account ($me) can't use sudo, and installing or updating C4 Raven needs it.
+An administrator can allow it (then log out and back in, and run this again):
+    sudo usermod -aG wheel $me        (as another admin account), or
+    su -  then  usermod -aG wheel $me (with the root password)
+Or run this whole command as root:  su -  then the same curl ... | bash"
+}
+
 # installed_kind: what is on this machine already. Sets KIND to one of
 #   none     no C4 Raven
 #   online   the online download's noarch package (HAVE = its version)
@@ -356,6 +371,7 @@ main() {
   fi
 
   check_system
+  check_sudo
   installed_kind
   case "$KIND" in
     offline)

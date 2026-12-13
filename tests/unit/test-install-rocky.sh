@@ -34,7 +34,7 @@ case "$*" in
   *) exec '"$REAL_CURL"' "$@" ;;
 esac'
 # sudo: never the real one. Says it was used, then runs the command.
-stub sudo 'echo "$*" >> "${T_SUDO_LOG:-/dev/null}"; echo "SUDO${1:+ $1}" | grep -o "SUDO\( -n\)\?"; [ "$1" != -n ] || shift; exec "$@"'
+stub sudo 'case "$1" in -v) exit "${T_SUDO_FAIL:-0}" ;; esac; [ "$1 $2" != "-n true" ] || exit "${T_SUDO_FAIL:-0}"; echo "$*" >> "${T_SUDO_LOG:-/dev/null}"; echo "SUDO${1:+ $1}" | grep -o "SUDO\( -n\)\?"; [ "$1" != -n ] || shift; exec "$@"'
 stub git 'echo "GIT $*"; mkdir -p "${*: -1}"; echo "echo SOURCE-UPDATE" > "${*: -1}/update.sh"'
 printf 'ID=rocky\nVERSION_ID=9.6\nPRETTY_NAME="Rocky Linux 9.6"\n' > "$W/rocky9"
 printf 'ID=ubuntu\nVERSION_ID=24.04\nPRETTY_NAME="Ubuntu 24.04"\n' > "$W/ubuntu"
@@ -170,6 +170,10 @@ out=$(rocky T_HAVE=9.9.9 RAVEN_ONLINE_TARBALL="$TARBALL" --)
 t_has "$out" "stopped before it finished" "same version but the last install stopped: the installer runs again"
 t_has "$out" "INSTALL" "  ... (not just c4raven-update)"
 rm -f "$W/state/install-incomplete"
+out=$(rocky T_SUDO_FAIL=1 RAVEN_ONLINE_TARBALL="$TARBALL" --)
+t_has "$out" "can't use sudo" "a user without sudo is told before anything is downloaded"
+t_has "$out" "usermod -aG wheel" "  ... with how to fix it"
+t_hasnt "$out" "Downloading" "  ... and nothing is downloaded"
 echo "== a release without its Rocky download yet"
 out=$(rocky T_HAVE=9.9.8 T_REDIRECT=https://github.com/C4-Raven/c4raven-server-setup/releases/tag/v9.9.10 RAVEN_RELEASE_BASE="file://$W/rel" --)
 t_has "$out" "has no Rocky download yet; updating this server's code with c4raven-update" "an installed server: c4raven-update instead of failing"
