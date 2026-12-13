@@ -7,6 +7,29 @@ they deploy.
 
 ## 2.5.27 (13 December 2026)
 
+### Fixed after release (13 December 2026)
+
+These reach servers through c4raven-updater (it updates itself when run) and
+the replaced Rocky online download on this release.
+
+- **Federation Hub 5.9 works.** 5.9 is built for Java 25: the installer now
+  reads the Java version from the hub's own files, installs that Java and makes
+  it the default (5.8 keeps Java 17). 5.9 also refuses a federate certificate
+  that isn't marked for server use, and its package installs `config.cfg`
+  read-only, which left the hub's server certificate without its address: the
+  installer reissues Raven's link certificate (`raven-federate`) for client and
+  server use and a server certificate missing its address, both from the same
+  hub CA (old files kept), so partners need nothing new. The offline Federation
+  Hub bundles carry Java 25 as well as 17.
+- **TAK.gov's zipped Federation Hub download is accepted.** A zip holding the
+  `.rpm`, `.deb` or Docker release is unpacked; a folder path works; run as
+  root (`su -`), every user's `~/Downloads` is searched; a zip holding only the
+  Ubuntu `.deb` on Rocky says so (download the `.rpm` instead).
+- **The Rocky one-liner checks sudo before downloading** and says how to get
+  it (`usermod -aG wheel <user>`, or run it as root).
+- **A release without its Rocky download** no longer fails: an online server
+  runs `c4raven-update` and a new install uses the newest release that has one.
+
 ### Changed in the server: Federation Hub "Users routing" replaces the "Fed group"
 
 **Every server that updates stops federating until an admin routes users on
