@@ -159,6 +159,6 @@ c4raven-setup || die "" \
 echo
 echo "C4 Raven $BUNDLE_VERSION installed from the offline bundle."
 echo "To update later, copy a newer bundle here and run:  sudo c4raven-update <bundle.tar>"
-echo "Federation Hub (optional) needs the TAK.gov Federation Hub .rpm (or the Docker"
-echo ".zip) and the federation-hub-offline_${BUNDLE_VERSION}_el9_<arch>.tar download from"
-echo "the same release; see that download's README."
+echo "Federation Hub (optional): bring the TAK.gov Federation Hub Docker release .zip and"
+echo "federation-hub-offline_${BUNDLE_VERSION}_el9_<arch>.tar from the same release, unpack"
+echo "that, and in its folder run:  sudo ./install-el9.sh --artifact /path/to/the.zip"

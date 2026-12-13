@@ -72,9 +72,10 @@ affected. Later:
 bash /usr/local/lib/c4raven-updater/install-fedhub.sh
 ```
 
-The offline bundle does not install it (MongoDB needs the internet); use the
-`federation-hub-offline_<version>_el9_<arch>.tar` download from the same
-release.
+The offline bundle does not install it (MongoDB needs the internet). Without
+internet, use the `federation-hub-offline_<version>_el9_<arch>.tar` download
+from the same release with the Federation Hub Docker `.zip`:
+`sudo ./install-el9.sh --artifact /path/to/the.zip` in its folder.
 
 ### Updating
 

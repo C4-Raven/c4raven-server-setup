@@ -1099,9 +1099,10 @@ if [ "${RAVEN_FEDHUB_HANDLED:-0}" != 1 ]; then
   echo "Rocky/RHEL, the Federation Hub .rpm or the Docker .zip), so this setup does"
   echo "not install it."
   if offline; then
-    echo "Federation Hub also needs software from the internet. Without internet, use"
-    echo "the federation-hub-offline_<version>_el9_<arch>.tar download from the same"
-    echo "release, with the TAK.gov file (see its README)."
+    echo "Without internet, bring the Federation Hub Docker release .zip and the"
+    echo "federation-hub-offline_<version>_el9_<arch>.tar download from the same release,"
+    echo "unpack that, and in its folder run:"
+    echo "    sudo ./install-el9.sh --artifact /path/to/the.zip"
   elif [ -f "$FEDHUB_SCRIPT" ]; then
     echo "To add it, put the TAK.gov file in ~/Downloads and run, as your normal user:"
     echo "    bash $FEDHUB_SCRIPT"

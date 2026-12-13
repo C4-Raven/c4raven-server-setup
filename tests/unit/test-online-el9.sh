@@ -169,6 +169,9 @@ t_eq "$(fh RAVEN_FEDHUB_ARTIFACT= -- 'decide_fedhub; echo "$FEDHUB"')" "no" "an 
 t_eq "$(fh RAVEN_FEDHUB_ARTIFACT=/x/hub.rpm -- 'decide_fedhub; echo "$FEDHUB"')" "yes" "RAVEN_FEDHUB_ARTIFACT: the hub, no question"
 t_eq "$(fh -- 'ASK=0; decide_fedhub; echo "$FEDHUB"')" "yes" "--yes: install-fedhub.sh --yes decides (a release in Downloads, or skip)"
 t_eq "$(fh T_FH_CHECK=0 -- 'decide_fedhub; echo "$FEDHUB|$FEDHUB_RESULT"')" "no|installed" "a hub that is already installed is not asked about again"
+printf 'RAVEN_FEDHUB_MODE=\nRAVEN_FEDHUB_DECLINED=1\n' > "$W/answers"
+t_eq "$(fh RAVEN_FEDHUB_ANSWERS="$W/answers" -- 'decide_fedhub; echo "$FEDHUB|$FEDHUB_RESULT"')" "no|skipped (you chose 'never' earlier)" "'never' given to install-fedhub.sh earlier: not asked again"
+t_eq "$(fh RAVEN_FEDHUB_ANSWERS="$W/answers" RAVEN_FEDHUB_ARTIFACT=/x/hub.rpm -- 'decide_fedhub; echo "$FEDHUB"')" "yes" "  ... unless RAVEN_FEDHUB_ARTIFACT names a file"
 t_eq "$(fh -- 'TTY=/nonexistent; decide_fedhub; echo "$FEDHUB|$FEDHUB_RESULT"')" "no|skipped (no terminal to ask on)" "no terminal: skipped"
 printf 'y\n' > "$W/tty"
 out=$(fh -- 'exec 8< <(cat "$0/tty"); TTY=/dev/fd/8; decide_fedhub >/dev/null 2>&1; echo "$FEDHUB"')

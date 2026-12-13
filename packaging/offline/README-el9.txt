@@ -43,9 +43,12 @@ Your config, certificates, database and uploads are kept. Running install.sh
 of the same version again repairs a damaged or half-finished install.
 
 Federation Hub (optional, to link this server to other TAK servers) is not in
-this bundle. It is licensed: download the Federation Hub .rpm (or the Docker
-.zip) from TAK.gov, and get federation-hub-offline_@VERSION@_el9_@ARCH@.tar
-from the same release as this bundle; its README says how to install it.
+this bundle: it needs the internet, or its own offline download. Bring the
+Federation Hub Docker release (.zip) from TAK.gov and
+federation-hub-offline_@VERSION@_el9_@ARCH@.tar from the same release as this
+bundle, unpack that, and in its folder run:
+
+  sudo ./install-el9.sh --artifact /path/to/the-federation-hub-docker-release.zip
 
 How the packages are trusted
 ----------------------------

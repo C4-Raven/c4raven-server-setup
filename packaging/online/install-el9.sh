@@ -30,6 +30,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONF="${RAVEN_SETUP_CONF:-/etc/c4raven-server/setup.conf}"
 UPDATER_DIR="${RAVEN_UPDATER_DIR:-/usr/local/lib/c4raven-updater}"
 UPDATER_CMD="${RAVEN_UPDATER_CMD:-/usr/local/sbin/c4raven-update}"
+# install-fedhub.sh remembers "never ask again" here (RAVEN_FEDHUB_DECLINED=1).
+FEDHUB_ANSWERS="${RAVEN_FEDHUB_ANSWERS:-/opt/raven/.install-answers}"
 ANSWERS="RAVEN_DOMAIN RAVEN_CERTBOT_EMAIL RAVEN_MAP_ENABLE RAVEN_ENABLE_MESHTASTIC
          RAVEN_ENABLE_TCP_STREAMING_PORT
          RAVEN_TURNSTILE_ENABLE RAVEN_TURNSTILE_SITE_KEY RAVEN_TURNSTILE_SECRET_KEY
@@ -178,6 +180,9 @@ decide_fedhub() {
     FEDHUB=no; FEDHUB_RESULT="skipped (RAVEN_FEDHUB_SKIP or an empty RAVEN_FEDHUB_ARTIFACT)"
   elif fedhub_installed; then
     FEDHUB=no; FEDHUB_RESULT="installed"
+  elif [ -z "${RAVEN_FEDHUB_ARTIFACT:-}" ] \
+       && [ "$(sed -n 's/^RAVEN_FEDHUB_DECLINED=//p' "$FEDHUB_ANSWERS" 2>/dev/null | tail -n 1)" = 1 ]; then
+    FEDHUB=no; FEDHUB_RESULT="skipped (you chose 'never' earlier)"
   elif [ -n "${RAVEN_FEDHUB_ARTIFACT:-}" ] || [ "$ASK" = 0 ]; then
     FEDHUB=yes   # --yes: install-fedhub.sh --yes uses a release in ~/Downloads, or skips
   elif ! { : < "$TTY"; } 2>/dev/null; then

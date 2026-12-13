@@ -59,6 +59,11 @@ ANSWERS=/tmp/install-sh.answers
 # command line below makes install.sh skip the step without cloning
 # c4raven-updater at all; the step's own logic is unit-tested
 # (tests/unit/test-installer.sh, "Federation Hub step").
+#
+# RAVEN_SOURCE_INSTALL=1: on Rocky 9, install.sh would otherwise hand over to
+# install-rocky.sh (the published online download). This method tests
+# install.sh's own source install; the hand-over is unit-tested
+# (tests/unit/test-install-rocky.sh).
 echo n >> "$ANSWERS"   # Cloudflare Turnstile
 echo n >> "$ANSWERS"   # public domain (certbot cannot work in here anyway)
 echo y >> "$ANSWERS"   # web map (the default for existing servers)
@@ -92,7 +97,7 @@ IDLE_MAX=$((15 * 60))
 
 say "running install.sh as tester"
 runuser -u tester -- \
-  script -qefc "cd $REPO && RAVEN_FEDHUB_SKIP=1 bash install.sh" "$TS" < "$FIFO" &
+  script -qefc "cd $REPO && RAVEN_SOURCE_INSTALL=1 RAVEN_FEDHUB_SKIP=1 bash install.sh" "$TS" < "$FIFO" &
 pid=$!
 
 given=0 last_size=-1 idle=0

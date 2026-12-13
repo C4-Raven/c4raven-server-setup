@@ -35,7 +35,7 @@ they deploy.
   Rocky download.
 - **Federation Hub messages on Rocky** name the `.rpm` (or the Docker `.zip`)
   and the one command to run; the offline Rocky bundle points to the
-  `federation-hub-offline` download.
+  `federation-hub-offline` download and its Docker `.zip`.
 
 ## 2.5.26 (6 December 2026)
 

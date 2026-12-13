@@ -49,8 +49,8 @@ Three limits that are structural rather than a to-do list:
   `tools/build-offline-el9.sh` runs on any Linux machine but compiles in a
   Rocky 9 root filesystem; see [`docs/rocky-el9.md`](rocky-el9.md#offline).
 - **Federation Hub needs a TAK.gov download.** On Ubuntu/Debian either
-  the `.deb` or the Docker release works; on Rocky/RHEL 9 only the Docker
-  release does. See [Federation Hub](#federation-hub).
+  the `.deb` or the Docker release works; on Rocky/RHEL 9 the TAK.gov
+  `.rpm` or the Docker release (offline: the Docker release only). See [Federation Hub](#federation-hub).
 
 ## Install
 
