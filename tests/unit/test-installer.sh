@@ -566,6 +566,22 @@ t_has "$out" "rc=1" "hostname: a name that is not a plain hostname is not writte
 t_hasnt "$(cat "$HROOT/etc/hosts")" "bad_name" "hostname: and /etc/hosts does not get it"
 t_true "packaging/offline/install.sh fixes the hostname before apt installs anything" -- \
   awk '/^ensure_hostname_resolves$/ { f = 1 } /"\$\{APT\[@\]\}" update/ { exit !f }' "$REPO_DIR/packaging/offline/install.sh"
+# ===========================================================================
+echo "== offline bundle install.sh: Federation Hub"
+# ===========================================================================
+OFFINST="$REPO_DIR/packaging/offline/install.sh"
+# shellcheck source=tests/lib/offline-fedhub.sh
+. "$REPO_DIR/tests/lib/offline-fedhub.sh"
+offline_fedhub_tests "$OFFINST" noble amd64 install.sh
+t_true "Federation Hub is asked about before anything changes (before /etc/hosts and apt)" -- \
+  awk '/fh_decide$/ { f = 1 } /^ensure_hostname_resolves$/ { exit !f }' "$OFFINST"
+t_true "and installed after the package" -- \
+  awk '/install -y --no-install-recommends "\$\{REINSTALL/ { f = 1 } /^  fh_step$/ { exit !f }' "$OFFINST"
+t_true "only for c4raven-server (not in TAK Server mode)" -- \
+  grep -q '^\[ "\$PKG" != c4raven-server \] || fh_decide$' "$OFFINST"
+t_true "the package's setup is told this script handles Federation Hub" -- grep -q 'export RAVEN_FEDHUB_HANDLED=1' "$OFFINST"
+t_true "and then the postinst says nothing about it" -- grep -q 'RAVEN_FEDHUB_HANDLED:-0' "$POST"
+
 for f in "$REPO_DIR/install.sh" "$POST" "$CONFSH"; do
   t_true "$(basename "$f") runs ih_ensure_hostname_resolves" -- grep -q 'ih_ensure_hostname_resolves' "$f"
 done

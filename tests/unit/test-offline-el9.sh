@@ -60,6 +60,22 @@ t_has "$(cat "$REPO_DIR/packaging/rpm/configure.sh")" 'RAVEN_SETUP_DEFER:-' \
       "the package's setup honours the RAVEN_SETUP_DEFER install.sh exports"
 
 # ===========================================================================
+echo "== install.sh for EL9: Federation Hub"
+# ===========================================================================
+# shellcheck source=tests/lib/offline-fedhub.sh
+. "$REPO_DIR/tests/lib/offline-fedhub.sh"
+offline_fedhub_tests "$INST" el9 x86_64 install-el9.sh
+fh_block() { sed -n '/^# >>> Federation Hub >>>/,/^# <<< Federation Hub <<</p' "$1"; }
+t_ne "$(fh_block "$INST")" "" "the Federation Hub block is marked"
+t_eq "$(fh_block "$INST")" "$(fh_block "$REPO_DIR/packaging/offline/install.sh")" \
+     "it is the same in the Ubuntu and Rocky offline installers"
+t_true "Federation Hub is asked about before anything changes (before the dnf setup)" -- \
+  awk '/^fh_decide$/ { f = 1 } /^T=\$\(mktemp/ { exit !f }' "$INST"
+t_true "and installed after Raven's setup" -- \
+  awk '/c4raven-setup \|\| die/ { f = 1 } /^fh_step$/ { exit !f }' "$INST"
+t_true "the setup is told this script handles Federation Hub" -- grep -q 'RAVEN_FEDHUB_HANDLED=1 c4raven-setup' "$INST"
+
+# ===========================================================================
 echo "== verify-rpms.sh"
 # ===========================================================================
 mkdir -p "$WORK/repo" "$WORK/keys"

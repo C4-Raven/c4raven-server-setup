@@ -770,27 +770,30 @@ EOF
     # -------------------------------------------------------------------
     # Federation Hub -- requires a licensed TAK.gov download, and its
     # installer (c4raven-updater's install-fedhub.sh) prompts, which a
-    # maintainer script must not. Point to it instead.
+    # maintainer script must not. Point to it instead. The offline bundle's
+    # install.sh asks about it and installs it after this package
+    # (RAVEN_FEDHUB_HANDLED=1), so nothing is said here then.
     # -------------------------------------------------------------------
-    echo
-    echo "Federation Hub is optional and needs a licensed TAK.gov download"
-    echo "(the takserver-fed-hub .deb or the Docker release .zip), so this"
-    echo "package does not install it."
-    if offline; then
-      # Without internet the updater checkout alone is not enough (MongoDB and
-      # Java come from the hub bundle), so name the bundle, not git clone.
-      FH_REL=$(. /etc/os-release && printf '%s' "${VERSION_CODENAME:-<release>}")
-      FH_TAR="federation-hub-offline_$(cat "$OFFLINE_DIR/VERSION" 2>/dev/null || echo '<version>')_${FH_REL}_$(dpkg --print-architecture).tar"
-      cat <<EOF
-To add it later without internet, bring $FH_TAR
-(from the same release page as this bundle) and the TAK.gov
-takserver-fed-hub_<version>_all.deb, put the .deb in ~/Downloads, then:
-
-    tar -xf $FH_TAR
-    cd ${FH_TAR%.tar} && sudo ./install.sh
-EOF
-    else
-      ih_fedhub_guide
+    if [ "${RAVEN_FEDHUB_HANDLED:-0}" != 1 ]; then
+      echo
+      echo "Federation Hub is optional and needs the TAK.gov Federation Hub file"
+      echo "(takserver-fed-hub_<version>_all.deb), so this package does not install it."
+      if offline; then
+        # Without internet the updater checkout alone is not enough (MongoDB
+        # and Java come from the Federation Hub bundle), so name the bundle.
+        FH_REL=$(. /etc/os-release && printf '%s' "${VERSION_CODENAME:-<release>}")
+        FH_PAT="federation-hub-offline_*_${FH_REL}_$(dpkg --print-architecture)"
+        echo "To add it without internet:"
+        echo "  1. Copy the Federation Hub bundle ($FH_PAT.tar, from the"
+        echo "     same C4 Raven release) and the TAK.gov Federation Hub file"
+        echo "     (takserver-fed-hub_<version>_all.deb) into ~/Downloads."
+        echo "     The Federation Hub bundle is not Federation Hub: you need both files."
+        echo "  2. Run:"
+        echo "       cd ~/Downloads && tar -xf $FH_PAT.tar"
+        echo "       cd $FH_PAT && sudo ./install.sh"
+      else
+        ih_fedhub_guide
+      fi
     fi
 
     # -------------------------------------------------------------------

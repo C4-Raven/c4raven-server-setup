@@ -1089,8 +1089,9 @@ fi
 # Federation Hub -- requires a licensed TAK.gov download, and its installer
 # (c4raven-updater's install-fedhub.sh) prompts, which an RPM scriptlet must
 # not. Point to it instead. On EL it installs from the TAK.gov Federation Hub
-# .rpm or the Docker release .zip. The online installer asks about it itself
-# after this setup (RAVEN_FEDHUB_HANDLED=1), so it says nothing here then.
+# .rpm or the Docker release .zip. The online and offline installers ask about
+# it themselves after this setup (RAVEN_FEDHUB_HANDLED=1), so it says nothing
+# here then.
 # ---------------------------------------------------------------------------
 FEDHUB_SCRIPT=/usr/local/lib/c4raven-updater/install-fedhub.sh
 if [ "${RAVEN_FEDHUB_HANDLED:-0}" != 1 ]; then
@@ -1099,10 +1100,14 @@ if [ "${RAVEN_FEDHUB_HANDLED:-0}" != 1 ]; then
   echo "Rocky/RHEL, the Federation Hub .rpm or the Docker .zip), so this setup does"
   echo "not install it."
   if offline; then
-    echo "Without internet, bring the Federation Hub Docker release .zip and the"
-    echo "federation-hub-offline_<version>_el9_<arch>.tar download from the same release,"
-    echo "unpack that, and in its folder run:"
-    echo "    sudo ./install-el9.sh --artifact /path/to/the.zip"
+    echo "To add it without internet:"
+    echo "  1. Copy the Federation Hub bundle (federation-hub-offline_*_el9_$(uname -m).tar,"
+    echo "     from the same C4 Raven release) and the TAK.gov Federation Hub file"
+    echo "     (the Federation Hub .rpm or Docker .zip) into ~/Downloads."
+    echo "     The Federation Hub bundle is not Federation Hub: you need both files."
+    echo "  2. Run:"
+    echo "       cd ~/Downloads && tar -xf federation-hub-offline_*_el9_$(uname -m).tar"
+    echo "       cd federation-hub-offline_*_el9_$(uname -m) && sudo ./install-el9.sh"
   elif [ -f "$FEDHUB_SCRIPT" ]; then
     echo "To add it, put the TAK.gov file in ~/Downloads and run, as your normal user:"
     echo "    bash $FEDHUB_SCRIPT"
