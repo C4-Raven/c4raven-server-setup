@@ -5,6 +5,32 @@ repo, plus the [c4raven-server](https://github.com/C4-Raven/c4raven-server)
 backend and [c4raven-ui](https://github.com/C4-Raven/c4raven-ui) frontend
 they deploy.
 
+## 2.5.28 (13 December 2026)
+
+### Added in the server: the Network tab
+
+A new admin page, **Network**, shows every connected device on a live map:
+which radio network it's on (by address range, edited on the same page), or
+Internet & cellular, with gateways and the devices they relay, and how
+recently each was heard. Admins can TAK-ping or ICMP-ping radios (one, or a
+whole network), and disconnect a device. Ping is for radios only: a device on
+the internet or cellular that's connected is talking to the server. Read-only
+admins see the page with IP addresses hidden. A **Federation** switch adds
+each Federation Hub partner server as a connection, with the users heard
+from it in the last 24 hours. Big networks stay readable: boxes collapse to
+counts, cap at 24 cards with a searchable "+N more", and turn into dots when
+zoomed out. Details: the
+[c4raven-server changelog](https://github.com/C4-Raven/c4raven-server/blob/main/CHANGELOG.md).
+
+### Included
+
+- Everything fixed after the 2.5.27 release (below): Federation Hub 5.9
+  (Java 25, certificates), TAK.gov's zipped Federation Hub download, the
+  Rocky sudo check.
+- The full set of downloads: Rocky online and offline, Ubuntu `.deb` and
+  offline (noble, questing, resolute), Federation Hub offline bundles and the
+  container image.
+
 ## 2.5.27 (13 December 2026)
 
 ### Fixed after release (13 December 2026)
