@@ -25,6 +25,17 @@ they deploy.
   with `--yes` and neither, it is installed only if a release is in
   `~/Downloads`. A failure is a warning and never stops the install; the
   summary says what happened.
+- **The offline installers ask about and install Federation Hub** (Ubuntu
+  and Rocky). Asked early, like the online Rocky installer (`RAVEN_FEDHUB_SKIP`,
+  an empty `RAVEN_FEDHUB_ARTIFACT`, a remembered answer, `--yes`, no terminal:
+  no question). After Raven is set up the installer finds the Federation Hub
+  bundle (`federation-hub-offline_<version>_<system>.tar`) next to the Raven
+  server bundle or in `~/Downloads` (or `RAVEN_FEDHUB_BUNDLE`), preferring the
+  same version, and runs it; that bundle finds the TAK.gov Federation Hub file
+  itself. Missing files are named, with where to put them. A failure is a
+  warning; the summary gives the copy-paste commands to add it later.
+  `--yes` and `--help` are new; `RAVEN_FEDHUB_ARTIFACT` and
+  `RAVEN_FEDHUB_HOST` are passed through.
 
 ### Changed
 
@@ -34,8 +45,12 @@ they deploy.
   over to `install-rocky.sh --update` on a server installed from the online
   Rocky download.
 - **Federation Hub messages on Rocky** name the `.rpm` (or the Docker `.zip`)
-  and the one command to run; the offline Rocky bundle points to the
-  `federation-hub-offline` download and its Docker `.zip`.
+  and the one command to run. The `.deb` and the Rocky setup no longer print
+  their own Federation Hub note when the offline installer handles it.
+- **Offline READMEs rewritten** around a numbered quick start, the same three
+  names everywhere (the Raven server bundle, the Federation Hub bundle, the
+  TAK.gov Federation Hub file) and copy-paste commands without version
+  numbers.
 
 ## 2.5.26 (6 December 2026)
 

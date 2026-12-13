@@ -50,7 +50,8 @@ Three limits that are structural rather than a to-do list:
   Rocky 9 root filesystem; see [`docs/rocky-el9.md`](rocky-el9.md#offline).
 - **Federation Hub needs a TAK.gov download.** On Ubuntu/Debian either
   the `.deb` or the Docker release works; on Rocky/RHEL 9 the TAK.gov
-  `.rpm` or the Docker release (offline: the Docker release only). See [Federation Hub](#federation-hub).
+  `.rpm` or the Docker release. Offline, the installer also needs the
+  Federation Hub bundle from the same release. See [Federation Hub](#federation-hub).
 
 ## Install
 
@@ -515,8 +516,10 @@ is not installed and 4 when it is installed but Raven is not wired to it.
 c4raven-updater's `./update.sh` and `./finish-install.sh` also check for
 Federation Hub and offer to install it.
 
-The `.deb`, the `.rpm` and the offline bundle do not install Federation
-Hub. They point at these same steps. Their package scripts run as root,
+The `.deb` and the `.rpm` do not install Federation Hub. They point at these
+same steps. The offline bundles' `install.sh` asks about it and runs the
+Federation Hub bundle (`federation-hub-offline_<version>_<system>.tar`) for
+you when it and the TAK.gov file are in `~/Downloads`. Their package scripts run as root,
 but run the steps as your normal sudo-capable user. When `install.sh`
 cannot download c4raven-updater, it uses an existing checkout in
 `~/c4raven-updater` if there is one. On a server with no internet

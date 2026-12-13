@@ -72,6 +72,7 @@ offline_fedhub_tests() {
   printf 'y\n' > "$W/tty"
   out=$(fh -- 'exec 8< "$HOME/../tty"; TTY=/dev/fd/8; fh_decide; fh_save_choice; echo "=$FEDHUB"; cat "$RAVEN_STATE_DIR/fedhub-choice"')
   t_has "$out" "federation-hub-offline_*_${suite}_${arch}.tar" "$name: the question names the Federation Hub bundle"
+  t_has "$out" "is not Federation Hub" "$name:   ... says it is not Federation Hub"
   t_has "$out" "TAK.gov Federation Hub file" "$name:   ... and the TAK.gov Federation Hub file"
   t_has "$out" "=yes" "$name: 'y' at the question: yes"
   t_eq "$(printf '%s\n' "$out" | tail -n 1)" "yes" "$name:   ... remembered"

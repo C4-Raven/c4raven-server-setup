@@ -181,14 +181,24 @@ below. To remove Raven again (TAK Server is left as it is), run
 
 ### No internet on the server
 
-Copy the offline bundle for your Ubuntu release (`noble` = 24.04,
-`questing` = 25.10, `resolute` = 26.04) to the server, then:
+Use **the Raven server bundle**
+(`c4raven-server-offline_<version>_<system>.tar`) from
+[Releases](https://github.com/C4-Raven/c4raven-server-setup/releases). The
+name says which system it is for: `noble` = Ubuntu 24.04, `questing` = 25.10,
+`resolute` = 26.04, `el9` = Rocky / Alma / RHEL 9.
 
-```
-tar -xf c4raven-server-offline_<version>_<release>_amd64.tar
-cd c4raven-server-offline_<version>_<release>_amd64
-sudo ./install.sh
-```
+1. Copy the Raven server bundle into `~/Downloads` on the server. Want
+   Federation Hub too? Copy its two files there as well
+   ([Federation Hub](#federation-hub)).
+2. Run (this is Ubuntu 24.04; use your system's name in place of `noble_amd64`,
+   e.g. `el9_x86_64`):
+
+   ```
+   cd ~/Downloads && tar -xf c4raven-server-offline_*_noble_amd64.tar
+   cd c4raven-server-offline_*_noble_amd64 && sudo ./install.sh
+   ```
+
+3. It asks whether to install Federation Hub, then installs everything.
 
 ### Podman or Docker
 
@@ -203,7 +213,27 @@ To link this server to other TAK servers, download
 [TAK.gov](https://tak.gov) account and put it in **`~/Downloads`** **before**
 running the installer. The installer finds it and sets Federation Hub up as its
 last step. On Rocky it asks first. Already installed? On Rocky run
-`bash /usr/local/lib/c4raven-updater/install-fedhub.sh`. Then see
+`bash /usr/local/lib/c4raven-updater/install-fedhub.sh`.
+
+**No internet?** You need two more files besides the Raven server bundle:
+
+- **the Federation Hub bundle** (`federation-hub-offline_<version>_<system>.tar`,
+  from the same release page)
+- **the TAK.gov Federation Hub file** (`takserver-fed-hub_<version>_all.deb` on
+  Ubuntu; the `.rpm` or Docker `.zip` on Rocky)
+
+The Federation Hub bundle is **not** Federation Hub. It only installs what the
+hub needs; the hub itself is the TAK.gov file. Put both in `~/Downloads` (or
+next to the Raven server bundle) and the offline installer asks about
+Federation Hub and sets it up. Raven already installed? Add it any time (Ubuntu
+24.04 shown; on Rocky use `el9_x86_64` and `./install-el9.sh`):
+
+```
+cd ~/Downloads && tar -xf federation-hub-offline_*_noble_amd64.tar
+cd federation-hub-offline_*_noble_amd64 && sudo ./install.sh
+```
+
+Then see
 [Connect Raven to a TAK Server](docs/federation-tak-server.md) or
 [Connecting Raven servers](docs/federation.md).
 

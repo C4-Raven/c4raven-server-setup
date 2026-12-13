@@ -110,7 +110,10 @@ fh_decide() {
   else
     echo
     echo "Federation Hub links this server to other TAK servers. It needs two more files:"
-    echo "the Federation Hub bundle ($(fh_pattern).tar) and the TAK.gov Federation Hub file ($FH_TAKGOV)."
+    echo "  the Federation Hub bundle        $(fh_pattern).tar"
+    echo "  the TAK.gov Federation Hub file  $FH_TAKGOV"
+    echo "The Federation Hub bundle is not Federation Hub. It only installs what the hub needs."
+    echo "Put both in $(fh_downloads) or next to the Raven server bundle."
     exec 9< "$TTY"   # opened once: every read takes the next line
     while :; do
       read -r -u 9 -p "Install Federation Hub too? [y/N] " reply || reply=n
@@ -188,8 +191,8 @@ fh_locate() {
   echo
   echo "The Federation Hub bundle is missing. Copy $(fh_name)"
   echo "(from the same C4 Raven release) into $(fh_downloads)."
-  echo "Remember: the Federation Hub bundle is not Federation Hub. You also need"
-  echo "the TAK.gov Federation Hub file ($FH_TAKGOV) in the same folder."
+  echo "The Federation Hub bundle is not Federation Hub. You also need the"
+  echo "TAK.gov Federation Hub file ($FH_TAKGOV) in the same folder."
   exec 9< "$TTY"
   while :; do
     read -r -u 9 -p "Press Enter to look again, type the path to it, or type 'skip': " ans || ans=skip
