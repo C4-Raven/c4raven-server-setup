@@ -1088,13 +1088,27 @@ fi
 # ---------------------------------------------------------------------------
 # Federation Hub -- requires a licensed TAK.gov download, and its installer
 # (c4raven-updater's install-fedhub.sh) prompts, which an RPM scriptlet must
-# not. Point to it instead. On EL it installs from the Docker release.
+# not. Point to it instead. On EL it installs from the TAK.gov Federation Hub
+# .rpm or the Docker release .zip. The online installer asks about it itself
+# after this setup (RAVEN_FEDHUB_HANDLED=1), so it says nothing here then.
 # ---------------------------------------------------------------------------
-echo
-echo "Federation Hub is optional and needs a licensed TAK.gov download (on"
-echo "Rocky/RHEL, the Federation Hub Docker release .zip), so this package does"
-echo "not install it."
-ih_fedhub_guide
+FEDHUB_SCRIPT=/usr/local/lib/c4raven-updater/install-fedhub.sh
+if [ "${RAVEN_FEDHUB_HANDLED:-0}" != 1 ]; then
+  echo
+  echo "Federation Hub is optional and needs a licensed TAK.gov download (on"
+  echo "Rocky/RHEL, the Federation Hub .rpm or the Docker .zip), so this setup does"
+  echo "not install it."
+  if offline; then
+    echo "Federation Hub also needs software from the internet. Without internet, use"
+    echo "the federation-hub-offline_<version>_el9_<arch>.tar download from the same"
+    echo "release, with the TAK.gov file (see its README)."
+  elif [ -f "$FEDHUB_SCRIPT" ]; then
+    echo "To add it, put the TAK.gov file in ~/Downloads and run, as your normal user:"
+    echo "    bash $FEDHUB_SCRIPT"
+  else
+    ih_fedhub_guide
+  fi
+fi
 
 # ---------------------------------------------------------------------------
 # First admin account. The server creates `Admin`/`password` itself on

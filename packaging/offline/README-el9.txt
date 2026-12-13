@@ -42,6 +42,11 @@ Updating: copy the .tar of a newer version to the server, then
 Your config, certificates, database and uploads are kept. Running install.sh
 of the same version again repairs a damaged or half-finished install.
 
+Federation Hub (optional, to link this server to other TAK servers) is not in
+this bundle. It is licensed: download the Federation Hub .rpm (or the Docker
+.zip) from TAK.gov, and get federation-hub-offline_@VERSION@_el9_@ARCH@.tar
+from the same release as this bundle; its README says how to install it.
+
 How the packages are trusted
 ----------------------------
 Every package from Rocky Linux, EPEL and RabbitMQ carries its project's

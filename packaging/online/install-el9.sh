@@ -13,12 +13,17 @@
 #                            device port 8088/tcp, opened in the firewall too
 #   RAVEN_TURNSTILE_ENABLE, RAVEN_TURNSTILE_SITE_KEY, RAVEN_TURNSTILE_SECRET_KEY
 #   RAVEN_OPEN_FIREWALL      true (default) or false
+#   RAVEN_FEDHUB_ARTIFACT    the TAK.gov Federation Hub .rpm (or Docker .zip) to
+#                            install; empty: no Federation Hub. Unset: asked, or
+#                            with --yes, installed only if one is in ~/Downloads
+#   RAVEN_FEDHUB_SKIP        1: no Federation Hub, no question
 #
 #   sudo RAVEN_DOMAIN=tak.example.org ./install.sh --yes
 #
 # Adds the package repositories, installs the c4raven-server package, runs its
-# setup, installs the updater and checks that the server works. Safe to re-run:
-# it picks up where it stopped, and a newer download upgrades in place.
+# setup, installs the updater, checks that the server works and, if wanted,
+# installs Federation Hub. Safe to re-run: it picks up where it stopped, and a
+# newer download upgrades in place.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -33,6 +38,10 @@ ASK=1
 TTY=/dev/tty
 STEP="checking this machine"
 CHANGED=0
+# Federation Hub: FEDHUB is yes or no once decided; FEDHUB_RESULT says what
+# happened, for the summary.
+FEDHUB=no
+FEDHUB_RESULT=""
 
 step() { STEP="$1"; printf '\n==> %s\n' "$1"; }
 warn() { printf 'WARNING: %s\n' "$*" >&2; }
@@ -47,7 +56,7 @@ on_exit() {
   else
     echo "The install stopped while: $STEP (exit $rc). The cause is above." >&2
     echo "Everything done so far is kept. Fix the cause, then run this again:" >&2
-    echo "    sudo $HERE/install.sh" >&2
+    echo "    ${RAVEN_RERUN_HINT:-sudo $HERE/install.sh}" >&2
     echo "Help: https://discord.gg/CxwzMQChP3" >&2
   fi
 }
@@ -156,6 +165,64 @@ ask_questions() {
     export RAVEN_TURNSTILE_SITE_KEY RAVEN_TURNSTILE_SECRET_KEY
   fi
 }
+# --- Federation Hub ----------------------------------------------------------
+# Optional, and licensed: the TAK.gov file has to be on this machine already.
+# The updater's install-fedhub.sh finds it in ~/Downloads (also SUDO_USER's)
+# and does the work; here we only ask, run it at the end, and report.
+fedhub_installed() {
+  [ -f "$UPDATER_DIR/install-fedhub.sh" ] \
+    && bash "$UPDATER_DIR/install-fedhub.sh" --check >/dev/null 2>&1 < /dev/null
+}
+decide_fedhub() {
+  if [ "${RAVEN_FEDHUB_SKIP:-}" = 1 ] || { [ -n "${RAVEN_FEDHUB_ARTIFACT+x}" ] && [ -z "$RAVEN_FEDHUB_ARTIFACT" ]; }; then
+    FEDHUB=no; FEDHUB_RESULT="skipped (RAVEN_FEDHUB_SKIP or an empty RAVEN_FEDHUB_ARTIFACT)"
+  elif fedhub_installed; then
+    FEDHUB=no; FEDHUB_RESULT="installed"
+  elif [ -n "${RAVEN_FEDHUB_ARTIFACT:-}" ] || [ "$ASK" = 0 ]; then
+    FEDHUB=yes   # --yes: install-fedhub.sh --yes uses a release in ~/Downloads, or skips
+  elif ! { : < "$TTY"; } 2>/dev/null; then
+    FEDHUB=no; FEDHUB_RESULT="skipped (no terminal to ask on)"
+  else
+    echo
+    echo "Federation Hub links this server to other TAK servers. It is licensed"
+    echo "software from TAK.gov, so this installer can't download it for you."
+    unset _FEDHUB_WANT
+    ask_yn _FEDHUB_WANT "Install Federation Hub too? It needs the TAK.gov Federation Hub .rpm (or Docker .zip) in ~/Downloads." n
+    if [ "$_FEDHUB_WANT" = true ]; then FEDHUB=yes; else FEDHUB=no; FEDHUB_RESULT="skipped"; fi
+  fi
+}
+fedhub_guide() {
+  echo "To add Federation Hub later, put the TAK.gov Federation Hub .rpm (or the"
+  echo "Docker .zip) in ~/Downloads, then run as your normal user:"
+  echo "    bash $UPDATER_DIR/install-fedhub.sh"
+  echo "or name the file:"
+  echo "    bash $UPDATER_DIR/install-fedhub.sh --artifact /path/to/the/file"
+}
+# fedhub_step DOMAIN: never fatal. Ctrl-C in it ends only this step.
+fedhub_step() {
+  local rc=0 old_int args=()
+  [ "$FEDHUB" = yes ] || return 0
+  step "Installing Federation Hub"
+  [ "$ASK" = 1 ] || args+=(--yes)
+  old_int=$(trap -p INT)
+  trap ':' INT   # not '': an ignored signal would be ignored by the child too
+  local -a cmd=(env RAVEN_USER=raven RAVEN_HOME=/opt/raven RAVEN_DATA_DIR=/opt/raven/data
+                "RAVEN_DOMAIN=$1" bash ./install-fedhub.sh ${args[@]+"${args[@]}"})
+  if [ "$ASK" = 1 ] && { : < "$TTY"; } 2>/dev/null; then
+    (cd "$UPDATER_DIR" && "${cmd[@]}") < "$TTY" || rc=$?
+  else
+    (cd "$UPDATER_DIR" && "${cmd[@]}") < /dev/null || rc=$?
+  fi
+  if [ -n "$old_int" ]; then eval "$old_int"; else trap - INT; fi
+  case "$rc" in
+    0) echo "  PASS  Federation Hub installed and connected to Raven"; FEDHUB_RESULT=installed ;;
+    2|130) echo "Federation Hub skipped."; FEDHUB_RESULT=skipped ;;
+    *) warn "Federation Hub was not installed (exit $rc; the cause is above). The C4 Raven server is not affected."
+       fedhub_guide
+       FEDHUB_RESULT=failed ;;
+  esac
+}
+
 domain_ok() {
   [ -z "$1" ] || [[ "$1" =~ ^([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z][A-Za-z0-9-]*$ ]]
 }
@@ -260,6 +327,7 @@ main() {
     step "A few questions"
     ask_questions
   fi
+  decide_fedhub
 
   CHANGED=1
   step "Adding the package repositories (EPEL, CRB, RabbitMQ, Node.js 22)"
@@ -270,8 +338,10 @@ main() {
   step "Setting up the server (about 10 minutes: it builds the backend and the web UI)"
   # What was asked or set is in setup.conf now; the environment would keep
   # winning over it either way.
+  # RAVEN_FEDHUB_HANDLED: Federation Hub is this installer's last step, so
+  # setup does not print its "add it later" note.
   log=$(mktemp)
-  c4raven-setup 2>&1 | tee "$log"
+  RAVEN_FEDHUB_HANDLED=1 c4raven-setup 2>&1 | tee "$log"
   first=$(sed -n 's/^ *First login: *//p' "$log" | tail -n 1)
   rm -f "$log"
   step "Installing the updater"
@@ -285,6 +355,7 @@ main() {
 
   # shellcheck source=/dev/null
   domain=$(. "$CONF"; echo "${RAVEN_DOMAIN:-}")
+  fedhub_step "$domain"
   ip=$(hostname -I | awk '{ print $1 }')
   echo
   echo "C4 Raven @VERSION@ is running."
@@ -292,7 +363,11 @@ main() {
   [ -z "$first" ] || echo "  First login:     $first"
   echo "  Update later:    c4raven-update   (as your normal user; it asks for sudo)"
   echo "  Change answers:  sudo c4raven-setup --edit"
-  echo "  Federation Hub:  bash $UPDATER_DIR/install-fedhub.sh"
+  case "$FEDHUB_RESULT" in
+    installed) echo "  Federation Hub:  installed" ;;
+    failed) echo "  Federation Hub:  not installed (see above): bash $UPDATER_DIR/install-fedhub.sh" ;;
+    *) echo "  Federation Hub:  ${FEDHUB_RESULT:-skipped}; add it later: bash $UPDATER_DIR/install-fedhub.sh" ;;
+  esac
 }
 
 # Sourced by the unit tests, which call the functions above one by one.

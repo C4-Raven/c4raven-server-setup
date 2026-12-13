@@ -153,4 +153,57 @@ setup_with "$(sha 2)" >/dev/null; t_eq "$(code)" 1 "re-running setup leaves the 
 out=$(setup_with 0123456789012345678901234567890123456789)
 t_has "$out" "is no longer on GitHub" "a vanished commit is explained"
 
+echo "== Federation Hub"
+FH="$W/fh/c4raven-updater"; mkdir -p "$FH"
+# A stand-in install-fedhub.sh: says how it was run, exits T_FH_RC (--check: T_FH_CHECK).
+cat > "$FH/install-fedhub.sh" <<'STUB'
+case " $* " in *" --check "*) exit "${T_FH_CHECK:-3}" ;; esac
+[ -t 0 ] && t=tty || t=$(readlink /proc/self/fd/0)
+echo "fedhub args=[$*] home=$RAVEN_HOME user=$RAVEN_USER domain=$RAVEN_DOMAIN stdin=$t sudo_user=${SUDO_USER:-}"
+exit "${T_FH_RC:-0}"
+STUB
+fh() { in_installer RAVEN_UPDATER_DIR="$FH" "$@"; }
+t_eq "$(fh RAVEN_FEDHUB_SKIP=1 -- 'decide_fedhub; echo "$FEDHUB|$FEDHUB_RESULT"')" \
+     "no|skipped (RAVEN_FEDHUB_SKIP or an empty RAVEN_FEDHUB_ARTIFACT)" "RAVEN_FEDHUB_SKIP=1: no hub, no question"
+t_eq "$(fh RAVEN_FEDHUB_ARTIFACT= -- 'decide_fedhub; echo "$FEDHUB"')" "no" "an empty RAVEN_FEDHUB_ARTIFACT: no hub"
+t_eq "$(fh RAVEN_FEDHUB_ARTIFACT=/x/hub.rpm -- 'decide_fedhub; echo "$FEDHUB"')" "yes" "RAVEN_FEDHUB_ARTIFACT: the hub, no question"
+t_eq "$(fh -- 'ASK=0; decide_fedhub; echo "$FEDHUB"')" "yes" "--yes: install-fedhub.sh --yes decides (a release in Downloads, or skip)"
+t_eq "$(fh T_FH_CHECK=0 -- 'decide_fedhub; echo "$FEDHUB|$FEDHUB_RESULT"')" "no|installed" "a hub that is already installed is not asked about again"
+t_eq "$(fh -- 'TTY=/nonexistent; decide_fedhub; echo "$FEDHUB|$FEDHUB_RESULT"')" "no|skipped (no terminal to ask on)" "no terminal: skipped"
+printf 'y\n' > "$W/tty"
+out=$(fh -- 'exec 8< <(cat "$0/tty"); TTY=/dev/fd/8; decide_fedhub >/dev/null 2>&1; echo "$FEDHUB"')
+t_eq "$out" "yes" "the question: y installs it"
+printf '\n' > "$W/tty"
+out=$(fh -- 'exec 8< <(cat "$0/tty"); TTY=/dev/fd/8; decide_fedhub >/dev/null 2>&1; echo "$FEDHUB|$FEDHUB_RESULT"')
+t_eq "$out" "no|skipped" "the question: Enter skips it"
+# read -p shows its prompt only on a terminal, so look at the source.
+t_true "the question names the .rpm and ~/Downloads" -- \
+  grep -qF '"Install Federation Hub too? It needs the TAK.gov Federation Hub .rpm (or Docker .zip) in ~/Downloads."' "$REPO_DIR/packaging/online/install-el9.sh"
+
+out=$(fh T_FH_RC=0 SUDO_USER=admin -- 'FEDHUB=yes; ASK=0; fedhub_step tak.example.org; echo "result=$FEDHUB_RESULT"')
+t_has "$out" "args=[--yes]" "--yes is passed on"
+t_has "$out" "home=/opt/raven user=raven domain=tak.example.org" "  ... with the package's layout and the domain"
+t_has "$out" "stdin=/dev/null" "  ... and no terminal"
+t_has "$out" "sudo_user=admin" "  ... and SUDO_USER, whose ~/Downloads it searches"
+t_has "$out" "PASS  Federation Hub installed" "exit 0: a PASS line"
+t_has "$out" "result=installed" "  ... and the summary says installed"
+out=$(fh T_FH_RC=0 -- 'exec 8< /dev/null; TTY=/dev/fd/8; FEDHUB=yes; fedhub_step ""')
+t_has "$out" "args=[]" "asked: no --yes, it may ask for the file itself"
+out=$(fh T_FH_RC=2 -- 'FEDHUB=yes; ASK=0; fedhub_step ""; echo "result=$FEDHUB_RESULT"')
+t_has "$out" "result=skipped" "exit 2: skipped"
+out=$(fh T_FH_RC=1 -- 'FEDHUB=yes; ASK=0; fedhub_step ""; echo "after rc=$? result=$FEDHUB_RESULT"')
+t_has "$out" "Federation Hub was not installed (exit 1" "a failure is a warning"
+t_has "$out" "bash $FH/install-fedhub.sh --artifact" "  ... with the add-it-later guide"
+t_has "$out" "after rc=0 result=failed" "  ... and never stops the install"
+out=$(fh T_FH_RC=0 -- 'FEDHUB=no; fedhub_step ""; echo "ran nothing"')
+t_eq "$out" "ran nothing" "not wanted: not run"
+t_has "$(bash "$REPO_DIR/packaging/online/install-el9.sh" --help)" "RAVEN_FEDHUB_ARTIFACT" "--help lists RAVEN_FEDHUB_ARTIFACT"
+t_has "$(bash "$REPO_DIR/packaging/online/install-el9.sh" --help)" "RAVEN_FEDHUB_SKIP" "--help lists RAVEN_FEDHUB_SKIP"
+t_true "setup is told not to print its own Federation Hub note" -- \
+  grep -q 'RAVEN_FEDHUB_HANDLED=1 c4raven-setup' "$REPO_DIR/packaging/online/install-el9.sh"
+t_true "configure.sh stays quiet about Federation Hub when RAVEN_FEDHUB_HANDLED=1" -- \
+  grep -q 'RAVEN_FEDHUB_HANDLED:-0' "$REPO_DIR/packaging/rpm/configure.sh"
+out=$(in_installer OS_RELEASE="$W/ubuntu" "RAVEN_RERUN_HINT=curl one-liner | bash" -- 'CHANGED=1; trap on_exit EXIT; false')
+t_has "$out" "curl one-liner | bash" "a stopped install names the one-liner to re-run, when it came from there"
+
 t_summary

@@ -506,7 +506,7 @@ sudo-capable user (not root, not `raven`):
 ```
 git clone https://github.com/C4-Raven/c4raven-updater.git ~/c4raven-updater   # already have it? cd ~/c4raven-updater && git pull --ff-only
 cd ~/c4raven-updater && ./install-fedhub.sh            # finds the file in ~/Downloads, or asks for its path
-./install-fedhub.sh --artifact "/path/to/takserver-fed-hub_X_all.deb"   # or the docker .zip
+./install-fedhub.sh --artifact "/path/to/takserver-fed-hub_X_all.deb"   # or the Rocky .rpm, or the Docker .zip
 ```
 
 It is safe to run again. `./install-fedhub.sh --check` changes nothing; it

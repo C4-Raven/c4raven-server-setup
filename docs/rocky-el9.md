@@ -9,33 +9,90 @@ should be treated as a bring-up.
 
 ## Install
 
-Download `c4raven-server-online_<version>_el9.tar.gz` and its `.sha256` from
-the release, then, as a user who can run `sudo`:
+As a user who can run `sudo` (or as root):
 
 ```
-sha256sum -c c4raven-server-online_<version>_el9.tar.gz.sha256
+curl -fsSL https://raw.githubusercontent.com/C4-Raven/c4raven-server-setup/master/install-rocky.sh | bash
+```
+
+`install-rocky.sh` finds the latest release (from the redirect of
+`releases/latest`, not the GitHub API), downloads
+`c4raven-server-online_<version>_el9.tar.gz`, checks its sha256 against the
+release's `SHA256SUMS`, unpacks it in a fresh temporary folder and runs its
+`install.sh` with sudo. Without questions:
+
+```
+curl -fsSL https://raw.githubusercontent.com/C4-Raven/c4raven-server-setup/master/install-rocky.sh | RAVEN_DOMAIN=tak.example.org bash -s -- --yes
+```
+
+The answer variables (`RAVEN_DOMAIN`, ..., `RAVEN_FEDHUB_ARTIFACT`,
+`RAVEN_FEDHUB_SKIP`) are passed across sudo. For testing, `RAVEN_VERSION=X.Y.Z`
+picks a release, `RAVEN_ONLINE_TARBALL=/path/or/url` uses that download (its
+`.sha256` or a `SHA256SUMS` beside it) and `RAVEN_RELEASE_BASE` another download
+site.
+
+Or by hand: download `c4raven-server-online_<version>_el9.tar.gz` and the
+release's `SHA256SUMS`, then:
+
+```
+sha256sum -c --ignore-missing SHA256SUMS
 tar -xzf c4raven-server-online_<version>_el9.tar.gz
 cd c4raven-server-online_<version>_el9
 sudo ./install.sh
 ```
 
-It checks the machine before changing anything, asks up to four questions, adds
-the package repositories, installs the `c4raven-server` package, sets the server
-up and checks that it works. Log in as `Admin` with the password `password` and
-set your own. If it stops, fix what it names and run it again. Without questions:
+It checks the machine before changing anything, asks up to six questions (the
+last: install Federation Hub too?), adds the package repositories, installs the
+`c4raven-server` package, sets the server up and checks that it works. Log in as
+`Admin` with the password `password` and set your own. If it stops, fix what it
+names and run it again. Without questions:
 `sudo RAVEN_DOMAIN=tak.example.org ./install.sh --yes` (`--help` lists every
 answer).
 
 The server downloads the backend and UI source from the public C4-Raven
 repositories on GitHub during setup. No GitHub account or token is needed.
 
-The [one-command installer](../README.md) (`curl ... install.sh | bash`) works on
-Rocky 9 too. It installs the same server in `/crw/raven` instead of
-`/opt/raven`. Use one or the other, not both.
+The Ubuntu [one-command installer](../README.md) (`curl ... install.sh | bash`)
+hands over to `install-rocky.sh` on Rocky 9, unless it installed C4 Raven on
+this machine before. `RAVEN_SOURCE_INSTALL=1` makes it do its own source install
+in `/crw/raven` instead of `/opt/raven`; that path is not tested in releases.
+Use one or the other, not both.
+
+### Federation Hub
+
+The installer asks whether to install Federation Hub. Put the TAK.gov
+Federation Hub `.rpm` (or the Docker `.zip`) in `~/Downloads` first; the
+updater's `install-fedhub.sh` finds it there (also in the sudo user's
+`~/Downloads`). With `--yes` it is installed when `RAVEN_FEDHUB_ARTIFACT` names
+the file or one is found in `~/Downloads`, and skipped otherwise;
+`RAVEN_FEDHUB_SKIP=1` skips it. A failure is a warning: the server is not
+affected. Later:
+
+```
+bash /usr/local/lib/c4raven-updater/install-fedhub.sh
+```
+
+The offline bundle does not install it (MongoDB needs the internet); use the
+`federation-hub-offline_<version>_el9_<arch>.tar` download from the same
+release.
 
 ### Updating
 
-The download installs the updater. As your normal user:
+Run the install command again:
+
+```
+curl -fsSL https://raw.githubusercontent.com/C4-Raven/c4raven-server-setup/master/install-rocky.sh | bash
+```
+
+(or `... | bash -s -- --update`, which never installs from scratch). On a
+server installed from the online download it runs the newer release's
+installer, which upgrades in place, or, when the latest release is already
+installed, `c4raven-update`. A server installed with `install.sh` is updated
+with its c4raven-updater (`~/c4raven-updater/update.sh`); one installed from the
+offline download needs a newer offline download. The Ubuntu `update.sh`
+one-liner hands over to `install-rocky.sh --update` on an online-download server.
+
+`c4raven-update` updates the code between releases. As your normal user:
 
 ```
 c4raven-update
@@ -139,7 +196,7 @@ is the retry, and it is safe to run as many times as you need.
 | Firewall | ufw installed but inactive | firewalld running, default-deny |
 | PostGIS | `postgresql-postgis` | AppStream `postgis`, a Recommends; extension creation is best-effort |
 | ffmpeg | `ffmpeg` | `ffmpeg-free` from EPEL, and only `Recommends:` |
-| Federation Hub | optional, `.deb` or Docker release | optional, Docker release only |
+| Federation Hub | optional, `.deb` or Docker release | optional, TAK.gov `.rpm` or Docker release |
 
 The things that are identical and worth saying so: the install folder
 (`/crw/raven` from `install.sh`, `/opt/raven` from the `.rpm`; `install.sh`

@@ -624,7 +624,7 @@ root, not raven), put the TAK.gov download in ~/Downloads, then:
 
     git clone https://github.com/C4-Raven/c4raven-updater.git ~/c4raven-updater   # or: cd ~/c4raven-updater && git pull
     cd ~/c4raven-updater && ./install-fedhub.sh            # finds the file in ~/Downloads, or asks for its path
-    ./install-fedhub.sh --artifact "/path/to/takserver-fed-hub_X_all.deb"   # or the docker .zip
+    ./install-fedhub.sh --artifact "/path/to/takserver-fed-hub_X_all.deb"   # or the Rocky .rpm, or the Docker .zip
 
 No internet on this server (e.g. the offline .deb)? Skip the git clone:
 copy a c4raven-updater checkout from a connected machine into
@@ -764,8 +764,8 @@ ih_fedhub_step() {
 
   echo "Federation Hub is optional and needs a licensed download from TAK.gov,"
   echo "which this installer cannot fetch for you: takserver-fed-hub_<version>_all.deb"
-  echo "(Debian/Ubuntu) or the Federation Hub Docker release .zip (Ubuntu or"
-  echo "Rocky/RHEL 9). Put either in ~/Downloads and it is picked up; otherwise"
+  echo "(Debian/Ubuntu), takserver-fed-hub-<version>.noarch.rpm (Rocky/RHEL 9) or the"
+  echo "Federation Hub Docker release .zip (either). Put it in ~/Downloads and it is picked up; otherwise"
   echo "you are asked for its path, and Enter skips it."
 
   # On failure it has said why; an existing copy may still be found below.

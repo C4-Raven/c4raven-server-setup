@@ -5,6 +5,38 @@ repo, plus the [c4raven-server](https://github.com/C4-Raven/c4raven-server)
 backend and [c4raven-ui](https://github.com/C4-Raven/c4raven-ui) frontend
 they deploy.
 
+## Unreleased
+
+### Added
+
+- **A one-line install and update for Rocky / Alma / RHEL 9.**
+  `curl -fsSL https://raw.githubusercontent.com/C4-Raven/c4raven-server-setup/master/install-rocky.sh | bash`
+  finds the latest release, downloads the online Rocky download, checks its
+  sha256 against the release's `SHA256SUMS` and runs its installer with sudo,
+  passing the `RAVEN_*` answers across. The same command updates: a newer
+  release upgrades in place, otherwise it runs `c4raven-update`. A server
+  installed with `install.sh` is updated with its c4raven-updater instead; one
+  from the offline download is told to use a newer offline download. `--yes`
+  installs without questions, `--update` never installs from scratch.
+- **The online Rocky installer asks whether to install Federation Hub**, and
+  installs it at the end with the updater's `install-fedhub.sh`, from the
+  TAK.gov Federation Hub `.rpm` (or the Docker `.zip`) in `~/Downloads`.
+  Unattended: `RAVEN_FEDHUB_ARTIFACT=/path/to/file`, or `RAVEN_FEDHUB_SKIP=1`;
+  with `--yes` and neither, it is installed only if a release is in
+  `~/Downloads`. A failure is a warning and never stops the install; the
+  summary says what happened.
+
+### Changed
+
+- **`install.sh` on Rocky 9 hands over to `install-rocky.sh`**, the tested
+  release download, unless it installed C4 Raven on that machine before
+  (`RAVEN_SOURCE_INSTALL=1` keeps its own source install). `update.sh` hands
+  over to `install-rocky.sh --update` on a server installed from the online
+  Rocky download.
+- **Federation Hub messages on Rocky** name the `.rpm` (or the Docker `.zip`)
+  and the one command to run; the offline Rocky bundle points to the
+  `federation-hub-offline` download.
+
 ## 2.5.26 (6 December 2026)
 
 ### Added

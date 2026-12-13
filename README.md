@@ -74,8 +74,8 @@ GPL-3.0. See [License](#license).
 > **Want Federation Hub** (to link this server to other TAK servers)? Do this
 > **first**: Federation Hub is licensed software, so the installer can't
 > download it for you. Log in to [TAK.gov](https://tak.gov), download
-> `takserver-fed-hub_<version>_all.deb` (or the Federation Hub Docker `.zip`),
-> and put it in **`~/Downloads`** of the user who will run the installer. The
+> `takserver-fed-hub_<version>_all.deb` (on Rocky, the Federation Hub `.rpm`;
+> or the Federation Hub Docker `.zip`), and put it in **`~/Downloads`** of the user who will run the installer. The
 > installer finds it there and sets Federation Hub up as its last step. No
 > file? It asks for the path, and you can press Enter to skip it.
 > [More on Federation Hub](#federation-hub)
@@ -119,9 +119,21 @@ On Ubuntu 24.04, install Node.js 22 first
 
 ### Rocky / Alma / RHEL 9
 
-Download one of these from
-[Releases](https://github.com/C4-Raven/c4raven-server-setup/releases); both
-include the updater:
+As your normal user (it asks for your sudo password):
+
+```
+curl -fsSL https://raw.githubusercontent.com/C4-Raven/c4raven-server-setup/master/install-rocky.sh | bash
+```
+
+It downloads the latest `c4raven-server-online_*_el9.tar.gz` from
+[Releases](https://github.com/C4-Raven/c4raven-server-setup/releases), checks
+its sha256 and runs its installer. It asks a few questions, including whether to
+install Federation Hub, then prints the address to log in at. Run the same
+command again later to update.
+
+Or download a file from
+[Releases](https://github.com/C4-Raven/c4raven-server-setup/releases) yourself;
+both include the updater:
 
 - **With internet:** `c4raven-server-online_*_el9.tar.gz`
 - **Without internet:** `c4raven-server-offline_*_el9_x86_64.tar`
@@ -186,10 +198,12 @@ in one container. See [Raven in containers](docs/containers.md).
 ## Federation Hub
 
 To link this server to other TAK servers, download
-`takserver-fed-hub_<version>_all.deb` (or the Federation Hub Docker `.zip`)
-from your [TAK.gov](https://tak.gov) account and put it in **`~/Downloads`**
-**before** running the installer. The installer finds it and sets Federation
-Hub up as its last step. Then see
+`takserver-fed-hub_<version>_all.deb` (on Rocky / RHEL 9, the Federation Hub
+`.rpm`; on either, the Federation Hub Docker `.zip` also works) from your
+[TAK.gov](https://tak.gov) account and put it in **`~/Downloads`** **before**
+running the installer. The installer finds it and sets Federation Hub up as its
+last step. On Rocky it asks first. Already installed? On Rocky run
+`bash /usr/local/lib/c4raven-updater/install-fedhub.sh`. Then see
 [Connect Raven to a TAK Server](docs/federation-tak-server.md) or
 [Connecting Raven servers](docs/federation.md).
 
@@ -211,6 +225,16 @@ cd ~/c4raven-updater && git pull --ff-only && ./update.sh
 ```
 
 (`install.sh` already put a copy in `~/c4raven-updater`.)
+
+On Rocky / Alma / RHEL 9, run the install command again:
+
+```
+curl -fsSL https://raw.githubusercontent.com/C4-Raven/c4raven-server-setup/master/install-rocky.sh | bash
+```
+
+It installs a newer release when there is one, and otherwise runs
+`c4raven-update`, which brings the code up to date. A server installed from the
+offline download is updated with a newer offline download.
 
 ## If something goes wrong
 
