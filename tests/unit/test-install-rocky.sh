@@ -30,6 +30,7 @@ esac'
 stub curl '[ -z "${T_CURL_FAIL:-}" ] || { echo "CURL-TRY" >&2; exit "$T_CURL_FAIL"; }
 case "$*" in
   *redirect_url*) [ -n "${T_REDIRECT:-}" ] || exit 6; printf %s "$T_REDIRECT" ;;
+  *per_page*) [ -n "${T_API:-}" ] || exit 22; printf %s "$T_API" ;;
   *) exec '"$REAL_CURL"' "$@" ;;
 esac'
 # sudo: never the real one. Says it was used, then runs the command.
@@ -169,6 +170,15 @@ out=$(rocky T_HAVE=9.9.9 RAVEN_ONLINE_TARBALL="$TARBALL" --)
 t_has "$out" "stopped before it finished" "same version but the last install stopped: the installer runs again"
 t_has "$out" "INSTALL" "  ... (not just c4raven-update)"
 rm -f "$W/state/install-incomplete"
+echo "== a release without its Rocky download yet"
+out=$(rocky T_HAVE=9.9.8 T_REDIRECT=https://github.com/C4-Raven/c4raven-server-setup/releases/tag/v9.9.10 RAVEN_RELEASE_BASE="file://$W/rel" --)
+t_has "$out" "has no Rocky download yet; updating this server's code with c4raven-update" "an installed server: c4raven-update instead of failing"
+t_has "$out" "C4RAVEN-UPDATE" "  ... and it runs"
+t_hasnt "$out" "ERROR" "  ... with no error"
+out=$(rocky T_REDIRECT=https://github.com/C4-Raven/c4raven-server-setup/releases/tag/v9.9.10 RAVEN_RELEASE_BASE="file://$W/rel" T_API='"browser_download_url": "https://github.com/C4-Raven/c4raven-server-setup/releases/download/v9.9.9/c4raven-server-online_9.9.9_el9.tar.gz"' --)
+t_has "$out" "using 9.9.9, the newest release that has one" "a new machine: the newest release that has the download"
+t_has "$out" "INSTALL" "  ... is installed"
+t_has "$(rocky T_REDIRECT=https://github.com/C4-Raven/c4raven-server-setup/releases/tag/v9.9.10 RAVEN_RELEASE_BASE="file://$W/rel" --)" "no earlier release with one was found" "  ... or it says none was found"
 t_has "$(rocky T_REDIRECT=https://github.com/C4-Raven/c4raven-server-setup/releases/tag/v9.9.9 RAVEN_RELEASE_BASE="file://$W/rel" --)" \
   "INSTALL" "the latest release found from the redirect is downloaded and run"
 

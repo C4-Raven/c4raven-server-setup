@@ -181,6 +181,33 @@ release_version() {
 }
 
 # --- download ----------------------------------------------------------------
+# A release can exist before its Rocky download is attached (the release
+# workflow publishes the .deb first). has_download VERSION: is it there?
+# Only for the published releases (not RAVEN_ONLINE_TARBALL).
+download_url() {
+  echo "${RAVEN_RELEASE_BASE:-$REPO_URL/releases/download}/v$1/c4raven-server-online_${1}_el9.tar.gz"
+}
+has_download() {
+  [ -z "${RAVEN_ONLINE_TARBALL:-}" ] || return 0
+  local url n=1 rc
+  url=$(download_url "$1")
+  is_url "$url" || return 0
+  while :; do
+    rc=0
+    curl -fsSLI --connect-timeout 20 -o /dev/null "$url" || rc=$?
+    case "$rc" in 0) return 0 ;; 22|37) return 1 ;; esac
+    [ "$n" -lt 3 ] || return 0   # network trouble: let the download say so
+    n=$((n + 1)); sleep "${RETRY_DELAY:-5}"
+  done
+}
+# newest_with_download: the newest release that has the Rocky download, from
+# GitHub's release list (the API, only needed in this rare case).
+newest_with_download() {
+  curl -fsSL --connect-timeout 20 "${RAVEN_RELEASES_API:-https://api.github.com/repos/C4-Raven/c4raven-server-setup/releases?per_page=20}" 2>/dev/null \
+    | grep -o 'releases/download/v[0-9]*\.[0-9]*\.[0-9]*/c4raven-server-online_[0-9.]*_el9\.tar\.gz"' \
+    | sed -E 's#.*/v([0-9.]+)/.*#\1#' | sort -V | tail -n 1
+}
+
 is_url() { case "$1" in http://*|https://*|file://*) return 0 ;; *) return 1 ;; esac; }
 
 # fetch SOURCE OUT: copy a local file, or download a URL. Network errors are
@@ -312,7 +339,7 @@ run_source_update() {
 }
 
 main() {
-  local arg ver action
+  local arg ver action older
   for arg in "$@"; do
     case "$arg" in
       -y|--yes) YES=1 ;;
@@ -340,6 +367,18 @@ main() {
   esac
 
   ver=$(release_version)
+  if ! has_download "$ver"; then
+    if [ "$KIND" = online ]; then
+      echo "Release $ver has no Rocky download yet; updating this server's code with c4raven-update instead."
+      echo "(Run this command again later to move to the $ver package.)"
+      run_attached "$UPDATER_CMD"
+      return
+    fi
+    older=$(newest_with_download || true)
+    [ -n "$older" ] || refuse "Release $ver has no Rocky download yet, and no earlier release with one was found. Try again later."
+    echo "Release $ver has no Rocky download yet; using $older, the newest release that has one."
+    ver=$older
+  fi
   action=$(decide "$KIND" "$HAVE" "$ver" "$([ "$UPDATE" = 1 ] && echo update || echo install)" \
                  "$([ -e "$INCOMPLETE" ] && echo 1 || echo 0)")
   case "$action" in
