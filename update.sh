@@ -36,6 +36,18 @@ GREEN=$(tput setaf 2 2>/dev/null || true)
 RED=$(tput setaf 1 2>/dev/null || true)
 NC=$(tput sgr0 2>/dev/null || true)
 
+# The Rocky online download's package (noarch c4raven-server rpm) is updated
+# by install-rocky.sh: a newer release's installer, or c4raven-update.
+if [ "$(rpm -q --qf '%{ARCH}' c4raven-server 2>/dev/null)" = noarch ]; then
+  echo "${GREEN}This server was installed from the Rocky online download; updating it with install-rocky.sh --update.${NC}"
+  curl -fsSL --retry 5 --retry-delay 3 --retry-connrefused "$REPO_RAW/install-rocky.sh" -o "$TMP/install-rocky.sh" \
+    || { echo "${RED}Could not download $REPO_RAW/install-rocky.sh.${NC}"; exit 1; }
+  # Not this script's stdin: under curl | bash that is the rest of this file.
+  _rc=0
+  bash "$TMP/install-rocky.sh" --update "$@" < /dev/null || _rc=$?
+  exit "$_rc"
+fi
+
 if [ "$(whoami)" == "root" ] || [ "$(whoami)" == "$APP_USER" ]; then
   echo "${RED}Run this as your own sudo-capable user, not root or '$APP_USER'.${NC}"
   exit 1

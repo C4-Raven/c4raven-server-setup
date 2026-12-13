@@ -14,10 +14,12 @@
 # Run as your own sudo-capable user, NOT as root and NOT as `raven` itself
 # -- this script creates and uses that account via `sudo -u raven`.
 #
-# Runs on Ubuntu/Debian and on Rocky/Alma/RHEL 9, amd64 or arm64. Everything
-# that differs between the two families (package manager and package names,
-# nginx layout, PostgreSQL initdb, firewalld, SELinux) goes through
-# lib/distro.sh rather than being open-coded here.
+# Runs on Ubuntu/Debian and on Rocky/Alma/RHEL 9, amd64 or arm64. On EL9 it
+# hands over to install-rocky.sh (the release's tested online download) unless
+# this script already installed C4 Raven there or RAVEN_SOURCE_INSTALL=1.
+# Everything that differs between the two families (package manager and
+# package names, nginx layout, PostgreSQL initdb, firewalld, SELinux) goes
+# through lib/distro.sh rather than being open-coded here.
 #
 # Safe to re-run: every step checks for existing state before creating it.
 set -euo pipefail
@@ -38,6 +40,43 @@ fi
 DATA_DIR="$APP_HOME/data"
 DB_NAME="raven"
 WEBROOT="/var/www/html/raven"
+
+# Rocky / Alma / RHEL 9: the tested install there is the release's online
+# download, which install-rocky.sh fetches, checks, runs and later updates.
+# Hand over to it before anything here changes the machine -- unless this
+# script installed C4 Raven here before (no c4raven-server package, and a
+# raven home that is not /opt/raven or a raven.service of our own: the same
+# test install-rocky.sh uses), or RAVEN_SOURCE_INSTALL=1 asks for this
+# script's source install anyway. The RAVEN_* answers go along in the
+# environment.
+el9_handoff() {
+  local id home
+  # shellcheck source=/dev/null
+  id=$(. "${OS_RELEASE:-/etc/os-release}" 2>/dev/null; echo "${ID:-}:${VERSION_ID:-}")
+  case "$id" in rocky:9*|almalinux:9*|rhel:9*|centos:9*) ;; *) return 1 ;; esac
+  [ "${RAVEN_SOURCE_INSTALL:-0}" != 1 ] || return 1
+  rpm -q c4raven-server >/dev/null 2>&1 && return 0
+  home=$(getent passwd "$APP_USER" | cut -d: -f6 || true)
+  if { [ -n "$home" ] && [ "$home" != /opt/raven ]; } || [ -f "${UNIT_DIR:-/etc/systemd/system}/raven.service" ]; then
+    return 1
+  fi
+  return 0
+}
+if el9_handoff; then
+  REPO_RAW="${REPO_RAW:-https://raw.githubusercontent.com/C4-Raven/c4raven-server-setup/master}"
+  echo "Rocky / Alma / RHEL 9: installing from the release's online download (install-rocky.sh)."
+  _el9_dir=$(mktemp -d -t raven_installer.XXXXXXXX)
+  _el9_rc=0
+  if curl -fsSL --retry 5 --retry-delay 3 --retry-connrefused "$REPO_RAW/install-rocky.sh" -o "$_el9_dir/install-rocky.sh"; then
+    # Not this script's stdin: under curl | bash that is the rest of this file.
+    bash "$_el9_dir/install-rocky.sh" "$@" < /dev/null || _el9_rc=$?
+  else
+    echo "Could not download $REPO_RAW/install-rocky.sh. Check this server's internet access." >&2
+    _el9_rc=1
+  fi
+  rm -rf "$_el9_dir"
+  exit "$_el9_rc"
+fi
 
 # mktemp -d, not a fixed /tmp/raven_installer: this directory now holds
 # lib/distro.sh, which is sourced straight into this (sudo-capable) shell, and
