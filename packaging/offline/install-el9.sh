@@ -34,12 +34,13 @@ FH_ARCH=$ARCH
 FH_RAVEN_VERSION=$BUNDLE_VERSION
 FH_INSTALLER=install-el9.sh
 FH_TAKGOV="the Federation Hub .rpm or Docker .zip"
+FH_TAKGOV_GLOBS="*fed*hub*.rpm *fed*hub*docker*.zip"
 
 die() { printf '%s\n' "$@" >&2; exit 1; }
 
 # >>> Federation Hub >>> (KEEP IDENTICAL in packaging/offline/install.sh and
 # install-el9.sh; tests/unit checks they match.) Set before it: HERE, FH_SUITE,
-# FH_ARCH, FH_RAVEN_VERSION, FH_INSTALLER, FH_TAKGOV and ASK.
+# FH_ARCH, FH_RAVEN_VERSION, FH_INSTALLER, FH_TAKGOV, FH_TAKGOV_GLOBS and ASK.
 #
 # Federation Hub is optional and licensed. It takes two more files: the
 # Federation Hub bundle (federation-hub-offline_<ver>_<system>.tar, from the
@@ -73,6 +74,26 @@ fh_downloads() {
 }
 fh_abs() { readlink -f -- "$1" 2>/dev/null || printf '%s' "$1"; }
 fh_cleanup() { [ -z "$FH_TMP" ] || rm -rf "$FH_TMP"; FH_TMP=""; }
+# The Federation Hub bundle was made to run on its own: without this
+# installer's network guard (its proxies point at a closed port).
+FH_UNGUARD=(env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u ftp_proxy
+            -u all_proxy -u ALL_PROXY -u no_proxy -u NO_PROXY -u PIP_NO_INDEX
+            -u PIP_CONFIG_FILE -u COREPACK_ENABLE_NETWORK)
+
+# fh_takgov_beside DIR: the TAK.gov Federation Hub file in DIR, the Raven
+# server bundle's folder or the folder above it (the bundle itself only looks
+# in ~/Downloads). FH_TAKGOV_GLOBS in order of preference; newest name first.
+fh_takgov_beside() {
+  local g dir best globs=()
+  read -r -a globs <<< "$FH_TAKGOV_GLOBS"
+  for g in "${globs[@]}"; do
+    best=$(for dir in "$1" "$HERE" "$(dirname "$HERE")"; do
+             find "$dir" -mindepth 1 -maxdepth 1 -type f -iname "$g" -printf '%f\t%p\n' 2>/dev/null
+           done | sort -t "$(printf '\t')" -k1,1V | tail -n 1 | cut -f2-)
+    if [ -n "$best" ]; then printf '%s\n' "$best"; return 0; fi
+  done
+  return 1
+}
 
 fh_installed() {
   local d
@@ -225,7 +246,7 @@ fh_guide() {
 
 # fh_step: find the Federation Hub bundle and run its installer.
 fh_step() {
-  local rc=0 dir old_int args=()
+  local rc=0 dir old_int art args=()
   [ "$FEDHUB" = yes ] || return 0
   printf '\n==> Federation Hub\n'
   if ! fh_locate; then FEDHUB_RESULT="skipped (the Federation Hub bundle was not found)"; return 0; fi
@@ -249,15 +270,20 @@ fh_step() {
     echo "WARNING: $FH_FOUND has no $FH_INSTALLER: not a Federation Hub bundle." >&2
     fh_cleanup; FEDHUB_RESULT=failed; return 0
   fi
-  if [ -n "${RAVEN_FEDHUB_ARTIFACT:-}" ]; then args+=(--artifact "$RAVEN_FEDHUB_ARTIFACT"); fi
+  art=${RAVEN_FEDHUB_ARTIFACT:-}
+  if [ -z "$art" ]; then
+    art=$(fh_takgov_beside "$(dirname "$FH_FOUND")" || true)
+    if [ -n "$art" ]; then echo "Found the TAK.gov Federation Hub file: $art"; fi
+  fi
+  if [ -n "$art" ]; then args+=(--artifact "$art"); fi
   if [ -n "${RAVEN_FEDHUB_HOST:-}" ]; then args+=(--host "$RAVEN_FEDHUB_HOST"); fi
   old_int=$(trap -p INT)
   trap ':' INT   # Ctrl-C ends only this step ('' would be ignored by the child too)
   if [ "$ASK" = 1 ] && fh_tty_ok; then
-    (cd "$dir" && bash "./$FH_INSTALLER" ${args[@]+"${args[@]}"}) < "$TTY" || rc=$?
+    (cd "$dir" && "${FH_UNGUARD[@]}" bash "./$FH_INSTALLER" ${args[@]+"${args[@]}"}) < "$TTY" || rc=$?
   else
     # No controlling terminal either, so nothing in it can stop to ask.
-    (cd "$dir" && setsid -w bash "./$FH_INSTALLER" --yes ${args[@]+"${args[@]}"}) < /dev/null || rc=$?
+    (cd "$dir" && setsid -w "${FH_UNGUARD[@]}" bash "./$FH_INSTALLER" --yes ${args[@]+"${args[@]}"}) < /dev/null || rc=$?
   fi
   if [ -n "$old_int" ]; then eval "$old_int"; else trap - INT; fi
   fh_cleanup
@@ -337,7 +363,8 @@ echo "Checking the bundle is intact..."
   || die "The bundle is damaged or incomplete; copy it again. Nothing was changed."
 bash "$HERE/verify-rpms.sh" "$HERE/repo" "$HERE/keys" || die "Nothing was changed."
 
-fh_decide
+# RAVEN_SKIP_SETUP: Raven is not set up, so there is no Federation Hub step.
+[ "${RAVEN_SKIP_SETUP:-0}" = 1 ] || fh_decide
 
 T=$(mktemp -d /var/tmp/c4raven-offline.XXXXXX)
 trap 'rm -rf "$T"; fh_cleanup' EXIT

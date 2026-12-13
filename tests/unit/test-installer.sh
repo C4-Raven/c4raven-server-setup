@@ -572,7 +572,7 @@ echo "== offline bundle install.sh: Federation Hub"
 OFFINST="$REPO_DIR/packaging/offline/install.sh"
 # shellcheck source=tests/lib/offline-fedhub.sh
 . "$REPO_DIR/tests/lib/offline-fedhub.sh"
-offline_fedhub_tests "$OFFINST" noble amd64 install.sh
+offline_fedhub_tests "$OFFINST" noble amd64 install.sh takserver-fed-hub_5.6-RELEASE-10_all.deb takserver-fed-hub_5.5-RELEASE-58_all.deb
 t_true "Federation Hub is asked about before anything changes (before /etc/hosts and apt)" -- \
   awk '/fh_decide$/ { f = 1 } /^ensure_hostname_resolves$/ { exit !f }' "$OFFINST"
 t_true "and installed after the package" -- \

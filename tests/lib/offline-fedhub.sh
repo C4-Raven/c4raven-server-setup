@@ -3,7 +3,7 @@
 # (packaging/offline/install.sh and install-el9.sh). Sourced by a test file
 # that has already sourced assert.sh:
 #
-#   offline_fedhub_tests SCRIPT SUITE ARCH INSTALLER
+#   offline_fedhub_tests SCRIPT SUITE ARCH INSTALLER TAKGOV_FILE OLDER_TAKGOV_FILE
 #
 # The script is copied with its @...@ fields filled in, sourced (it returns
 # before doing anything when sourced) and its fh_* functions are run against
@@ -12,7 +12,7 @@
 # No root, no network, nothing installed.
 
 offline_fedhub_tests() {
-  local src=$1 suite=$2 arch=$3 inst=$4 ver=2.5.27
+  local src=$1 suite=$2 arch=$3 inst=$4 takgov=$5 takgov_old=$6 ver=2.5.27
   local W raven here out dl
   W=$(mktemp -d "${TMPDIR:-/tmp}/c4raven-fh.XXXXXX")
   raven="$W/usb"
@@ -33,7 +33,7 @@ offline_fedhub_tests() {
     printf '%s\n' '#!/bin/bash' \
       't=no; (: < /dev/tty) 2>/dev/null && t=yes' \
       'in=$(readlink /proc/self/fd/0 2>/dev/null)' \
-      'echo "fedhub ran ${0##*/} from ${PWD##*/} args=[$*] stdin=$in tty=$t sudo_user=${SUDO_USER:-}"' \
+      'echo "fedhub ran ${0##*/} from ${PWD##*/} args=[$*] stdin=$in tty=$t sudo_user=${SUDO_USER:-} proxy=${https_proxy:-none}"' \
       'exit "${T_RC:-0}"' > "$W/b/$n/$inst"
     if [ "$kind" = tar ]; then
       tar -C "$W/b" -cf "$d/$n.tar" "$n"
@@ -140,6 +140,14 @@ offline_fedhub_tests() {
   t_has "$out" "result=installed" "$name: exit 0: installed"
   t_has "$out" "Federation Hub: installed." "$name:   ... and the summary says so"
   t_eq "$(ls -A "$W/tmp")" "" "$name: the unpacked copy is removed"
+  out=$(fh T_RC=0 https_proxy=http://127.0.0.1:9 -- 'FEDHUB=yes; ASK=0; fh_step')
+  t_has "$out" "proxy=none" "$name: the bundle runs without this installer's network guard"
+  touch "$raven/$takgov_old" "$raven/$takgov"
+  out=$(fh T_RC=0 -- 'FEDHUB=yes; ASK=0; fh_step')
+  t_has "$out" "args=[--yes --artifact $raven/$takgov]" "$name: the newest TAK.gov Federation Hub file beside the Raven server bundle is passed on"
+  out=$(fh T_RC=0 RAVEN_FEDHUB_ARTIFACT=/x/given -- 'FEDHUB=yes; ASK=0; fh_step')
+  t_has "$out" "args=[--yes --artifact /x/given]" "$name:   ... RAVEN_FEDHUB_ARTIFACT wins"
+  rm -f "$raven/$takgov_old" "$raven/$takgov"
   out=$(fh T_RC=0 -- 'exec 8< /dev/null; TTY=/dev/fd/8; FEDHUB=yes; fh_step')
   t_has "$out" "args=[]" "$name: interactive: no --yes, the terminal attached"
   out=$(fh T_RC=2 -- 'FEDHUB=yes; ASK=0; fh_step; echo "result=$FEDHUB_RESULT"; fh_summary')

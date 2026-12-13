@@ -148,7 +148,7 @@ fi
 install_bundle() {
   local dir=$1 logf="$OUT/$2.log" rc
   log "running $dir/install.sh ($2)"
-  timeout "${TIMEOUT_MIN}m" "$ENGINE" exec --env DEBIAN_FRONTEND=noninteractive "$NAME" \
+  timeout "${TIMEOUT_MIN}m" "$ENGINE" exec --env DEBIAN_FRONTEND=noninteractive --env RAVEN_FEDHUB_SKIP=1 "$NAME" \
     "$dir/install.sh" > "$logf" 2>&1
   rc=$?
   tail -25 "$logf" >&2
@@ -157,7 +157,7 @@ install_bundle() {
     # (libpq5 is unpacked in the same apt run and not in ld.so.cache yet;
     # fixed in 2.3.0's postinst). The documented recovery is to resume.
     warn "$2: install.sh exited $rc; resuming with dpkg --configure -a, as its message says"
-    timeout "${TIMEOUT_MIN}m" "$ENGINE" exec --env DEBIAN_FRONTEND=noninteractive "$NAME" \
+    timeout "${TIMEOUT_MIN}m" "$ENGINE" exec --env DEBIAN_FRONTEND=noninteractive --env RAVEN_FEDHUB_SKIP=1 "$NAME" \
       dpkg --configure -a >> "$logf" 2>&1
     rc=$?
     tail -10 "$logf" >&2

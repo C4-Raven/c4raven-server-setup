@@ -8,7 +8,7 @@ works on AlmaLinux 9 and RHEL 9.
 Quick start
 -----------
 
-  1. Copy this .tar into ~/Downloads on the server.
+  1. Copy this .tar into ~/Downloads on the server (only one version).
      Want Federation Hub too? Copy its two files there as well (see
      "Federation Hub" below).
   2. Run:
@@ -56,6 +56,9 @@ Already installed Raven? Add Federation Hub any time:
   cd ~/Downloads && tar -xf federation-hub-offline_*_el9_@ARCH@.tar
   cd federation-hub-offline_*_el9_@ARCH@ && sudo ./install-el9.sh
 
+Keep only one copy of each file in ~/Downloads, or the commands above
+pick up two.
+
 No questions (for scripts): sudo ./install.sh --yes installs Federation
 Hub only if both files are found. sudo ./install.sh --help lists the
 settings you can give instead (RAVEN_FEDHUB_SKIP=1 and others).
@@ -63,9 +66,11 @@ settings you can give instead (RAVEN_FEDHUB_SKIP=1 and others).
 Updating
 --------
 
-Copy the newer Raven server bundle to the server, then:
+Copy the newer Raven server bundle into ~/Downloads on the server, then:
 
-  sudo c4raven-update c4raven-server-offline_*_el9_@ARCH@.tar
+  cd ~/Downloads && sudo c4raven-update
+
+It finds the newest Raven server bundle there and asks before installing it.
 
 Your settings, certificates, database and uploads are kept. Running
 install.sh of the same version again repairs a damaged or half-finished

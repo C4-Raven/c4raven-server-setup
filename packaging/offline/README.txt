@@ -8,7 +8,7 @@ C4 Raven server on a machine with no internet.
 Quick start
 -----------
 
-  1. Copy this .tar into ~/Downloads on the server.
+  1. Copy this .tar into ~/Downloads on the server (only one version).
      Want Federation Hub too? Copy its two files there as well (see
      "Federation Hub" below).
   2. Run:
@@ -61,9 +61,13 @@ Already installed Raven? Add Federation Hub any time:
   cd ~/Downloads && tar -xf federation-hub-offline_*_@SUITE@_@ARCH@.tar
   cd federation-hub-offline_*_@SUITE@_@ARCH@ && sudo ./install.sh
 
-No questions (for scripts): sudo ./install.sh --yes installs Federation
-Hub only if both files are found. sudo ./install.sh --help lists the
-settings you can give instead (RAVEN_FEDHUB_SKIP=1 and others).
+Keep only one copy of each file in ~/Downloads, or the commands above
+pick up two.
+
+sudo ./install.sh --yes skips the Federation Hub question: it installs
+Federation Hub only if both files are found. (The package's own questions
+still come up.) sudo ./install.sh --help lists the settings you can give
+instead (RAVEN_FEDHUB_SKIP=1 and others).
 
 What is inside
 --------------

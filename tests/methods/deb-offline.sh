@@ -57,7 +57,8 @@ restore_route() { [ -n "$DEFAULT_ROUTE" ] && ip route add $DEFAULT_ROUTE 2>/dev/
 trap restore_route EXIT
 
 say "running the bundle installer"
-"$BUNDLE_DIR/install.sh"
+# No TAK.gov Federation Hub file in CI.
+RAVEN_FEDHUB_SKIP=1 "$BUNDLE_DIR/install.sh"
 rc=$?
 say "bundle install.sh exited $rc"
 exit "$rc"

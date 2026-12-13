@@ -9,7 +9,7 @@ if timeout 5 bash -c '</dev/tcp/1.1.1.1/443' 2>/dev/null; then echo "the network
 ok "no network"
 
 rpm -qa | sort > /root/before
-export RAVEN_SKIP_SYSTEMD_CHECK=1 RAVEN_SKIP_SETUP=1
+export RAVEN_SKIP_SYSTEMD_CHECK=1 RAVEN_SKIP_SETUP=1 RAVEN_FEDHUB_SKIP=1
 bash /bundle/install.sh < /dev/null
 rpm -q c4raven-server nginx nginx-mod-stream postgresql-server rabbitmq-server python3.12 policycoreutils-python-utils
 ok "packages installed"
