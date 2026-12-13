@@ -14,6 +14,11 @@ For every `location { ... }` that proxies to 127.0.0.1:8081 and does not
 mention X-Ssl-Cert at all, adds `proxy_set_header X-Ssl-Cert "";` just
 before its closing brace, at the indentation of its proxy_pass. Idempotent:
 a second run changes nothing. A location with nested blocks is left alone.
+
+Also turns access logging off in every `location /oauth` block: TAKX and
+CloudTAK send the username and password in the query string, so the default
+access log would record passwords in plain text.
+
 Prints one line per file; exit 0 on success (changed or not), 2 when a file
 cannot be read or written.
 
@@ -44,6 +49,22 @@ def patch(text):
     return text, len(inserts)
 
 
+def patch_oauth_log(text):
+    """Add `access_log off;` to each `location /oauth {` block lacking one."""
+    inserts = []
+    for m in re.finditer(r"location\s+(?:\^~\s+)?/oauth\b[^{;]*\{[^\n]*\n", text):
+        end = text.find("}", m.end())
+        if end < 0:
+            break
+        if "access_log" in text[m.end():end]:
+            continue
+        indent = re.match(r"[ \t]*", text[m.end():]).group(0) or "        "
+        inserts.append((m.end(), f"{indent}access_log off;\n"))
+    for pos, line in reversed(inserts):
+        text = text[:pos] + line + text[pos:]
+    return text, len(inserts)
+
+
 def main(paths):
     rc = 0
     for path in map(os.path.realpath, paths):
@@ -51,14 +72,16 @@ def main(paths):
             with open(path) as f:
                 old = f.read()
             new, n = patch(old)
-            if n:
+            new, n_log = patch_oauth_log(new)
+            if n or n_log:
                 st = os.stat(path)
                 tmp = path + ".c4raven-tmp"
                 with open(tmp, "w") as f:
                     f.write(new)
                 os.chmod(tmp, st.st_mode & 0o7777)
                 os.replace(tmp, path)
-            print(f"{path}: cleared X-Ssl-Cert in {n} location(s)")
+            print(f"{path}: cleared X-Ssl-Cert in {n} location(s), "
+                  f"stopped logging /oauth in {n_log}")
         except OSError as e:
             print(f"{path}: {e}", file=sys.stderr)
             rc = 2

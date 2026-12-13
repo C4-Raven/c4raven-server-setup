@@ -289,6 +289,27 @@ else
   t_ok "no python3/git history -- nginx patcher tests skipped"
 fi
 
+# /oauth: TAKX/CloudTAK put the password in the query string, so it must not be logged.
+if command -v python3 >/dev/null 2>&1; then
+  NCS="$REPO_DIR/lib/nginx_clear_ssl_cert.py"
+  mkdir -p "$TMP/ngx-oauth"
+  for f in raven_certificate_enrollment raven_certificate_enrollment_domain; do
+    t_eq "$(grep -A3 'location /oauth' "$REPO_DIR/nginx_configs/$f" | grep -c 'access_log off')" 1 \
+         "the $f template does not log /oauth"
+    # An existing install's copy: the template without that line.
+    grep -v 'access_log off\|never log it' "$REPO_DIR/nginx_configs/$f" > "$TMP/ngx-oauth/$f"
+  done
+  out=$(python3 "$NCS" "$TMP/ngx-oauth/"raven_*)
+  t_has "$out" "stopped logging /oauth in 1" "the patcher adds access_log off to an existing install's /oauth"
+  for f in raven_certificate_enrollment raven_certificate_enrollment_domain; do
+    t_eq "$(grep -A3 'location /oauth' "$TMP/ngx-oauth/$f" | grep -c 'access_log off')" 1 "patched $f stops logging /oauth"
+  done
+  before=$(cat "$TMP/ngx-oauth/"raven_* | md5sum)
+  out=$(python3 "$NCS" "$TMP/ngx-oauth/"raven_*)
+  t_eq "$(cat "$TMP/ngx-oauth/"raven_* | md5sum)" "$before" "a second /oauth run changes nothing"
+  t_has "$out" "stopped logging /oauth in 0" "and says so"
+fi
+
 # ===========================================================================
 echo "== Federation Hub step (ih_fedhub_step -> c4raven-updater's install-fedhub.sh)"
 # ===========================================================================
