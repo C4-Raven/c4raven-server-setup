@@ -310,6 +310,21 @@ if command -v python3 >/dev/null 2>&1; then
   t_has "$out" "stopped logging /oauth in 0" "and says so"
 fi
 
+# 8322/1936: nginx must not reach MediaMTX from 127.0.0.1, which Raven lets publish without a password.
+if command -v python3 >/dev/null 2>&1; then
+  NCS="$REPO_DIR/lib/nginx_clear_ssl_cert.py"
+  t_eq "$(grep -c 'proxy_bind 127.0.0.2;' "$REPO_DIR/nginx_configs/mediamtx")" 2 "the mediamtx stream template binds both TLS proxies to 127.0.0.2"
+  mkdir -p "$TMP/ngx-bind"
+  grep -v 'proxy_bind\|Connect from 127.0.0.2\|ffmpeg) without a password' "$REPO_DIR/nginx_configs/mediamtx" > "$TMP/ngx-bind/mediamtx"
+  t_eq "$(grep -c proxy_bind "$TMP/ngx-bind/mediamtx")" 0 "an existing install's stream file has no proxy_bind"
+  out=$(python3 "$NCS" "$TMP/ngx-bind/mediamtx")
+  t_has "$out" "bound 2 video proxy(ies) to 127.0.0.2" "the patcher binds an existing install's 8322 and 1936 proxies"
+  t_eq "$(grep -A1 'proxy_pass 127.0.0.1:8554;' "$TMP/ngx-bind/mediamtx" | grep -c 'proxy_bind 127.0.0.2;')" 1 "8322 is bound"
+  t_eq "$(grep -A1 'proxy_pass 127.0.0.1:1935;' "$TMP/ngx-bind/mediamtx" | grep -c 'proxy_bind 127.0.0.2;')" 1 "1936 is bound"
+  out=$(python3 "$NCS" "$TMP/ngx-bind/mediamtx")
+  t_has "$out" "bound 0 video proxy(ies)" "a second run changes nothing"
+fi
+
 # ===========================================================================
 echo "== Federation Hub step (ih_fedhub_step -> c4raven-updater's install-fedhub.sh)"
 # ===========================================================================

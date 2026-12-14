@@ -19,6 +19,11 @@ Also turns access logging off in every `location /oauth` block: TAKX and
 CloudTAK send the username and password in the query string, so the default
 access log would record passwords in plain text.
 
+Also makes the MediaMTX TLS front ends (stream file "mediamtx": 8322 RTSPS,
+1936 RTMPS) connect from 127.0.0.2 (`proxy_bind`). Raven lets 127.0.0.1
+publish without a password (MediaMTX's own ffmpeg); without the bind, every
+stream pushed through those ports looked local, so anyone could publish.
+
 Prints one line per file; exit 0 on success (changed or not), 2 when a file
 cannot be read or written.
 
@@ -65,6 +70,27 @@ def patch_oauth_log(text):
     return text, len(inserts)
 
 
+def patch_stream_bind(text):
+    """Add `proxy_bind 127.0.0.2;` after each MediaMTX proxy_pass lacking one."""
+    inserts = []
+    for m in re.finditer(r"([ \t]*)proxy_pass\s+127\.0\.0\.1:(?:8554|1935)\s*;[^\n]*\n", text):
+        end = text.find("}", m.end())
+        if end < 0 or "proxy_bind" in text[m.end():end]:
+            continue
+        inserts.append((m.end(), f"{m.group(1) or '    '}proxy_bind 127.0.0.2;\n"))
+    for pos, line in reversed(inserts):
+        text = text[:pos] + line + text[pos:]
+    return text, len(inserts)
+
+
+def patch_all(text):
+    """Every fix; returns (text, total changes). The updater dry-runs this."""
+    text, n = patch(text)
+    text, n_log = patch_oauth_log(text)
+    text, n_bind = patch_stream_bind(text)
+    return text, n + n_log + n_bind
+
+
 def main(paths):
     rc = 0
     for path in map(os.path.realpath, paths):
@@ -73,7 +99,8 @@ def main(paths):
                 old = f.read()
             new, n = patch(old)
             new, n_log = patch_oauth_log(new)
-            if n or n_log:
+            new, n_bind = patch_stream_bind(new)
+            if n or n_log or n_bind:
                 st = os.stat(path)
                 tmp = path + ".c4raven-tmp"
                 with open(tmp, "w") as f:
@@ -81,7 +108,8 @@ def main(paths):
                 os.chmod(tmp, st.st_mode & 0o7777)
                 os.replace(tmp, path)
             print(f"{path}: cleared X-Ssl-Cert in {n} location(s), "
-                  f"stopped logging /oauth in {n_log}")
+                  f"stopped logging /oauth in {n_log}, "
+                  f"bound {n_bind} video proxy(ies) to 127.0.0.2")
         except OSError as e:
             print(f"{path}: {e}", file=sys.stderr)
             rc = 2

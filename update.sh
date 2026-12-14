@@ -176,6 +176,10 @@ for f in raven_http raven_certificate_enrollment raven_certificate_enrollment_do
     sudo test -f "$cand" && NGINX_FILES+=("$cand")
   done
 done
+# ...and the MediaMTX TLS front ends (8322/1936) get proxy_bind 127.0.0.2
+for cand in /etc/nginx/streams-available/mediamtx /etc/nginx/stream.d/mediamtx.conf; do
+  sudo test -f "$cand" && NGINX_FILES+=("$cand")
+done
 if [ "${#NGINX_FILES[@]}" -gt 0 ] \
    && curl -fsSL --retry 5 --retry-delay 3 "$REPO_RAW/lib/nginx_clear_ssl_cert.py" -o "$TMP/nginx_clear_ssl_cert.py" \
    && grep -q '^def patch' "$TMP/nginx_clear_ssl_cert.py"; then
