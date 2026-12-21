@@ -109,12 +109,11 @@ GPL-3.0. See [License](#license).
 > Raven makes you set your own password straight away.
 
 > [!WARNING]
-> **New users must change their password in the web UI first.** When an admin
+> **New users must change their password in the web UI.** When an admin
 > creates a user, that user has to sign in to the web UI at the server's
-> address and set their own password **before** doing anything else. Until
-> they do, the server refuses everything else for that account: ATAK, iTAK
-> and WinTAK enrollment, TAKX and CloudTAK sign-in, and data packages and
-> other data from the server.
+> address and set their own password. Until they do, the web UI shows them
+> only the change-password page, and **TAKX and CloudTAK sign-in is refused**.
+> ATAK, iTAK and WinTAK still enroll and work as normal.
 
 ### Ubuntu (recommended)
 
@@ -271,9 +270,8 @@ Then see
   **Connect over VPN** QR code with ATAK. iTAK and WinTAK import the
   connection package from the same page.
 
-A new user must sign in to the web UI and change their password before
-connecting a device, or enrollment and data from the server will fail (see the
-warning under [Install](#install)).
+TAKX and CloudTAK users must first sign in to the web UI and change the
+password an admin gave them (see the warning under [Install](#install)).
 
 ## Update
 
