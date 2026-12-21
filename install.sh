@@ -1333,17 +1333,6 @@ if sudo test -f "$APP_HOME/.install-count-pending"; then
   declare -F ih_count_install >/dev/null && ih_count_install 1 "$REPO_RAW"
   sudo rm -f "$APP_HOME/.install-count-pending"
 fi
-if [ -n "$DOMAIN" ]; then
-  echo "${GREEN}Web UI: https://${DOMAIN}${NC}"
-else
-  echo "${GREEN}Web UI: https://$(hostname -I | awk '{print $1}')${NC}"
-fi
-case "$SEEDED" in
-  0) echo "${GREEN}$(ih_sign_in_block "$(ih_first_login "$SEED_OUT")")${NC}" ;;
-  3) echo "${YELLOW}Existing accounts were left untouched -- log in with your usual administrator credentials.${NC}" ;;
-  *) echo "${RED}Could not verify the administrator account (seed_admin.py exit $SEEDED). Once raven is running: sudo -u $APP_USER -H bash -lc \"cd $APP_HOME/c4raven-server && $FLASK_ENV poetry run python $APP_HOME/seed_admin.py\"${NC}"
-     echo "${GREEN}$(ih_default_login_hint)${NC}" ;;
-esac
 # The Federation Hub output is long gone off screen by now; repeat how to
 # add it, since the next step on a server without it is usually exactly that.
 if [ "$FEDHUB_RC" != 0 ]; then
@@ -1355,3 +1344,17 @@ if [ "$FEDHUB_RC" != 0 ]; then
   fi
   ih_fedhub_guide
 fi
+echo
+# The address and the sign-in come last, so they are what is on screen when
+# the install ends.
+if [ -n "$DOMAIN" ]; then
+  echo "${GREEN}Web UI: https://${DOMAIN}${NC}"
+else
+  echo "${GREEN}Web UI: https://$(hostname -I | awk '{print $1}')${NC}"
+fi
+case "$SEEDED" in
+  0) echo "${GREEN}$(ih_sign_in_block "$(ih_first_login "$SEED_OUT")")${NC}" ;;
+  3) echo "${YELLOW}Existing accounts were left untouched -- log in with your usual administrator credentials.${NC}" ;;
+  *) echo "${RED}Could not verify the administrator account (seed_admin.py exit $SEEDED). Once raven is running: sudo -u $APP_USER -H bash -lc \"cd $APP_HOME/c4raven-server && $FLASK_ENV poetry run python $APP_HOME/seed_admin.py\"${NC}"
+     echo "${GREEN}$(ih_default_login_hint)${NC}" ;;
+esac

@@ -518,8 +518,13 @@ t_false "install.sh no longer installs MongoDB or the .deb itself" -- \
   grep -Eq 'mongodb-org|pkg_install "\$FEDHUB|ask_yn "Do you already have a takserver' "$INS"
 t_true "install.sh's health check only warns about Federation Hub" -- \
   bash -c "grep -q 'hc_warn \"Federation Hub setup failed' '$INS' && ! grep -q 'hc_fail \"Federation Hub' '$INS'"
-t_true "install.sh repeats the add-it-later guide at the end when it was skipped or failed" -- \
-  bash -c "tail -n 15 '$INS' | grep -q 'ih_fedhub_guide'"
+t_true "install.sh repeats the add-it-later guide near the end when it was skipped or failed" -- \
+  bash -c "tail -n 40 '$INS' | grep -q 'ih_fedhub_guide'"
+l_guide=$(grep -n 'ih_fedhub_guide$' "$INS" | tail -n 1 | cut -d: -f1)
+l_signin=$(grep -n 'ih_sign_in_block' "$INS" | tail -n 1 | cut -d: -f1)
+[ -n "$l_guide" ] && [ -n "$l_signin" ] && [ "$l_guide" -lt "$l_signin" ] \
+  && t_ok "install.sh prints the sign-in after the Federation Hub guide, so it is last on screen" \
+  || t_no "install.sh prints the sign-in after the Federation Hub guide, so it is last on screen" "guide $l_guide, sign-in $l_signin"
 t_true "install.sh keeps RAVEN_FEDHUB_ENABLE's default in .raven-secrets.env" -- \
   grep -q 'RAVEN_FEDHUB_ENABLE=$(secret_or RAVEN_FEDHUB_ENABLE False)' "$INS"
 t_true "the install-sh matrix method skips Federation Hub (no TAK.gov artifact in CI)" -- \
