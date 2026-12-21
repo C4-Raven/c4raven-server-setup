@@ -630,6 +630,12 @@ echo "== first administrator"
 t_eq "$(ih_first_login "$(printf 'noise\nFirst login: username '"'Admin'"', x\n')")" \
   "First login: username 'Admin', x" "ih_first_login picks seed_admin.py's line"
 t_eq "$(ih_first_login 'Nothing to do'; echo "rc=$?")" "rc=0" "ih_first_login: nothing, and no failure, when there is none"
+t_eq "$(ih_sign_in_block "First login: username 'Admin', password 'password' -- you'll be required to set a real password immediately.")" \
+  "$(printf 'Sign in with:\n  Username: Admin\n  Password: password   (you set your own at the first sign-in)')" \
+  "ih_sign_in_block lays out the username and password on their own lines"
+t_eq "$(ih_sign_in_block 'something else')" "something else" "ih_sign_in_block prints a line it can't read as it is"
+t_eq "$(ih_sign_in_block ''; echo "rc=$?")" "rc=0" "ih_sign_in_block: nothing for an empty line"
+t_true "the default sign-in hint names Admin and password" -- bash -c '. "$1"; ih_default_login_hint | grep -q "Admin.*password"' _ "$REPO_DIR/lib/installer.sh"
 for f in install.sh install-tak.sh packaging/rpm/configure.sh packaging/rpm/configure-tak.sh packaging/debian/c4raven-server.postinst packaging/debian/c4raven-tak.postinst; do
   t_true "$f repeats seed_admin.py's First login line" -- grep -qF 'ih_first_login "$' "$REPO_DIR/$f"
 done

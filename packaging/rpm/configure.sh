@@ -1159,7 +1159,7 @@ else
   echo "Web UI: https://${HOST_IP}"
 fi
 case "$SEEDED" in
-  0) echo "$(ih_first_login "$SEED_OUT")" ;;
+  0) ih_sign_in_block "$(ih_first_login "$SEED_OUT")" ;;
   3) echo "Existing accounts were left untouched -- log in with your usual administrator credentials." ;;
   *)
     if offline; then
@@ -1167,6 +1167,7 @@ case "$SEEDED" in
     else
       echo "Could not verify the administrator account (seed_admin.py exit $SEEDED). Once raven is running: sudo -u $APP_USER -H bash -lc \"cd $APP_HOME/c4raven-server && $FLASK_ENV poetry run python $PKGDATA/seed_admin.py\""
     fi
+    ih_default_login_hint
     ;;
 esac
 

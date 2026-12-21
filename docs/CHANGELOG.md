@@ -27,6 +27,13 @@ they deploy.
 - **TAKX video** gets the full `rtsp://` address, which fixes "Protocol not
   found".
 
+### Fixed in the installers
+
+- **The installers say how to sign in.** Every installer ends with the first
+  sign-in on lines of its own (username `Admin`, password `password`, then you
+  set your own), also when it could not check the account itself. The README
+  and the install page say it too.
+
 ### Security
 
 - **nginx no longer logs `/oauth` query strings,** which held TAKX and

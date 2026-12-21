@@ -1339,9 +1339,10 @@ else
   echo "${GREEN}Web UI: https://$(hostname -I | awk '{print $1}')${NC}"
 fi
 case "$SEEDED" in
-  0) echo "${GREEN}$(ih_first_login "$SEED_OUT")${NC}" ;;
+  0) echo "${GREEN}$(ih_sign_in_block "$(ih_first_login "$SEED_OUT")")${NC}" ;;
   3) echo "${YELLOW}Existing accounts were left untouched -- log in with your usual administrator credentials.${NC}" ;;
-  *) echo "${RED}Could not verify the administrator account (seed_admin.py exit $SEEDED). Once raven is running: sudo -u $APP_USER -H bash -lc \"cd $APP_HOME/c4raven-server && $FLASK_ENV poetry run python $APP_HOME/seed_admin.py\"${NC}" ;;
+  *) echo "${RED}Could not verify the administrator account (seed_admin.py exit $SEEDED). Once raven is running: sudo -u $APP_USER -H bash -lc \"cd $APP_HOME/c4raven-server && $FLASK_ENV poetry run python $APP_HOME/seed_admin.py\"${NC}"
+     echo "${GREEN}$(ih_default_login_hint)${NC}" ;;
 esac
 # The Federation Hub output is long gone off screen by now; repeat how to
 # add it, since the next step on a server without it is usually exactly that.

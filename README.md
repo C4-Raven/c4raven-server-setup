@@ -99,7 +99,7 @@ curl -fsSL https://raw.githubusercontent.com/C4-Raven/c4raven-server-setup/maste
 
 The installer asks a few questions (a domain name for a Let's Encrypt
 certificate, Cloudflare Turnstile, the web map, the unencrypted device port
-8088), then prints the address to log in at. The first administrator must set a new password at first login.
+8088), then prints the address to log in at. Then open that address and sign in with username **`Admin`** and password **`password`**; Raven makes you set your own password straight away.
 
 When a new server's install finishes, the installer downloads one small file
 from the latest release, so it shows in the download count at the top of this

@@ -761,8 +761,10 @@ fi
 echo "${GREEN}Web UI: $UI_URL${NC}"
 if [ "$CREATE_ADMIN" = true ]; then
   case "$SEEDED" in
-    0) echo "${GREEN}$(ih_first_login "$SEED_OUT")${NC}" ;;
+    0) echo "${GREEN}$(ih_sign_in_block "$(ih_first_login "$SEED_OUT")")${NC}" ;;
     3) echo "${YELLOW}Existing accounts were left untouched -- log in with your usual administrator credentials.${NC}" ;;
+    *) echo "${YELLOW}Could not verify the administrator account (seed_admin.py exit $SEEDED).${NC}"
+       echo "${GREEN}$(ih_default_login_hint)${NC}" ;;
   esac
 fi
 if [ "$TAK_LOGIN" = true ]; then

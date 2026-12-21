@@ -491,7 +491,7 @@ case "$1" in
     echo "Web UI: $UI_URL"
     if [ "$CREATE_ADMIN" = true ]; then
       case "$SEEDED" in
-        0) echo "$(ih_first_login "$SEED_OUT")" ;;
+        0) ih_sign_in_block "$(ih_first_login "$SEED_OUT")" ;;
         3) echo "Existing accounts were left untouched -- log in with your usual administrator credentials." ;;
         *) echo "Could not verify the administrator account (seed_admin.py exit $SEEDED)." ;;
       esac

@@ -906,10 +906,11 @@ print_summary() {
   echo "Setup complete. Raven is running on top of TAK Server ${TAK_VERSION:-}."
   echo "Web UI: $url"
   case "$seeded" in
-    0) echo "$first_login" ;;
+    0) ih_sign_in_block "$first_login" ;;
     3) echo "Existing Raven accounts were left untouched." ;;
     skip) echo "The default Raven admin account is switched off. TAK admins sign in with their TAK accounts." ;;
-    *) echo "Could not check the administrator account (seed_admin.py exit $seeded); re-run c4raven-tak-setup once raven is up." ;;
+    *) echo "Could not check the administrator account (seed_admin.py exit $seeded); re-run c4raven-tak-setup once raven is up."
+       ih_default_login_hint ;;
   esac
   echo "TAK Server was not restarted or reconfigured. EUDs keep connecting to TAK."
 }

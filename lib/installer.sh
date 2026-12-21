@@ -495,6 +495,26 @@ ih_first_login() {
   printf '%s\n' "$1" | sed -n '/^First login:/p' | tail -n 1
 }
 
+# ih_sign_in_block "FIRST_LOGIN_LINE" -- the end-of-install sign-in, laid out
+# so it can't be missed: "Sign in with:", then the username and the password
+# on lines of their own. A line it can't read is printed as it is; an empty
+# one prints nothing. Never fails.
+ih_sign_in_block() {
+  local u p
+  [ -n "$1" ] || return 0
+  u=$(printf '%s\n' "$1" | sed -n "s/^First login: username '\([^']*\)'.*/\1/p")
+  p=$(printf '%s\n' "$1" | sed -n "s/.*password '\([^']*\)'.*/\1/p")
+  if [ -z "$u" ] || [ -z "$p" ]; then printf '%s\n' "$1"; return 0; fi
+  printf 'Sign in with:\n  Username: %s\n  Password: %s   (you set your own at the first sign-in)\n' "$u" "$p"
+}
+
+# ih_default_login_hint -- what to sign in with on a new install, for when
+# seed_admin.py could not confirm it (the server still creates the account
+# itself on first start). Never fails.
+ih_default_login_hint() {
+  echo "On a new install, sign in with username 'Admin' and password 'password'; you then set your own."
+}
+
 # ---------------------------------------------------------------------------
 # Migrations
 # ---------------------------------------------------------------------------

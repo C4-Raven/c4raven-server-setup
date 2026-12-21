@@ -388,7 +388,7 @@ main() {
   echo
   echo "C4 Raven @VERSION@ is running."
   echo "  Web UI:          https://${domain:-$ip}"
-  [ -z "$first" ] || echo "  First login:     $first"
+  echo "  First login:     ${first:-username 'Admin', password 'password' (new installs); you then set your own}"
   echo "  Update later:    c4raven-update   (as your normal user; it asks for sudo)"
   echo "  Change answers:  sudo c4raven-setup --edit"
   case "$FEDHUB_RESULT" in
