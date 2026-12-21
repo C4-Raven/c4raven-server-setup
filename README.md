@@ -98,6 +98,24 @@ GPL-3.0. See [License](#license).
 
 ## Install
 
+> [!IMPORTANT]
+> **Default admin login.** After any install, open the address the installer
+> prints and sign in with:
+>
+> | Username | Password |
+> | --- | --- |
+> | `Admin` | `password` |
+>
+> Raven makes you set your own password straight away.
+
+> [!WARNING]
+> **New users must change their password in the web UI first.** When an admin
+> creates a user, that user has to sign in to the web UI at the server's
+> address and set their own password **before** doing anything else. Until
+> they do, the server refuses everything else for that account: ATAK, iTAK
+> and WinTAK enrollment, TAKX and CloudTAK sign-in, and data packages and
+> other data from the server.
+
 ### Ubuntu (recommended)
 
 ```
@@ -106,7 +124,8 @@ curl -fsSL https://raw.githubusercontent.com/C4-Raven/c4raven-server-setup/maste
 
 The installer asks a few questions (a domain name for a Let's Encrypt
 certificate, Cloudflare Turnstile, the web map, the unencrypted device port
-8088), then prints the address to log in at. Then open that address and sign in with username **`Admin`** and password **`password`**; Raven makes you set your own password straight away.
+8088), then prints the address to log in at, with the default admin login
+(above).
 
 When a new server's install finishes, the installer downloads one small file
 from the latest release, so it shows in the download count at the top of this
@@ -251,6 +270,10 @@ Then see
 - **Over a VPN or by IP address:** log in to the web UI and scan the
   **Connect over VPN** QR code with ATAK. iTAK and WinTAK import the
   connection package from the same page.
+
+A new user must sign in to the web UI and change their password before
+connecting a device, or enrollment and data from the server will fail (see the
+warning under [Install](#install)).
 
 ## Update
 
