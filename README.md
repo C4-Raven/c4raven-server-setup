@@ -9,6 +9,7 @@
 <h3 align="center">Install a security-hardened TAK server in one command</h3>
 
 <p align="center">
+  <a href="https://c4-raven.github.io"><img src="https://img.shields.io/badge/docs-c4--raven.github.io-0b7285?style=flat-square" alt="Documentation"></a>
   <a href="https://c4raven.net"><img src="https://img.shields.io/badge/website-c4raven.net-1f2937?style=flat-square" alt="Website"></a>
   <a href="https://discord.gg/CxwzMQChP3"><img src="https://img.shields.io/badge/Discord-join%20the%20chat-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Discord"></a>
   <a href="https://www.instagram.com/c4ravenofficial/"><img src="https://img.shields.io/badge/Instagram-c4ravenofficial-E4405F?style=flat-square&logo=instagram&logoColor=white" alt="Instagram"></a>
@@ -71,8 +72,9 @@ by Brian Wallen and contributors, and like it is free software under the
 GPL-3.0. See [License](#license).
 
 > [!TIP]
-> **Looking for the guides and support?** The User Guide, the Technical
-> Documentation, the other supporting documents and help are all in our
+> **Looking for the guides?** The [User Guide](https://c4-raven.github.io/guide/)
+> and FAQ are on the [documentation site](https://c4-raven.github.io). The
+> Technical Documentation, the other supporting documents and help are in our
 > [Discord server](https://discord.gg/CxwzMQChP3).
 
 > [!TIP]
@@ -290,7 +292,7 @@ this repo does. What changed in each release is in
 
 **Is there a free TAK server I can host myself?**
 Yes. C4 Raven is free, open-source (GPL-3.0) TAK server software you install
-on your own Ubuntu server, virtual machine or mini PC. [Install it](#install)
+on your own Ubuntu or Rocky Linux server, virtual machine or mini PC. [Install it](#install)
 with one command.
 
 **Do I need TAK.gov to use it?**
@@ -325,15 +327,16 @@ and commercial teams, and anyone who wants situational awareness on their own
 hardware, including networks with no internet at all.
 
 - **Free and open source**: GPL-3.0-or-later, no licence fee, no telemetry
-- **One-command install** on Ubuntu 24.04, 25.10 or 26.04, or a fully offline bundle
+- **One-command install** on Ubuntu 24.04, 25.10 or 26.04 or Rocky / Alma / RHEL 9, or a fully offline bundle
 - **Secure by default**: two-factor login with an authenticator app, a built-in certificate authority, certificate revocation, audit trail
-- **One-scan device onboarding**: enroll ATAK and iTAK with a QR code
+- **One-scan device onboarding**: enroll ATAK and WinTAK with a QR code; iTAK imports a connection package
 - **Groups, data packages, missions, live map and video streaming** from the browser
 - **Federation**: link to other Raven servers and to TAK.gov TAK Servers through Federation Hub
-- **Remote Clear**: wipe ATAK on a lost device from the web console
+- **Remote Clear**: wipe ATAK on a lost device from the web console, with the free [CROW Remote Clear plugin](https://c4-raven.github.io/plugins.html)
 
 ## Community and support
 
+- **Docs**: user guide, install and FAQ: [c4-raven.github.io](https://c4-raven.github.io)
 - **Discord**: questions, help and release news: [discord.gg/CxwzMQChP3](https://discord.gg/CxwzMQChP3)
 - **Website**: [c4raven.net](https://c4raven.net)
 - **Instagram**: [@c4ravenofficial](https://www.instagram.com/c4ravenofficial/)
