@@ -13,8 +13,9 @@ The full reference is
 - **Federation Hub is running on your Raven.** The **Federation Hub**
   page shows the hub as **Reachable**. Not installed? See
   [Federation Hub in the install details](install-details.md#federation-hub).
-- **Your users are in `Fed group`.** Only their devices are shared. Add
-  them on Raven's **Groups** page.
+- **You know which users to share.** Only users routed to the partner
+  share (Raven 2.5.27 and later). You route them after connecting, in
+  step 3 of [Check it works](#check-it-works).
 - **Their TAK Server runs TAK Federation Hub.** Ask their admin. Raven
   does not link to a TAK Server without one.
 - **You agree who connects.** One side connects, the other waits. Never
@@ -45,7 +46,8 @@ The full reference is
 
    ![Who connects](images/federation/connect-who-connects.jpg)
 
-6. **What to share:** leave **Everything** both ways. Click **Next**.
+6. **What to share:** leave **What we accept from them** on
+   **Everything**. Click **Next**.
 7. **Review & connect:** click **Download instructions for the other
    admin** again and send this file. It now matches who connects. Click
    **Connect**.
@@ -82,14 +84,16 @@ Nothing changes on their TAK Server itself.
 
 2. Click **Check connection** on the card. Every line should pass. A red
    line says what to fix.
-3. Drop a marker on a device in `Fed group` and send it. Ask the other
+3. Open the **Users routing** tab, tick the users to share and click
+   **Add selected** on the partner's card, then confirm **Start sharing**.
+4. Drop a marker on a routed user's device and send it. Ask the other
    admin if it shows up, and have them send one back.
 
 ## Problems
 
 | What you see | Fix |
 |--------------|-----|
-| **Connected**, but no data. | Their hub policy needs rules both ways to their TAK Server, then **Save AND activate**. Check your users are in `Fed group`. |
+| **Connected**, but no data. | Their hub policy needs rules both ways to their TAK Server, then **Save AND activate**. Check your users are routed to the partner on **Users routing**. |
 | The link comes up and drops again and again. | Both sides connect. Keep one: on the card click **Stop connecting to them**, or they remove their outgoing connection. |
 | The card stays on **Waiting**. | They have not finished. Send the instructions again: **More actions** > **Instructions for the other admin**. |
 | **Test reachability** fails. | Use port 9102 and their exact address. Ask them to open the port in their firewall. |

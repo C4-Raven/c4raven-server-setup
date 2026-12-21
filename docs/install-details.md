@@ -332,7 +332,10 @@ capped at 4.3.2. Federation Hub works on EL only from its Docker release
 
 At the end, every option makes sure the first administrator account has
 to set a real password on first login (see [`seed_admin.py`](#files)
-below) and prints the URL to log in at.
+below) and prints the URL to log in at, followed by the first sign-in on
+lines of their own: username `Admin`, password `password`. Sign in with
+those straight away; Raven only lets you set your own password (at least
+9 characters) before anything else.
 
 ### If the install fails the first time
 

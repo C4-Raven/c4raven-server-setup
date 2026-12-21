@@ -29,6 +29,7 @@ Contents:
 - [Case A: two Raven servers, each with its own hub](#case-a-two-raven-servers-each-with-its-own-hub-recommended)
 - [Case B: Raven and a TAK Server with Federation Hub](#case-b-raven-and-a-tak-server-with-federation-hub)
 - [What to share: why "Everything"](#what-to-share-why-everything)
+- [Users routing](#users-routing)
 - [Reading the page](#reading-the-page)
 - [Check connection: every check and its fix](#check-connection-every-check-and-its-fix)
 - [Troubleshooting](#troubleshooting)
@@ -54,9 +55,10 @@ Contents:
    other side must connect to that exact name. A different name for the
    same machine (another DNS name, the IP instead of the name, a typo)
    fails the certificate check, and the hub retries forever.
-4. **Your devices are in `Fed group`.** Raven only federates users who are
-   members of the `Fed group` group (Raven creates it). Add the users whose
-   devices should be seen by the other side on Raven's Groups page.
+4. **You know which users to share.** Since 2.5.27 Raven federates only
+   users you route to a partner, on the **Users routing** tab of the
+   Federation Hub page (see [Users routing](#users-routing)). The old
+   `Fed group` no longer federates.
 5. **You can reach the other admin** by email or phone. You swap one file
    each and agree who connects to whom.
 
@@ -147,8 +149,8 @@ if Raven 2 is the one that can reach Raven 1.
    9102. Click **Test reachability**. Both lines should be green: "Name
    found" and "Port 9102 is open". The reminder below tells you Raven 2's
    admin must choose **They connect to us**.
-7. **What to share:** leave both **What we send them** and **What we accept
-   from them** on **Everything**. Leave the switch "Let servers under their
+7. **What to share:** leave **What we accept from them** on
+   **Everything** (what we send them is set by Users routing). Leave the switch "Let servers under their
    certificate authority talk to each other" off. Click **Next**.
 8. **Review & connect:** read the list of changes. Click **Download
    instructions for the other admin** and send the zip to Raven 2's
@@ -159,7 +161,8 @@ if Raven 2 is the one that can reach Raven 1.
 
 6. **Who connects:** choose **They connect to us**, as agreed. Click
    **Next**.
-7. **What to share:** leave both on **Everything**. Click **Next**.
+7. **What to share:** leave **What we accept from them** on
+   **Everything**. Click **Next**.
 8. **Review & connect:** click **Connect**.
 
 After **Connect**, the guide re-runs the connection checks every 3
@@ -200,7 +203,8 @@ TAK Server without one.
      shown.
    - **We connect to them**: type their hub's address. **Port** is their
      hub's federation v2 port, usually 9102. Click **Test reachability**.
-6. **What to share:** leave **Everything** both ways.
+6. **What to share:** leave **What we accept from them** on
+   **Everything**.
 7. **Review & connect:** click **Download instructions for the other
    admin** and send the zip to their admin. Click **Connect**.
 
@@ -233,8 +237,10 @@ The **What to share** step has two boxes:
 
 **Everything** means the hub passes every group in that direction (on the
 hub this is an "all groups" rule). It does not mean everything on your
-server is sent. Raven only sends the traffic of `Fed group` members. Your
-Groups page decides what leaves this server.
+server is sent. Raven only sends the traffic of users routed to that
+partner, so the **Users routing** tab decides what leaves this server. On
+Raven 2.5.27 and later **What we send them** is shown read-only for that
+reason.
 
 Turning on **Only some groups** lets you limit a direction to listed
 groups (**Only the groups I list**, **Everything except the groups I
@@ -253,6 +259,24 @@ gets through. No error is shown; data just stops. So:
 
 If you set a filter where it cannot work, the guide shows a yellow
 warning and the check "Group filters will let data through" warns.
+
+## Users routing
+
+Users routing (Raven 2.5.27 and later) decides who shares with each
+partner, and it is the only way to share. Open **Federation Hub** >
+**Users routing**, tick local users on the left and click **Add selected**
+on a partner's card. Only the users routed to a partner send to it and
+receive what it sends; a partner with no routed users shares nothing
+either way. Routes are per user, so every TAK device a routed user signs
+in on is shared. Devices that aren't linked to a user, such as radios on
+the plain port, are never routed.
+
+**Upgrading from 2.5.26 or earlier:** federation stops until users are
+routed. The old `Fed group` is retired (deleted, or kept as an ordinary
+group named `Fed group (removed)` if a member would otherwise have no
+group), and its members are not routed automatically.
+
+![Users routing: local users on the left, one card per partner](images/federation/users-routing.jpg)
 
 ## Reading the page
 
@@ -304,11 +328,14 @@ The card also shows:
 - the direction: **We dial** *host:port* or **They dial us**;
 - "Not linked to a trusted certificate", if the hub can't tie it to a
   trusted CA (see below);
-- **We send** and **We accept**: **All groups**, *n* **allowed**, *n*
-  **blocked**, or **Nothing**. **Nothing** means the active policy has no
-  rule for that direction, so the hub blocks all of it. To fix it, click
-  **Edit**, go to **What to share**, and in the **Nothing flows this way**
-  box click **Choose Everything**, then **Save & apply**;
+- **We send**: *n* **routed users**, or **Nothing shared** when no users
+  are routed to the partner (nothing is shared either way until you add
+  users on the **Users routing** tab);
+- **We accept**: **All groups**, *n* **allowed**, *n* **blocked**, or
+  **Nothing**. **Nothing** means the active policy has no rule for that
+  direction, so the hub blocks all of it. To fix it, click **Edit**, go to
+  **What to share**, and in the **Nothing flows this way** box click
+  **Choose Everything**, then **Save & apply**;
 - **Interconnected**, if servers under the partner's CA may also talk to
   each other;
 - **Sent** and **Received** message counts;
@@ -384,14 +411,14 @@ applicable**. Click **Run again** after fixing something.
 |-------|-----------|-----|
 | **Their CA certificate is trusted** | "The hub no longer trusts this CA", or (warning) the connection isn't linked to a trusted CA. | "Remove this partner and connect it again with its CA file." For an unlinked connection: "Make sure the partner's CA is added under Advanced > Certificates". |
 | **Their CA is in the active policy** | "This partner is disabled, so the hub refuses its connections", or "The partner's certificate isn't in the active policy". Not applicable when we dial them. | Disabled: turn the partner's switch back on ("Enable the partner"). Missing from the policy: "Remove the partner and connect it again (its certificate is kept if still trusted)". (**Repair** is only for this hub's own certificate.) |
-| **We share data with them** | No rule sends our data to them (card shows **Nothing**). | **Edit** the partner, **What to share** > **Choose Everything** > **Save & apply**. If this hub's own certificate is missing, use **Repair**. |
+| **We share data with them** | No rule sends our data to them. | **Edit** the partner and **Save & apply** to write the rules again. If this hub's own certificate is missing, use **Repair**. Who is shared is set on **Users routing**. |
 | **We receive data from them** | No rule delivers their data to us. | Same as above. |
 | **Group filters will let data through** (warning) | A group filter is set on traffic from Raven. | Choose **Everything**, unless both sides use federated group mapping. See [why "Everything"](#what-to-share-why-everything). |
 | **Only one side connects** | We dial them and they also dial us; or this hub dials another hub while a hub this partner trusts also dials in. | Keep only one direction: on the card, **Stop connecting to them** or **Remove this outgoing connection**, or ask the other admin to remove theirs. |
 | **Their address resolves** | The name we dial cannot be found. Not applicable when they dial us. | Check the spelling. It must be the exact name in their server certificate. **Edit** > **Who connects** > **Their address**. |
 | **Their port is reachable** | The port does not answer from this server. | Ask the other admin to open the port in their firewall, and check the port number (usually 9102, on a Raven hub and on a TAK Federation Hub). Use their real address, not a loopback or link-local one. |
 | **Connected** | No live connection yet. | If we dial: wait a few seconds; the hub retries every 5 seconds. If they dial: send them the instructions (**More actions** > **Instructions for the other admin**) so they connect. |
-| **Data is flowing** (warning) | No messages yet. | Move a device on either side (it must be in `Fed group` on a Raven). A TAK Server partner needs its hub policy saved and activated, with rules both ways between your CA and their TAK Server. |
+| **Data is flowing** (warning) | No messages yet. | Move a device on either side (its user must be routed to the partner on a Raven). A TAK Server partner needs its hub policy saved and activated, with rules both ways between your CA and their TAK Server. |
 | **Their CA isn't about to expire** | Their CA has expired (fails) or expires within 30 days (warning). | Ask the other admin for their new CA, then connect them again with it. |
 
 ## Troubleshooting
@@ -411,7 +438,7 @@ applicable**. Click **Run again** after fixing something.
 | "The Federation Hub is down" or "Can't reach the Federation Hub". The page retries every 10 seconds. | The hub service is stopped or still starting. | Wait a minute, then **Try again now**. If it stays down: `sudo systemctl restart federation-hub`. If it keeps dying: `./install-fedhub.sh --repair-unit`. |
 | **This Raven's bridge** shows **Running, not connected** or a stopped service. "This Raven's own bridge is not connected to the hub". | `fedhub_bridge` is down, or the hub refuses it (own CA missing). | **Repair** if offered. Then `sudo systemctl restart fedhub_bridge`. If it still fails, `./install-fedhub.sh --check` says why; `./install-fedhub.sh` fixes it. |
 | **This Raven's bridge** shows **Turned off in settings**. | `RAVEN_FEDHUB_FEDERATE_ENABLE` is off. | Run `./install-fedhub.sh`, which turns it on, or set it in `config.yml` and restart Raven. |
-| Connected, but no data. | Their Federation Hub policy saved but not activated, or missing a rule between your CA and their TAK Server; a group filter on Raven traffic; or the user is not in `Fed group`. | Ask their hub admin to add the rules both ways and save AND activate. Set **What to share** to **Everything**. Add the user to `Fed group`. |
+| Connected, but no data. | Their Federation Hub policy saved but not activated, or missing a rule between your CA and their TAK Server; a group filter on Raven traffic; or the user is not routed to that partner. | Ask their hub admin to add the rules both ways and save AND activate. Set **What to share** to **Everything**. Route the user to the partner on **Users routing**. |
 | A card is labelled **TAK Server (direct link)**. | An older partner made when Raven could link straight to a TAK Server's federation port (usually 9001), without a hub. | It keeps working as it is. New direct links can't be made: to change it, the TAK Server must run TAK Federation Hub; then **Remove** the card and connect again as **TAK Server**. |
 
 ## Removing a partner

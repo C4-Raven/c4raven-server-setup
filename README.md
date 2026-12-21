@@ -30,12 +30,12 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/screenshots/dashboard.png" alt="Dashboard: server status tiles and message traffic" width="400">
+  <img src="docs/images/screenshots/dashboard.png" alt="Dashboard: EUDs online and an hour of CPU, memory, disk and network history" width="400">
   <img src="docs/images/screenshots/euds.png" alt="EUDs: connected TAK devices with platform, version and last event" width="400">
 </p>
 
 <p align="center">
-  <img src="docs/images/screenshots/users.png" alt="Users: roles, active and website access switches, last IP" width="400">
+  <img src="docs/images/screenshots/users.png" alt="Users: online dots, roles, active and website access switches, last IP" width="400">
   <img src="docs/images/screenshots/certificate-revocation.png" alt="Certificate revocation: a user's device certificates with Revoke buttons" width="400">
 </p>
 
@@ -45,7 +45,12 @@
 </p>
 
 <p align="center">
-  <sub>Dashboard · EUDs · Users · Certificate revocation · Federation Hub · Connect a server</sub>
+  <img src="docs/images/screenshots/network.png" alt="Network page: radio networks, a gateway relaying radios, phones and partner servers" width="400">
+  <img src="docs/images/screenshots/users-routing.png" alt="Federation Hub Users routing: local users and one card per partner" width="400">
+</p>
+
+<p align="center">
+  <sub>Dashboard · EUDs · Users · Certificate revocation · Federation Hub · Connect a server · Network · Users routing</sub>
 </p>
 
 ---
