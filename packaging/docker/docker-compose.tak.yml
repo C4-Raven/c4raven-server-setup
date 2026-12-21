@@ -43,7 +43,6 @@ x-raven: &raven
     RAVEN_TAK_ENROLLMENT_PORT: ${RAVEN_TAK_ENROLLMENT_PORT:-8446}
     RAVEN_TAK_API_PORT: ${RAVEN_TAK_API_PORT:-8443}
     RAVEN_MAP_ENABLE: ${RAVEN_MAP_ENABLE:-True}
-    RAVEN_ENABLE_MESHTASTIC: ${RAVEN_ENABLE_MESHTASTIC:-False}
     RAVEN_ADMIN_CREATE: ${RAVEN_ADMIN_CREATE:-true}
     SQLALCHEMY_DATABASE_URI: postgresql+psycopg://raven:${RAVEN_DB_PASSWORD:?}@raven-db:5432/raven
     RAVEN_RABBITMQ_USERNAME: guest
@@ -73,7 +72,6 @@ services:
       - "1936:1936"           # RTMPS (nginx)
       - "8189:8189/udp"       # WebRTC ICE
       - "8890:8890/udp"       # SRT
-      # - "8883:8883"         # MQTTS, with RAVEN_ENABLE_MESHTASTIC=True
     healthcheck:
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8081/api/health"]
       interval: 30s

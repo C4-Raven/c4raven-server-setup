@@ -123,7 +123,7 @@ Recommends:     nodejs >= 20.19
 Recommends:     npm
 %endif
 # semanage for the SELinux port labels: a hard Requires, because on an
-# enforcing box without it nginx cannot bind 8446/8322/1936/8883 and setup
+# enforcing box without it nginx cannot bind 8446/8322/1936 and setup
 # stops at the nginx restart. It is in BaseOS/AppStream everywhere.
 Requires:       policycoreutils-python-utils
 # firewalld for the port openings; guarded in the setup so the package still

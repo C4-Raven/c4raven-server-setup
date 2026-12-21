@@ -12,7 +12,6 @@
 #   RAVEN_DOMAIN                          this server's DNS name
 #   RAVEN_PUBLIC_HOST                     address for WebRTC video (first start only)
 #   RAVEN_MAP_ENABLE                      True or False
-#   RAVEN_ENABLE_MESHTASTIC               True or False
 #   RAVEN_ENABLE_TCP_STREAMING_PORT       True: unencrypted devices on 8088
 # Where it runs:
 #   RAVEN_ENGINE=docker|podman  RAVEN_IMAGE  RAVEN_CONTAINER  RAVEN_DATA_VOLUME
@@ -65,11 +64,11 @@ fi
 
 RAVEN_PUBLIC_HOST="${RAVEN_PUBLIC_HOST:-${RAVEN_DOMAIN:-$(hostname -I 2>/dev/null | awk '{print $1}')}}"
 export RAVEN_PUBLIC_HOST
-for k in RAVEN_PUBLIC_HOST RAVEN_DOMAIN RAVEN_MAP_ENABLE RAVEN_ENABLE_MESHTASTIC RAVEN_ENABLE_TCP_STREAMING_PORT; do
+for k in RAVEN_PUBLIC_HOST RAVEN_DOMAIN RAVEN_MAP_ENABLE RAVEN_ENABLE_TCP_STREAMING_PORT; do
   if [ -n "${!k:-}" ]; then extra+=(--env "$k=${!k}"); fi
 done
 # The ports install.sh opens in the firewall; 8088 only when asked for.
-for p in 80 443 8080 8443 8446 8089 8322 1936 8883 8554 1935 8189/udp 8890/udp; do
+for p in 80 443 8080 8443 8446 8089 8322 1936 8554 1935 8189/udp 8890/udp; do
   extra+=(--publish "${p%/*}:$p")
 done
 case "${RAVEN_ENABLE_TCP_STREAMING_PORT:-}" in [Tt]rue) extra+=(--publish 8088:8088) ;; esac

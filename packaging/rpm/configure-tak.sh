@@ -46,9 +46,9 @@ SERVER_CERT="$DATA_DIR/tak/web.pem"
 SERVER_KEY="$DATA_DIR/tak/web.key"
 
 # Raven's loopback ports that nginx (httpd_t) connects to: the API, mediamtx
-# HLS and WebRTC (http blocks), and RTSP, RTMP, MQTT behind the stream{}
+# HLS and WebRTC (http blocks), and RTSP and RTMP behind the stream{}
 # TLS listeners.
-BACKEND_PORTS="8081 8888 8889 8554 1935 1883"
+BACKEND_PORTS="8081 8888 8889 8554 1935"
 # mediamtx's public ports: RTSP, RTMP, RTSPS and RTMPS (nginx), WebRTC ICE, SRT.
 MTX_TCP_PORTS="8554 1935 8322 1936"
 MTX_UDP_PORTS="8189 8890"
@@ -83,7 +83,6 @@ load_answers() {
   RAVEN_TURNSTILE_SITE_KEY="${RAVEN_TURNSTILE_SITE_KEY:-}"
   RAVEN_TURNSTILE_SECRET_KEY="${RAVEN_TURNSTILE_SECRET_KEY:-}"
   RAVEN_MAP_ENABLE="${RAVEN_MAP_ENABLE:-true}"
-  RAVEN_ENABLE_MESHTASTIC="${RAVEN_ENABLE_MESHTASTIC:-false}"
   RAVEN_PYTHON="${RAVEN_PYTHON:-}"
   RAVEN_OPEN_FIREWALL="${RAVEN_OPEN_FIREWALL:-true}"
   RAVEN_SELINUX_FIXUP="${RAVEN_SELINUX_FIXUP:-true}"
@@ -228,14 +227,12 @@ pg_find() {
   fi
 }
 
-# firewalld openings: the UI port and mediamtx, 8883 only with Meshtastic,
-# 80 only with a domain (Let's Encrypt HTTP challenge). Nothing of TAK's.
+# firewalld openings: the UI port and mediamtx, 80 only with a domain (Let's Encrypt HTTP challenge). Nothing of TAK's.
 firewall_plan() {
   local ui="$1" p out
   out="$ui/tcp"
   for p in $MTX_TCP_PORTS; do out="$out $p/tcp"; done
   for p in $MTX_UDP_PORTS; do out="$out $p/udp"; done
-  is_true "$RAVEN_ENABLE_MESHTASTIC" && out="$out 8883/tcp"
   [ -n "$RAVEN_DOMAIN" ] && out="$out 80/tcp"
   echo "$out"
 }
@@ -245,7 +242,6 @@ selinux_http_ports() {
   local ui="$1" out=""
   [ "$ui" != 443 ] && out="$ui"
   out="$out 8322 1936"
-  is_true "$RAVEN_ENABLE_MESHTASTIC" && out="$out 8883"
   echo "${out# }"
 }
 
@@ -462,6 +458,8 @@ EOF
     echo "Opening firewall ports..."
     # shellcheck disable=SC2046
     firewall_apply $(firewall_plan "$ui_port")
+    # 8883/tcp (Meshtastic's MQTTS) was opened by releases before 2.5.29.
+    if declare -F firewall_close_retired >/dev/null; then firewall_close_retired 8883/tcp; fi
   fi
 
   if ! nginx -t >/dev/null 2>&1; then
@@ -639,8 +637,8 @@ apply_answers() {
   fi
   if is_true "$RAVEN_MAP_ENABLE"; then b=True; else b=False; fi
   ih_config_set "$conf" "RAVEN_MAP_ENABLE=$b"
-  if is_true "$RAVEN_ENABLE_MESHTASTIC"; then b=True; else b=False; fi
-  ih_config_set "$conf" "RAVEN_ENABLE_MESHTASTIC=$b"
+  # Meshtastic was removed in 2.5.29: an upgrade that had it on switches it off.
+  ih_meshtastic_off "$conf" || true
 }
 
 # raven-admin (made once, then kept), its TAK groups, and the passwords file
@@ -734,11 +732,8 @@ configure_nginx() {
     rm -f "$NGINX_SITES_DIR/raven_tak_http.conf"
   fi
   install -m 644 "$PKGDATA/nginx_configs/mediamtx" "$NGINX_STREAMS_DIR/mediamtx.conf"
-  if is_true "$RAVEN_ENABLE_MESHTASTIC"; then
-    install -m 644 "$PKGDATA/nginx_configs/rabbitmq" "$NGINX_STREAMS_DIR/rabbitmq.conf"
-  else
-    rm -f "$NGINX_STREAMS_DIR/rabbitmq.conf"
-  fi
+  # The MQTTS (8883) stream of a release before 2.5.29 (Meshtastic) goes.
+  rm -f "$NGINX_STREAMS_DIR/rabbitmq.conf"
   install -d -m 755 /var/www /var/www/html
   install -d -o "$APP_USER" -g "$APP_USER" -m 755 "$WEBROOT"
 }

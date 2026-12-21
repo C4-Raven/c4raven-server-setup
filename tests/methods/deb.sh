@@ -65,7 +65,6 @@ debconf-set-selections <<'EOF'
 c4raven-server c4raven-server/domain string
 c4raven-server c4raven-server/turnstile-enable boolean false
 c4raven-server c4raven-server/map-enable boolean true
-c4raven-server c4raven-server/meshtastic-enable boolean false
 c4raven-server c4raven-server/tcp-streaming-enable boolean false
 EOF
 

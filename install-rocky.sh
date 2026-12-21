@@ -36,7 +36,7 @@ UPDATER_REPO="${UPDATER_REPO:-https://github.com/C4-Raven/c4raven-updater.git}"
 TTY="${RAVEN_TTY:-/dev/tty}"
 # Answers the download's install.sh reads. sudo starts with a clean
 # environment, so these are passed across it by name (and RAVEN_FEDHUB_*).
-ANSWERS="RAVEN_DOMAIN RAVEN_CERTBOT_EMAIL RAVEN_MAP_ENABLE RAVEN_ENABLE_MESHTASTIC
+ANSWERS="RAVEN_DOMAIN RAVEN_CERTBOT_EMAIL RAVEN_MAP_ENABLE
          RAVEN_ENABLE_TCP_STREAMING_PORT RAVEN_TURNSTILE_ENABLE RAVEN_TURNSTILE_SITE_KEY
          RAVEN_TURNSTILE_SECRET_KEY RAVEN_OPEN_FIREWALL RAVEN_INSTALL_COUNT
          http_proxy https_proxy no_proxy HTTP_PROXY HTTPS_PROXY NO_PROXY"

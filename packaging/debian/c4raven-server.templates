@@ -35,14 +35,6 @@ Description: Enable the web map?
  outside servers: there is then no Map page and no tiles are fetched. You can
  change this later with RAVEN_MAP_ENABLE in config.yml.
 
-Template: c4raven-server/meshtastic-enable
-Type: boolean
-Default: false
-Description: Enable Meshtastic radio integration?
- This adds a Meshtastic admin page and links Meshtastic mesh radios to TAK
- through the server's MQTT broker. Leave it off if you don't use Meshtastic
- radios. You can change this later with RAVEN_ENABLE_MESHTASTIC in config.yml.
-
 Template: c4raven-server/tcp-streaming-enable
 Type: boolean
 Default: false

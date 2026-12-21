@@ -26,8 +26,8 @@ Which bundle? The name says which system it is for:
 noble = Ubuntu 24.04, questing = 25.10, resolute = 26.04,
 el9 = Rocky / Alma / RHEL 9.
 
-Settings (web map, Meshtastic radios, the unencrypted device port 8088,
-domain name, firewall, SELinux):
+Settings (web map, the unencrypted device port 8088, domain name,
+firewall, SELinux):
 
   sudo c4raven-setup --edit
 

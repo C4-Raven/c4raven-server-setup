@@ -31,7 +31,7 @@
 #                           terminal; never a TAK port. RAVEN_UI_PORT answers it.
 #   tak_check_raven_ports [own]
 #                           check the ports Raven itself listens on: a TAK port
-#                           is fatal, a busy 8081/5672/1883 too; busy video
+#                           is fatal, a busy 8081/5672 too; busy video
 #                           ports are a warning. "own": an existing Raven
 #                           install holds them, only TAK overlaps count.
 #   tak_cert_password       find and check TAK's CA / certificate passwords
@@ -98,10 +98,10 @@ TAK_HELPER_ENV="${TAK_HELPER_ENV:-/etc/raven-tak-helper/helper.env}"
 # federation, enrollment, federation v1/v2 and Federation Hub.
 TAK_DEFAULT_PORTS="8089 8443 8444 8446 9000 9001 9100 9101 9102"
 # What Raven listens on in TAK mode besides the web UI port. 8081 is the
-# backend (loopback), 5672/1883 RabbitMQ (loopback), 8883 MQTTS for
-# Meshtastic (nginx), the rest mediamtx (mediamtx.yml) and its TLS proxies.
-RAVEN_TAK_CORE_TCP="8081 5672 1883"
-RAVEN_TAK_MEDIA_TCP="8883 8554 8322 1935 1936 8888 8889 9996 9997"
+# backend (loopback), 5672 RabbitMQ (loopback), the rest mediamtx
+# (mediamtx.yml) and its TLS proxies.
+RAVEN_TAK_CORE_TCP="8081 5672"
+RAVEN_TAK_MEDIA_TCP="8554 8322 1935 1936 8888 8889 9996 9997"
 RAVEN_TAK_MEDIA_UDP="8000 8001 8189 8890"
 
 # ---------------------------------------------------------------------------
@@ -464,7 +464,7 @@ tak_check_raven_ports() {
   for p in $RAVEN_TAK_MEDIA_TCP; do tak_port_listening "$p" && busy="$busy $p/tcp"; done
   for p in $RAVEN_TAK_MEDIA_UDP; do tak_port_listening "$p" udp && busy="$busy $p/udp"; done
   if [ -n "$busy" ]; then
-    _tak_say "Warning: video/MQTT port(s) already in use:$busy. mediamtx (or Meshtastic's MQTTS) cannot serve those until they are freed."
+    _tak_say "Warning: video port(s) already in use:$busy. mediamtx cannot serve those until they are freed."
   fi
   return 0
 }
@@ -900,7 +900,7 @@ tak_selinux_fixup() {
   declare -F selinux_enforcing >/dev/null && selinux_enforcing || return 0
   _tak_priv setsebool -P httpd_can_network_connect 1 || true
   command -v semanage >/dev/null 2>&1 || return 0
-  for p in "$1" 8322 1936 8883; do
+  for p in "$1" 8322 1936; do
     _tak_priv semanage port -a -t http_port_t -p tcp "$p" 2>/dev/null \
       || _tak_priv semanage port -m -t http_port_t -p tcp "$p" 2>/dev/null \
       || true

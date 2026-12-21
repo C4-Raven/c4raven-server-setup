@@ -227,10 +227,10 @@ t_true "install.sh ends with a health check that verifies migrations" -- \
   bash -c "grep -q 'ih_heads_match' '$INS' && grep -q 'alembic_version' '$INS'"
 t_true "install.sh's REPO_RAW stays a single ^REPO_RAW= line (tests/methods/install-sh.sh rewrites it)" -- \
   bash -c "[ \$(grep -c '^REPO_RAW=' '$INS') -eq 1 ]"
-# Five: Turnstile, the public domain, the web map, Meshtastic and port 8088. Federation Hub's questions are
+# Four: Turnstile, the public domain, the web map and port 8088. Federation Hub's questions are
 # install-fedhub.sh's own, and the matrix skips that step (RAVEN_FEDHUB_SKIP=1).
 t_true "install.sh does not add [y/n] questions the matrix does not answer" -- \
-  bash -c "[ \$(grep -v '^[[:space:]]*#' '$INS' | grep -c 'ask_yn \"') -eq 5 ]"
+  bash -c "[ \$(grep -v '^[[:space:]]*#' '$INS' | grep -c 'ask_yn \"') -eq 4 ]"
 
 for f in "$INS" "$POST" "$CONFSH" "$REPO_DIR/update.sh"; do
   # A key in config.yml overrides the env var of the same name; the server
@@ -945,8 +945,8 @@ P8_BLOCK=$(sed -n '/^# Unencrypted device port 8088\/tcp$/,/^# Certificate autho
 P8_ASK=$(sed -n '/^ask_yn()/,/^}/p' "$INS" | sed "s#/dev/tty#$P8/tty#")
 t_has "$P8_BLOCK" 'ask_yn "Turn on the unencrypted device port 8088/tcp? Only some radios and gateways' \
   "install.sh asks the 8088 question"
-t_true "  ... right after the Meshtastic question" -- \
-  bash -c "[ \$(grep -n -m1 'ask_yn \"Turn on the unencrypted' '$INS' | cut -d: -f1) -gt \$(grep -n -m1 'ask_yn \"Enable Meshtastic' '$INS' | cut -d: -f1) ]"
+t_true "  ... right after the web map question" -- \
+  bash -c "[ \$(grep -n -m1 'ask_yn \"Turn on the unencrypted' '$INS' | cut -d: -f1) -gt \$(grep -n -m1 'ask_yn \"Enable the web map' '$INS' | cut -d: -f1) ]"
 # p8 [ENV=VALUE...]: run the block; prints config.yml's value and the
 # remembered answer.
 p8() {
@@ -989,8 +989,8 @@ t_has "$fw" '8089/tcp "${FW_PLAIN[@]}"' "  ... at the end of the firewall_open c
 TPL="$REPO_DIR/packaging/debian/c4raven-server.templates"
 t_true "templates: c4raven-server/tcp-streaming-enable is a boolean, default false" -- \
   bash -c "sed -n '/^Template: c4raven-server\/tcp-streaming-enable$/,/^\$/p' '$TPL' | tr '\n' ' ' | grep -q 'Type: boolean Default: false'"
-t_true "config asks it (db_input high) after Meshtastic" -- \
-  bash -c "[ \$(grep -n 'db_input high c4raven-server/tcp-streaming-enable' '$REPO_DIR/packaging/debian/c4raven-server.config' | cut -d: -f1) -gt \$(grep -n 'db_input high c4raven-server/meshtastic-enable' '$REPO_DIR/packaging/debian/c4raven-server.config' | cut -d: -f1) ]"
+t_true "config asks it (db_input high) after the web map" -- \
+  bash -c "[ \$(grep -n 'db_input high c4raven-server/tcp-streaming-enable' '$REPO_DIR/packaging/debian/c4raven-server.config' | cut -d: -f1) -gt \$(grep -n 'db_input high c4raven-server/map-enable' '$REPO_DIR/packaging/debian/c4raven-server.config' | cut -d: -f1) ]"
 t_true "  ... starting from config.yml until the question has been seen" -- \
   bash -c "grep -q 'db_fget c4raven-server/tcp-streaming-enable seen' '$REPO_DIR/packaging/debian/c4raven-server.config' && grep -q 'db_set c4raven-server/tcp-streaming-enable true' '$REPO_DIR/packaging/debian/c4raven-server.config'"
 t_true "postinst reads the answer into config.yml" -- \
@@ -1026,5 +1026,134 @@ fw=$(grep -B4 -A3 'firewall_open 80/tcp' "$CONFSH")
 t_has "$fw" 'if [ "$RAVEN_ENABLE_TCP_STREAMING_PORT" = true ]; then FW_PLAIN=(8088/tcp); fi' "configure.sh: 8088/tcp joins the firewall list only when on"
 t_has "$fw" '8189/udp 8890/udp "${FW_PLAIN[@]}"' "  ... in the firewall_open call"
 t_false "the updater's update.sh never sets it" -- grep -q RAVEN_ENABLE_TCP_STREAMING_PORT "$REPO_DIR/update.sh"
+
+# ===========================================================================
+echo "== Meshtastic removed (2.5.29)"
+# ===========================================================================
+for f in "$INS" "$POST" "$CONFSH" "$REPO_DIR/install-tak.sh" "$REPO_DIR/packaging/debian/c4raven-tak.postinst" \
+         "$REPO_DIR/packaging/rpm/configure-tak.sh" "$REPO_DIR/lib/rabbitmq.conf" "$REPO_DIR/packaging/docker/rabbitmq_enabled_plugins"; do
+  t_false "$(basename "$f") enables no rabbitmq_mqtt and no mqtt.* setting" -- \
+    bash -c "grep -v '^[[:space:]]*#' '$f' | grep -E 'plugins enable.*rabbitmq_mqtt|^[[:space:]]*mqtt\\.|rabbitmq_mqtt[],]'"
+done
+t_false "install.sh asks nothing about Meshtastic" -- grep -q 'ask_yn "Enable Meshtastic' "$INS"
+t_false "the .deb asks nothing about Meshtastic" -- grep -q meshtastic-enable "$REPO_DIR/packaging/debian/c4raven-server.config"
+t_false "no nginx MQTTS stream template is shipped" -- test -e "$REPO_DIR/nginx_configs/rabbitmq"
+for f in "$INS" "$POST" "$CONFSH" "$REPO_DIR/install-tak.sh" "$REPO_DIR/packaging/debian/c4raven-tak.postinst"; do
+  t_true "$(basename "$f") closes 8883/tcp only through firewall_close_retired" -- \
+    bash -c "grep -q 'firewall_close_retired 8883/tcp' '$f' && ! grep -v '^[[:space:]]*#' '$f' | grep -E 'firewall_open|PORTS=' | grep -v firewall_close_retired | grep -q 8883"
+done
+
+M=$TMP/mesh
+mkdir -p "$M/root/etc/rabbitmq" "$M/bin" "$M/sa" "$M/se"
+printf '#!/bin/sh\necho "$RABBITMQ_PLUGINS_DIR $*" >> "%s/plugins.log"\n[ ! -e "%s/fail" ]\n' "$M" "$M" > "$M/bin/rabbitmq-plugins"
+chmod +x "$M/bin/rabbitmq-plugins"
+mesh() { env PATH="$M/bin:$PATH" IH_ROOT="$M/root" bash -c '. "$1"; shift; "$@"' _ "$LIB" "$@"; }
+
+echo '[rabbitmq_mqtt,rabbitmq_auth_backend_http].' > "$M/root/etc/rabbitmq/enabled_plugins"
+: > "$M/plugins.log"
+t_true "ih_rabbitmq_drop_mqtt: an enabled rabbitmq_mqtt is switched off" -- mesh ih_rabbitmq_drop_mqtt /p/dir
+t_eq "$(cat "$M/plugins.log")" "/p/dir disable --offline rabbitmq_mqtt" "  ... offline, with the plugins dir"
+echo '[rabbitmq_auth_backend_http].' > "$M/root/etc/rabbitmq/enabled_plugins"
+: > "$M/plugins.log"
+t_true "  ... off already: nothing to do" -- mesh ih_rabbitmq_drop_mqtt /p/dir
+t_eq "$(cat "$M/plugins.log")" "" "  ... and rabbitmq-plugins is not run"
+rm -f "$M/root/etc/rabbitmq/enabled_plugins"
+t_true "  ... no enabled_plugins file: nothing to do" -- mesh ih_rabbitmq_drop_mqtt
+echo '[rabbitmq_mqtt].' > "$M/root/etc/rabbitmq/enabled_plugins"
+touch "$M/fail"
+t_false "  ... a failing rabbitmq-plugins is an error" -- mesh ih_rabbitmq_drop_mqtt
+rm -f "$M/fail"
+t_true "ih_rabbitmq_setup switches it off" -- \
+  bash -c "sed -n '/^ih_rabbitmq_setup() {/,/^}/p' '$LIB' | grep -q 'ih_rabbitmq_drop_mqtt \"\$dir\"'"
+
+printf 'A: 1\nRAVEN_ENABLE_MESHTASTIC: true\n' > "$M/config.yml"
+mesh ih_meshtastic_off "$M/config.yml" >/dev/null
+t_eq "$(python3 -c 'import sys, yaml; c = yaml.safe_load(open(sys.argv[1])); print(c["RAVEN_ENABLE_MESHTASTIC"], c["A"])' "$M/config.yml")" "False 1" \
+  "ih_meshtastic_off: on in config.yml -> off, the rest kept"
+printf 'A: 1\n' > "$M/config.yml"; cp "$M/config.yml" "$M/config.before"
+mesh ih_meshtastic_off "$M/config.yml" >/dev/null
+t_true "  ... no key: config.yml untouched (no key added)" -- cmp -s "$M/config.yml" "$M/config.before"
+t_true "  ... no config.yml: fine" -- mesh ih_meshtastic_off "$M/nothing.yml"
+
+printf 'server {\n    listen     8883 ssl;\n    proxy_pass 127.0.0.1:1883;\n}\n' > "$M/sa/rabbitmq"
+ln -s "$M/sa/rabbitmq" "$M/se/rabbitmq"
+echo 'server { listen 8322 ssl; proxy_pass 127.0.0.1:8554; }' > "$M/sa/mediamtx"
+mesh ih_nginx_drop_mqtt_stream "$M/sa" "$M/se" >/dev/null
+t_false "ih_nginx_drop_mqtt_stream: the MQTTS stream file is removed" -- test -e "$M/sa/rabbitmq"
+t_false "  ... and its link" -- test -L "$M/se/rabbitmq"
+t_true "  ... other streams stay" -- test -f "$M/sa/mediamtx"
+echo 'server { listen 9999; proxy_pass 10.0.0.5:1883; }' > "$M/sa/rabbitmq.conf"
+mesh ih_nginx_drop_mqtt_stream "$M/sa" >/dev/null
+t_true "  ... a file that is not Raven's (no 127.0.0.1:1883) stays" -- test -f "$M/sa/rabbitmq.conf"
+rm -f "$M/sa/rabbitmq.conf"
+ln -s "$M/sa/gone" "$M/se/rabbitmq"
+mesh ih_nginx_drop_mqtt_stream "$M/sa" "$M/se" >/dev/null
+t_false "  ... a dangling rabbitmq link is removed" -- test -L "$M/se/rabbitmq"
+t_true "  ... nothing there: fine" -- mesh ih_nginx_drop_mqtt_stream "$M/none" "$M/none2"
+
+
+# ih_meshtastic_retire: what setup's update.sh runs on an existing install.
+R2=$TMP/retire
+mkdir -p "$R2/bin"
+for c in rabbitmq-plugins nginx systemctl; do
+  printf '#!/bin/sh\necho "%s $*" >> "%s/calls.log"\n[ ! -e "%s/fail-%s" ]\n' "$c" "$R2" "$R2" "$c" > "$R2/bin/$c"
+done
+chmod +x "$R2/bin/"*
+retire_reset() {
+  rm -rf "$R2/root" "$R2"/fail-*; : > "$R2/calls.log"
+  mkdir -p "$R2/root/etc/rabbitmq" "$R2/root/etc/nginx/streams-available" "$R2/root/etc/nginx/streams-enabled"
+  echo '[rabbitmq_mqtt,rabbitmq_auth_backend_http].' > "$R2/root/etc/rabbitmq/enabled_plugins"
+  printf 'listeners.tcp.default = 127.0.0.1:5672\nmqtt.listeners.tcp.default = 127.0.0.1:1883\nauth_backends.2 = http\n' > "$R2/root/etc/rabbitmq/rabbitmq.conf"
+  printf 'server {\n    listen     8883 ssl;\n    proxy_pass 127.0.0.1:1883;\n}\n' > "$R2/root/etc/nginx/streams-available/rabbitmq"
+  ln -s "$R2/root/etc/nginx/streams-available/rabbitmq" "$R2/root/etc/nginx/streams-enabled/rabbitmq"
+  printf 'A: 1\nRAVEN_ENABLE_MESHTASTIC: true\n' > "$R2/config.yml"
+}
+retire() { env PATH="$R2/bin:$PATH" IH_ROOT="$R2/root" bash -c '. "$1"; ih_meshtastic_retire "$2"' _ "$LIB" "$R2/config.yml"; }
+
+retire_reset
+t_true "ih_meshtastic_retire on an install from before 2.5.29 succeeds" -- retire
+t_eq "$(python3 -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["RAVEN_ENABLE_MESHTASTIC"])' "$R2/config.yml")" "False" "  ... Meshtastic off in config.yml"
+t_hasnt "$(cat "$R2/root/etc/rabbitmq/rabbitmq.conf")" "mqtt." "  ... rabbitmq.conf has no mqtt.* line"
+t_has "$(cat "$R2/root/etc/rabbitmq/rabbitmq.conf")" "auth_backends.2 = http" "  ... and keeps the rest"
+t_true "  ... a copy of rabbitmq.conf is kept" -- bash -c "ls '$R2/root/etc/rabbitmq/' | grep -q '^rabbitmq.conf.bak-'"
+t_has "$(cat "$R2/calls.log")" "rabbitmq-plugins disable rabbitmq_mqtt" "  ... the plugin is switched off in the running broker"
+t_false "  ... the MQTTS stream is gone" -- test -e "$R2/root/etc/nginx/streams-available/rabbitmq"
+t_false "  ... and its link" -- test -L "$R2/root/etc/nginx/streams-enabled/rabbitmq"
+t_true "  ... a copy of it is kept under raven-backups" -- bash -c "ls '$R2/root/etc/nginx/raven-backups/'*/rabbitmq"
+t_has "$(cat "$R2/calls.log")" "nginx -t" "  ... nginx is tested"
+t_has "$(cat "$R2/calls.log")" "systemctl reload nginx" "  ... and reloaded"
+
+# Second run: everything is gone already, nothing is touched.
+echo '[rabbitmq_auth_backend_http].' > "$R2/root/etc/rabbitmq/enabled_plugins"
+: > "$R2/calls.log"
+cp "$R2/config.yml" "$R2/config.before"
+t_true "a second run succeeds" -- retire
+t_eq "$(cat "$R2/calls.log")" "" "  ... and runs nothing (no rabbitmq-plugins, no nginx)"
+t_true "  ... config.yml unchanged" -- cmp -s "$R2/config.yml" "$R2/config.before"
+
+# The broker is down: --offline instead.
+retire_reset
+cat > "$R2/bin/rabbitmq-plugins" << EOF
+#!/bin/sh
+echo "rabbitmq-plugins \$*" >> "$R2/calls.log"
+case " \$* " in *" --offline "*) exit 0 ;; *) exit 1 ;; esac
+EOF
+t_true "broker down: ih_meshtastic_retire still succeeds" -- retire
+t_has "$(cat "$R2/calls.log")" "rabbitmq-plugins disable --offline rabbitmq_mqtt" "  ... switching the plugin off --offline"
+# rabbitmq-plugins fails both ways: rabbitmq.conf is put back.
+retire_reset
+printf '#!/bin/sh\nexit 1\n' > "$R2/bin/rabbitmq-plugins"
+t_false "rabbitmq-plugins fails: ih_meshtastic_retire reports it" -- retire
+t_has "$(cat "$R2/root/etc/rabbitmq/rabbitmq.conf")" "mqtt.listeners.tcp.default = 127.0.0.1:1883" \
+  "  ... and rabbitmq.conf keeps its mqtt.* line (the plugin is still on)"
+printf '#!/bin/sh\necho "rabbitmq-plugins $*" >> "%s/calls.log"\nexit 0\n' "$R2" > "$R2/bin/rabbitmq-plugins"
+# nginx rejects the result: the stream is put back.
+retire_reset
+touch "$R2/fail-nginx"
+t_false "nginx -t fails: ih_meshtastic_retire reports it" -- retire
+t_true "  ... the MQTTS stream is put back" -- test -f "$R2/root/etc/nginx/streams-available/rabbitmq"
+t_true "  ... with its link" -- test -L "$R2/root/etc/nginx/streams-enabled/rabbitmq"
+t_hasnt "$(cat "$R2/calls.log")" "systemctl reload nginx" "  ... and nginx is not reloaded"
+t_true "setup's update.sh runs ih_meshtastic_retire" -- grep -q 'ih_meshtastic_retire "$APP_HOME/data/config.yml"' "$REPO_DIR/update.sh"
 
 t_summary

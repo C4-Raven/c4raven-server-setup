@@ -98,8 +98,8 @@ curl -fsSL https://raw.githubusercontent.com/C4-Raven/c4raven-server-setup/maste
 ```
 
 The installer asks a few questions (a domain name for a Let's Encrypt
-certificate, Cloudflare Turnstile, the web map, Meshtastic, the unencrypted
-device port 8088), then prints the address to log in at. The first administrator must set a new password at first login.
+certificate, Cloudflare Turnstile, the web map, the unencrypted device port
+8088), then prints the address to log in at. The first administrator must set a new password at first login.
 
 When a new server's install finishes, the installer downloads one small file
 from the latest release, so it shows in the download count at the top of this
@@ -151,7 +151,7 @@ Docker instead, see [Raven in containers](docs/containers.md).
 
 Already running a TAK.gov TAK Server (5.x)? Raven can install beside it on
 the same machine and add its web UI and extras (video, Remote Clear,
-Meshtastic, documents and more). TAK Server keeps its users, groups,
+documents and more). TAK Server keeps its users, groups,
 certificates and policy; Raven works through TAK's own interfaces, never
 restarts or reconfigures it, and uses none of its ports.
 

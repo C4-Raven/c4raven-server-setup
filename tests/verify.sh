@@ -311,7 +311,6 @@ want_port 8446 "nginx certificate enrollment"
 # stream module is not merely loaded but actually serving.
 want_port 8322 "nginx stream -> mediamtx RTSP over TLS"
 want_port 1936 "nginx stream -> mediamtx RTMP over TLS"
-want_port 8883 "nginx stream -> rabbitmq MQTT over TLS"
 # mediamtx's own listeners, behind those stream proxies.
 want_port 8554 "mediamtx RTSP"
 want_port 1935 "mediamtx RTMP"
@@ -320,12 +319,15 @@ want_port 8189 "mediamtx WebRTC ICE (udp)"
 want_port 8890 "mediamtx SRT (udp)"
 want_port 5432 "postgresql"
 want_port 5672 "rabbitmq AMQP"
-# The broker's clients are all on this host (remote MQTT comes in through
-# nginx on 8883), so AMQP and MQTT must not be reachable off-box.
-for p in 5672 1883; do
-  wild=$(ss -lntH 2>/dev/null | awk -v p=":$p" '$4 ~ p"$" && $4 !~ /^(127\.0\.0\.1|\[::1\]):/ {print $4}')
-  if [ -n "$wild" ]; then fail "rabbitmq port $p bound to loopback only" "listening on: $wild"
-  else pass "rabbitmq port $p bound to loopback only"; fi
+# The broker's clients are all on this host, so AMQP must not be reachable
+# off-box.
+wild=$(ss -lntH 2>/dev/null | awk '$4 ~ /:5672$/ && $4 !~ /^(127\.0\.0\.1|\[::1\]):/ {print $4}')
+if [ -n "$wild" ]; then fail "rabbitmq port 5672 bound to loopback only" "listening on: $wild"
+else pass "rabbitmq port 5672 bound to loopback only"; fi
+# Meshtastic is gone (2.5.29): no MQTT (1883) and no MQTTS (8883) at all.
+for p in 1883 8883; do
+  if ss -lntH 2>/dev/null | awk -v p=":$p" '$4 ~ p"$" {f = 1} END {exit !f}'; then fail "nothing listens on $p (MQTT is no longer part of Raven)"
+  else pass "nothing listens on $p (MQTT is no longer part of Raven)"; fi
 done
 # Deliberately not asserted open: mediamtx's HLS (8888), API (9997) and
 # playback (9996). They are enabled in mediamtx.yml but are not firewalled
@@ -378,16 +380,17 @@ for s in raven_http raven_https raven_certificate_enrollment; do
     else fail "nginx site $s is linked into sites-enabled"; fi
   fi
 done
-for s in rabbitmq mediamtx; do
-  f=$(nginx_stream_file "$s")
-  NGINX_CONFIGS+=("$f")
-  if [ -e "$f" ]; then pass "nginx stream $f exists"
-  else fail "nginx stream $f exists"; fi
-  if [ -n "${NGINX_STREAMS_ENABLED_DIR:-}" ]; then
-    if [ -e "$NGINX_STREAMS_ENABLED_DIR/$s" ]; then pass "nginx stream $s is linked into streams-enabled"
-    else fail "nginx stream $s is linked into streams-enabled"; fi
-  fi
-done
+f=$(nginx_stream_file mediamtx)
+NGINX_CONFIGS+=("$f")
+if [ -e "$f" ]; then pass "nginx stream $f exists"
+else fail "nginx stream $f exists"; fi
+if [ -n "${NGINX_STREAMS_ENABLED_DIR:-}" ]; then
+  if [ -e "$NGINX_STREAMS_ENABLED_DIR/mediamtx" ]; then pass "nginx stream mediamtx is linked into streams-enabled"
+  else fail "nginx stream mediamtx is linked into streams-enabled"; fi
+fi
+# Meshtastic's MQTTS stream (before 2.5.29) is gone.
+if [ -e "$(nginx_stream_file rabbitmq)" ]; then fail "no nginx MQTTS stream $(nginx_stream_file rabbitmq)"
+else pass "no nginx MQTTS stream $(nginx_stream_file rabbitmq)"; fi
 
 # This used to grep two hardcoded Debian paths, which on EL matched nothing
 # and so "passed" without reading a single file. Check the files we just

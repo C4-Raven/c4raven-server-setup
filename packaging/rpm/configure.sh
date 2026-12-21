@@ -73,7 +73,6 @@ RAVEN_TURNSTILE_ENABLE="${RAVEN_TURNSTILE_ENABLE:-false}"
 RAVEN_TURNSTILE_SITE_KEY="${RAVEN_TURNSTILE_SITE_KEY:-}"
 RAVEN_TURNSTILE_SECRET_KEY="${RAVEN_TURNSTILE_SECRET_KEY:-}"
 RAVEN_MAP_ENABLE="${RAVEN_MAP_ENABLE:-true}"
-RAVEN_ENABLE_MESHTASTIC="${RAVEN_ENABLE_MESHTASTIC:-false}"
 # Empty: a setup.conf from before 2.5.26 without the line; config.yml keeps
 # what it has (see below).
 RAVEN_ENABLE_TCP_STREAMING_PORT="${RAVEN_ENABLE_TCP_STREAMING_PORT:-}"
@@ -503,14 +502,8 @@ case "${RAVEN_MAP_ENABLE,,}" in
   *) set_config RAVEN_MAP_ENABLE false bool; echo "Web map off." ;;
 esac
 
-# ---------------------------------------------------------------------------
-# Meshtastic radio integration (from setup.conf / the environment): off by
-# default
-# ---------------------------------------------------------------------------
-case "${RAVEN_ENABLE_MESHTASTIC,,}" in
-  1|true|yes|on) set_config RAVEN_ENABLE_MESHTASTIC true bool; echo "Meshtastic radio integration on." ;;
-  *) set_config RAVEN_ENABLE_MESHTASTIC false bool; echo "Meshtastic radio integration off." ;;
-esac
+# Meshtastic was removed in 2.5.29: an upgrade that had it on switches it off.
+PYTHON_BIN="$RAVEN_PYTHON" ih_meshtastic_off "$DATA_DIR/config.yml" || true
 
 # ---------------------------------------------------------------------------
 # Unencrypted device port 8088/tcp (from setup.conf / the environment): off by
@@ -675,7 +668,7 @@ fi
 # The guard is anchored, unlike the `grep -q "stream {"` the .deb and install.sh
 # use. That substring matches a commented-out `#stream {` example and, worse,
 # the tail of `upstream foo {` -- either one makes us skip the append, our
-# stream.d/*.conf never gets included, and the RTSPS/RTMPS/MQTTS proxies are
+# stream.d/*.conf never gets included, and the RTSPS/RTMPS proxies are
 # simply absent with nothing logged. Anchoring on the start of a line is the
 # cheap fix; a real parse is overkill for a block nginx only allows at top
 # level anyway.
@@ -697,7 +690,7 @@ elif ! grep -qF "$NGINX_STREAMS_DIR/" "$NGINX_CONF"; then
   # so, because otherwise the stream proxies vanish silently.
   echo "WARNING: $NGINX_CONF already has a stream{} block that does not include" >&2
   echo "  $NGINX_STREAMS_DIR/*.conf. Add that include to it by hand, or the" >&2
-  echo "  RTSPS (8322), RTMPS (1936) and MQTTS (8883) proxies will not be served." >&2
+  echo "  RTSPS (8322) and RTMPS (1936) proxies will not be served." >&2
 fi
 
 # EL's stock nginx.conf carries a default_server for port 80 *inline*, serving
@@ -771,9 +764,9 @@ for f in raven_http raven_https raven_certificate_enrollment; do
     install -m 644 "$PKGDATA/nginx_configs/$f" "$dst"
   fi
 done
-for f in rabbitmq mediamtx; do
-  install -m 644 "$PKGDATA/nginx_configs/$f" "$NGINX_STREAMS_DIR/$f.conf"
-done
+install -m 644 "$PKGDATA/nginx_configs/mediamtx" "$NGINX_STREAMS_DIR/mediamtx.conf"
+# The MQTTS (8883) stream of a release before 2.5.29 (Meshtastic) goes.
+ih_nginx_drop_mqtt_stream "$NGINX_STREAMS_DIR"
 
 # Owned by the app user, not world-writable: any local account could otherwise
 # swap out the served JavaScript. /var/www does not exist on EL at all (nginx's
@@ -796,10 +789,10 @@ if [ "${RAVEN_SELINUX_FIXUP,,}" = "true" ] && command -v selinuxenabled >/dev/nu
 
   if command -v semanage >/dev/null 2>&1; then
     # Ports nginx binds that are not already http_port_t: 8446 (cert
-    # enrollment), and the three stream proxies 8322/1936/8883. 80, 443, 8443
+    # enrollment), and the two stream proxies 8322/1936. 80, 443, 8443
     # are http_port_t and 8080 is http_cache_port_t, both of which the targeted
     # httpd policy already permits name_bind on.
-    for p in 8446 8322 1936 8883; do
+    for p in 8446 8322 1936; do
       semanage port -a -t http_port_t -p tcp "$p" 2>/dev/null \
         || semanage port -m -t http_port_t -p tcp "$p" 2>/dev/null \
         || echo "  (could not label tcp/$p as http_port_t -- check 'semanage port -l | grep $p')"
@@ -836,7 +829,7 @@ if [ "${RAVEN_OPEN_FIREWALL,,}" = "true" ]; then
   echo "Opening firewall ports..."
   # nginx: web UI (80/443), the insecure Marti listener (8080), the
   # client-cert-verified Marti listener (8443), certificate enrollment (8446),
-  # and the three TLS stream proxies (RTSPS 8322, RTMPS 1936, MQTTS 8883).
+  # and the two TLS stream proxies (RTSPS 8322, RTMPS 1936).
   #
   # mediamtx's own plaintext ingest listeners and WebRTC/SRT media paths are in
   # here too. HLS (8888) and WebRTC HTTP (8889) stay closed: they are only ever
@@ -865,8 +858,10 @@ if [ "${RAVEN_OPEN_FIREWALL,,}" = "true" ]; then
   if [ "$RAVEN_ENABLE_TCP_STREAMING_PORT" = true ]; then FW_PLAIN=(8088/tcp); fi
   FW_ASKED_PORTS="${FW_PLAIN[*]}" \
   firewall_open 80/tcp 443/tcp 8080/tcp 8443/tcp 8446/tcp 8322/tcp 1936/tcp \
-                8883/tcp 8554/tcp 1935/tcp 8089/tcp \
+                8554/tcp 1935/tcp 8089/tcp \
                 8189/udp 8890/udp "${FW_PLAIN[@]}"
+  # 8883/tcp (Meshtastic's MQTTS) was opened by releases before 2.5.29.
+  if declare -F firewall_close_retired >/dev/null; then firewall_close_retired 8883/tcp; fi
 fi
 
 # Take the 8446 domain block (written below on a previous run) out of nginx's
@@ -1007,9 +1002,12 @@ echo "Configuring RabbitMQ..."
 mkdir -p /etc/rabbitmq
 # RabbitMQ will not start unless the short hostname resolves.
 ih_ensure_hostname_resolves || true
-# Plugins first: RabbitMQ refuses to start on mqtt.*/auth_http.* settings whose
-# plugins aren't enabled yet.
-rabbitmq-plugins enable --offline rabbitmq_mqtt rabbitmq_auth_backend_http
+# Plugin first: RabbitMQ refuses to start on auth_http.* settings whose plugin
+# isn't enabled yet.
+rabbitmq-plugins enable --offline rabbitmq_auth_backend_http
+# A release before 2.5.29 enabled rabbitmq_mqtt for Meshtastic: off, before the
+# rabbitmq.conf below (which no longer pins its listener) goes in.
+ih_rabbitmq_drop_mqtt
 install -m 644 "$PKGDATA/rabbitmq.conf" /etc/rabbitmq/rabbitmq.conf
 # RabbitMQ 4.x (EL always gets it from rabbitmq.com; newer Debian/Ubuntu ship
 # it too) refuses transient non-exclusive queues by default -- the ones

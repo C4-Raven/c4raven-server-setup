@@ -67,12 +67,13 @@ fetch "$REPO_RAW/lib/git_verified_blob.py" -o "$INSTALLER_DIR/git_verified_blob.
 # the whole surface before touching anything (as install.sh does).
 for _fn in detect_distro distro_supported pkg_refresh pkg_install pkg_install_optional \
            stack_packages stack_packages_optional setup_extra_repos pg_init node_install node_ok \
-           firewall_open firewall_record_start selinux_fixup selinux_label_like_opt selinux_fix_webroot selinux_fix_certs selinux_fix_logs \
+           firewall_open firewall_record_start firewall_close_retired selinux_fixup selinux_label_like_opt selinux_fix_webroot selinux_fix_certs selinux_fix_logs \
            nginx_site_file nginx_stream_file nginx_stream_include nginx_enable_site nginx_enable_stream \
            nginx_remove_site nginx_disable_default_site \
            ih_retry ih_require_systemd ih_clone_repo ih_remote_tip ih_verified_checkout_file ih_poetry_install ih_python_check ih_uri_password ih_uri_user ih_answers_set \
            ih_heads_match ih_heads_py ih_own_logs ih_print_recovery ih_ensure_db \
            ih_config_set ih_db_ensure_role ih_mediamtx_sha256 ih_mediamtx_fill ih_rabbitmq_setup \
+           ih_meshtastic_off ih_nginx_drop_mqtt_stream \
            tak_detect raven_detect_existing tak_pick_ui_port tak_check_raven_ports tak_is_tak_port \
            tak_port_listening tak_cert_password tak_make_raven_admin_cert tak_raven_admin_groups \
            tak_pg_detect tak_pg_hba_ensure tak_write_mode_config tak_render_unit tak_helper_install \
@@ -398,7 +399,7 @@ ih_config_set "$CONFIG" "SQLALCHEMY_DATABASE_URI=$DB_URI"
 echo "${GREEN}Database ready.${NC}"
 
 # ---------------------------------------------------------------------------
-# The usual Raven questions (as install.sh): Turnstile, domain, map, Meshtastic
+# The usual Raven questions (as install.sh): Turnstile, domain, map
 # ---------------------------------------------------------------------------
 TURNSTILE_ALREADY=$(sudo sed -n 's/^RAVEN_TURNSTILE_ENABLE: *//p' "$CONFIG" 2>/dev/null || true)
 if [ -z "${RAVEN_TURNSTILE_ENABLE+x}" ] && [ "$TURNSTILE_ALREADY" = true ]; then
@@ -439,18 +440,9 @@ case "$MAP_ENABLE" in true) ;; *) MAP_ENABLE=false ;; esac
 ih_config_set "$CONFIG" "RAVEN_MAP_ENABLE=$MAP_ENABLE"
 ih_answers_set "$ANSWERS_FILE" RAVEN_MAP_ENABLE "$MAP_ENABLE"
 
-MESHTASTIC_ENABLE=""
-if [ -z "${RAVEN_ENABLE_MESHTASTIC+x}" ] && has_answer RAVEN_ENABLE_MESHTASTIC; then
-  MESHTASTIC_ENABLE=$(answer RAVEN_ENABLE_MESHTASTIC)
-  echo "${GREEN}Meshtastic from the previous run: ${MESHTASTIC_ENABLE}. Set RAVEN_ENABLE_MESHTASTIC=true or false to change it.${NC}"
-elif ask_yn "Enable Meshtastic radio integration? This adds a Meshtastic admin page and links Meshtastic mesh radios to TAK through Raven's MQTT broker. Say n if you don't use Meshtastic radios." RAVEN_ENABLE_MESHTASTIC; then
-  MESHTASTIC_ENABLE=true
-else
-  MESHTASTIC_ENABLE=false
-fi
-case "$MESHTASTIC_ENABLE" in true) ;; *) MESHTASTIC_ENABLE=false ;; esac
-ih_config_set "$CONFIG" "RAVEN_ENABLE_MESHTASTIC=$MESHTASTIC_ENABLE"
-ih_answers_set "$ANSWERS_FILE" RAVEN_ENABLE_MESHTASTIC "$MESHTASTIC_ENABLE"
+# Meshtastic was removed in 2.5.29: a re-run over an install that had it on
+# switches it off.
+ih_meshtastic_off "$CONFIG"
 
 # ---------------------------------------------------------------------------
 # Web sign-in: TAK accounts and/or a Raven admin account
@@ -557,7 +549,7 @@ if [ ! -f /etc/nginx/proxy_params ]; then
   fetch "$REPO_RAW/packaging/rpm/proxy_params" -o "$INSTALLER_DIR/proxy_params"
   sudo install -m 644 "$INSTALLER_DIR/proxy_params" /etc/nginx/proxy_params
 fi
-for f in raven_tak_http raven_tak_https rabbitmq mediamtx; do
+for f in raven_tak_http raven_tak_https mediamtx; do
   fetch "$REPO_RAW/nginx_configs/$f" -o "$INSTALLER_DIR/nginx_$f"
   sed -i \
     -e "s~SERVER_CERT_FILE~$SERVER_CERT~g" \
@@ -574,10 +566,10 @@ if [ "$HTTP_REDIRECT" = 1 ]; then
 else
   nginx_remove_site raven_tak_http
 fi
-for f in rabbitmq mediamtx; do
-  sudo install -m 644 "$INSTALLER_DIR/nginx_$f" "$(nginx_stream_file "$f")"
-  nginx_enable_stream "$f"
-done
+sudo install -m 644 "$INSTALLER_DIR/nginx_mediamtx" "$(nginx_stream_file mediamtx)"
+nginx_enable_stream mediamtx
+# The MQTTS (8883) stream of a release before 2.5.29 (Meshtastic) goes.
+ih_nginx_drop_mqtt_stream "$NGINX_STREAMS_DIR" "${NGINX_STREAMS_ENABLED_DIR:-}"
 sudo install -d -o "$APP_USER" -g "$APP_USER" -m 755 "$WEBROOT"
 
 tak_selinux_fixup "$UI_PORT"
@@ -587,10 +579,12 @@ selinux_fix_certs "$DATA_DIR/ca"
 selinux_fix_logs "$DATA_DIR/logs"
 
 # Only Raven's own ports, and only when a firewall is already running:
-# the web UI, the http redirect, MQTTS (Meshtastic) and the video ports.
-FW_PORTS=("$UI_PORT/tcp" 8883/tcp 8322/tcp 1936/tcp 8554/tcp 1935/tcp 8189/udp 8890/udp)
+# the web UI, the http redirect and the video ports.
+FW_PORTS=("$UI_PORT/tcp" 8322/tcp 1936/tcp 8554/tcp 1935/tcp 8189/udp 8890/udp)
 [ "$HTTP_REDIRECT" = 1 ] && FW_PORTS+=(80/tcp)
 firewall_open "${FW_PORTS[@]}"
+# 8883/tcp (Meshtastic's MQTTS) was opened by releases before 2.5.29.
+firewall_close_retired 8883/tcp
 
 sudo systemctl enable nginx
 if ! NGINX_T=$(sudo nginx -t 2>&1); then

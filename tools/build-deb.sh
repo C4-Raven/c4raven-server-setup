@@ -253,9 +253,9 @@ subst() {
 }
 mkdir -p "$PKGDATA/nginx_configs"
 if [ "$PKG_NAME" = c4raven-tak ]; then
-  # Only the web UI site and the video/MQTT TLS front ends: TAK Server owns
+  # Only the web UI site and the video TLS front ends: TAK Server owns
   # 8443/8446/8089, so Raven's own CoT server sites are not shipped.
-  NGINX_FILES="raven_tak_https raven_tak_http mediamtx rabbitmq"
+  NGINX_FILES="raven_tak_https raven_tak_http mediamtx"
 else
   NGINX_FILES=$(cd "$HERE/nginx_configs" && ls)
 fi

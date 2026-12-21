@@ -5,7 +5,8 @@
 #
 # Pulls the latest backend + frontend, rebuilds the UI, and restarts every
 # Raven service. Safe to run any time -- it only pulls and reapplies, it
-# never touches config.yml, .raven-secrets.env, or data.
+# never touches config.yml (except to switch off Meshtastic, removed in
+# 2.5.29), .raven-secrets.env, or data.
 set -euo pipefail
 
 APP_USER="raven"
@@ -196,6 +197,23 @@ if [ "${#NGINX_FILES[@]}" -gt 0 ] \
     echo "${RED}nginx rejected the X-Ssl-Cert change; restoring the previous files.${NC}"
     for f in "${NGINX_FILES[@]}"; do sudo cp -a "$f.bak-$TS" "$f"; done
   fi
+fi
+
+# Meshtastic was removed in 2.5.29: an install from before then gets it
+# switched off (config.yml, RabbitMQ's MQTT plugin, the nginx MQTTS stream on
+# 8883 and its firewall rule). ih_meshtastic_retire in lib/installer.sh; each
+# step does nothing when its item is already gone.
+if curl -fsSL --retry 5 --retry-delay 3 "$REPO_RAW/lib/installer.sh" -o "$TMP/installer.sh" \
+   && curl -fsSL --retry 5 --retry-delay 3 "$REPO_RAW/lib/distro.sh" -o "$TMP/distro.sh" \
+   && grep -q '^ih_meshtastic_retire()' "$TMP/installer.sh" && grep -q '^firewall_close_retired()' "$TMP/distro.sh"; then
+  MESH_PY=python3
+  if sudo test -x "$APP_HOME/c4raven-server/.venv/bin/python"; then MESH_PY="$APP_HOME/c4raven-server/.venv/bin/python"; fi
+  # shellcheck source=/dev/null
+  ( . "$TMP/distro.sh"; detect_distro >/dev/null 2>&1 || true; . "$TMP/installer.sh"
+    PYTHON_BIN="$MESH_PY" ih_meshtastic_retire "$APP_HOME/data/config.yml" ) \
+    || echo "${YELLOW}Some of the Meshtastic clean-up did not work (above); c4raven-updater's update.sh repeats it.${NC}"
+else
+  echo "${YELLOW}Could not download lib/installer.sh and lib/distro.sh, so Meshtastic (removed in 2.5.29) was not switched off here.${NC}"
 fi
 
 # The services append stdout/stderr to raven.log; systemd (root) creates it

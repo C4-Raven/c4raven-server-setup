@@ -212,8 +212,6 @@ case "$1" in
 
     MAP_ENABLE=$(answer map-enable)
     [ "$MAP_ENABLE" = true ] || MAP_ENABLE=false
-    MESHTASTIC_ENABLE=$(answer meshtastic-enable)
-    [ "$MESHTASTIC_ENABLE" = true ] || MESHTASTIC_ENABLE=false
     TAK_LOGIN=$(answer tak-login)
     [ "$TAK_LOGIN" = true ] || TAK_LOGIN=false
     CREATE_ADMIN=$(answer create-admin)
@@ -223,8 +221,10 @@ case "$1" in
       CREATE_ADMIN=true
     fi
     DOMAIN=$(answer domain)
-    ih_config_set "$CONFIG" "RAVEN_MAP_ENABLE=$MAP_ENABLE" "RAVEN_ENABLE_MESHTASTIC=$MESHTASTIC_ENABLE"
-    echo "Web map: $MAP_ENABLE. Meshtastic: $MESHTASTIC_ENABLE. TAK account sign-in: $TAK_LOGIN."
+    ih_config_set "$CONFIG" "RAVEN_MAP_ENABLE=$MAP_ENABLE"
+    # Meshtastic was removed in 2.5.29: an upgrade that had it on switches it off.
+    ih_meshtastic_off "$CONFIG" || true
+    echo "Web map: $MAP_ENABLE. TAK account sign-in: $TAK_LOGIN."
 
     # -------------------------------------------------------------------
     # The web UI's and mediamtx's TLS certificate (no Raven CA in TAK mode)
@@ -330,23 +330,24 @@ case "$1" in
       rm -f /etc/nginx/sites-enabled/raven_tak_http /etc/nginx/sites-available/raven_tak_http
       echo "Port 80 is in use by another program: no http:// redirect and no Let's Encrypt."
     fi
-    for f in rabbitmq mediamtx; do
-      install -m 644 "$PKGDATA/nginx_configs/$f" "/etc/nginx/streams-available/$f"
-      ln -sf "/etc/nginx/streams-available/$f" "/etc/nginx/streams-enabled/$f"
-    done
+    install -m 644 "$PKGDATA/nginx_configs/mediamtx" /etc/nginx/streams-available/mediamtx
+    ln -sf /etc/nginx/streams-available/mediamtx /etc/nginx/streams-enabled/mediamtx
+    # The MQTTS (8883) stream of a release before 2.5.29 (Meshtastic) goes.
+    ih_nginx_drop_mqtt_stream /etc/nginx/streams-available /etc/nginx/streams-enabled
     install -d -o "$APP_USER" -g "$APP_USER" -m 755 "$WEBROOT"
 
     # Only Raven's own ports, only when a firewall is already running
     # (firewall_open never enables one); subshell: distro.sh's node_ok
     # would replace ours.
-    FW_PORTS=("$UI_PORT/tcp" 8883/tcp 8322/tcp 1936/tcp 8554/tcp 1935/tcp 8189/udp 8890/udp)
+    FW_PORTS=("$UI_PORT/tcp" 8322/tcp 1936/tcp 8554/tcp 1935/tcp 8189/udp 8890/udp)
     [ "$HTTP_REDIRECT" = 1 ] && FW_PORTS+=(80/tcp)
     OPEN_FW="${RAVEN_OPEN_FIREWALL:-true}"
     if [ "${OPEN_FW,,}" = true ] && [ -r "$PKGDATA/lib/distro.sh" ]; then
       # A first configure ($2 empty) opens every port; later ones never
       # reopen a port an admin closed.
       # shellcheck source=/dev/null
-      ( . "$PKGDATA/lib/distro.sh" && { [ -n "${2:-}" ] || firewall_record_start; } && firewall_open "${FW_PORTS[@]}" ) \
+      ( . "$PKGDATA/lib/distro.sh" && { [ -n "${2:-}" ] || firewall_record_start; } && firewall_open "${FW_PORTS[@]}" \
+          && firewall_close_retired 8883/tcp ) \
         || echo "warning: opening the firewall ports failed; open by hand: ${FW_PORTS[*]}" >&2
     fi
 

@@ -133,8 +133,10 @@ database() {
 # goes into it. Anything not given keeps its value.
 configure() {
   local k yml="$DATA/mediamtx/mediamtx.yml"
-  local pairs=("SQLALCHEMY_DATABASE_URI=$DB_URI")
-  for k in RAVEN_DOMAIN RAVEN_MAP_ENABLE RAVEN_ENABLE_MESHTASTIC RAVEN_ENABLE_TCP_STREAMING_PORT; do
+  # RAVEN_ENABLE_MESHTASTIC: off for a data volume from before 2.5.29, which
+  # dropped Meshtastic.
+  local pairs=("SQLALCHEMY_DATABASE_URI=$DB_URI" RAVEN_ENABLE_MESHTASTIC=False)
+  for k in RAVEN_DOMAIN RAVEN_MAP_ENABLE RAVEN_ENABLE_TCP_STREAMING_PORT; do
     [ -z "${!k:-}" ] || pairs+=("$k=${!k}")
   done
   cd "$DATA"
@@ -154,8 +156,8 @@ configure() {
 render_nginx() {
   local f out
   mkdir -p /etc/nginx/conf.d /etc/nginx/stream.d
-  for f in raven_http raven_https raven_certificate_enrollment mediamtx rabbitmq; do
-    case "$f" in mediamtx|rabbitmq) out=/etc/nginx/stream.d/$f.conf ;; *) out=/etc/nginx/conf.d/$f.conf ;; esac
+  for f in raven_http raven_https raven_certificate_enrollment mediamtx; do
+    case "$f" in mediamtx) out=/etc/nginx/stream.d/$f.conf ;; *) out=/etc/nginx/conf.d/$f.conf ;; esac
     sed -e "s~SERVER_CERT_FILE~$CERT~g" -e "s~SERVER_KEY_FILE~$KEY~g" \
         -e "s~CA_CERT_FILE~$DATA/ca/ca.pem~g" -e "s~CA_CRL_FILE~$DATA/ca/ca.crl~g" \
         "$SHARE/nginx_configs/$f" > "$out"

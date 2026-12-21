@@ -43,7 +43,7 @@ remember_answer RAVEN_UI_PORT 9443
 t_true "remember_answer writes the chosen UI port back" -- grep -qx 'RAVEN_UI_PORT=9443' "$CONF_FILE"
 t_eq "$(grep -c '^RAVEN_UI_PORT=' "$CONF_FILE")" 1 "remember_answer replaces, does not append"
 for k in RAVEN_UI_PORT RAVEN_ADMIN_CREATE RAVEN_TAK_LOGIN_ENABLE RAVEN_TAK_CA_PASSWORD RAVEN_TAK_CONVERT_EXISTING \
-         RAVEN_DOMAIN RAVEN_MAP_ENABLE RAVEN_ENABLE_MESHTASTIC RAVEN_TURNSTILE_ENABLE; do
+         RAVEN_DOMAIN RAVEN_MAP_ENABLE RAVEN_TURNSTILE_ENABLE; do
   t_true "setup-tak.conf asks $k" -- grep -q "^$k=" "$REPO_DIR/packaging/rpm/setup-tak.conf"
 done
 
@@ -68,7 +68,7 @@ rm -f "$IH_ROOT/etc/systemd/system/raven.service"
 # ===========================================================================
 echo "== ports, firewall, SELinux"
 # ===========================================================================
-RAVEN_ENABLE_MESHTASTIC=false RAVEN_DOMAIN=""
+RAVEN_DOMAIN=""
 plan=$(firewall_plan 9443)
 t_has " $plan " " 9443/tcp " "firewall opens the UI port"
 for p in 8089 8443 8444 8446 9000 9001 8081 5672; do
@@ -76,7 +76,8 @@ for p in 8089 8443 8444 8446 9000 9001 8081 5672; do
 done
 t_hasnt " $plan " " 80/tcp " "no port 80 without a domain"
 t_has " $(RAVEN_DOMAIN=x.example firewall_plan 443) " " 80/tcp " "port 80 with a domain"
-t_has " $(RAVEN_ENABLE_MESHTASTIC=true firewall_plan 443) " " 8883/tcp " "8883 only with Meshtastic"
+t_hasnt " $(firewall_plan 443) " " 8883/tcp " "8883 (Meshtastic, removed in 2.5.29) is never opened"
+t_false "setup-tak.conf no longer asks about Meshtastic" -- grep -q '^RAVEN_ENABLE_MESHTASTIC=' "$REPO_DIR/packaging/rpm/setup-tak.conf"
 t_eq "$(selinux_http_ports 443)" "8322 1936" "443 is already http_port_t"
 # firewall_apply keeps lib/distro.sh's record: the first run opens the ports,
 # later runs (every dnf upgrade) never reopen one an admin closed. A running
@@ -116,9 +117,9 @@ RAVEN_OPEN_FIREWALL=true
 fw_run 1 9443/tcp 8554/tcp
 t_has "$(cat "$WORK/fw.log")" "--add-port=9443/tcp" "first run: the UI port is opened"
 sed -i '/^9443\/tcp$/d' "$WORK/fw-ports"
-fw_run 0 9443/tcp 8554/tcp 8883/tcp
+fw_run 0 9443/tcp 8554/tcp 8322/tcp
 t_hasnt "$(cat "$WORK/fw.log")" "--add-port=9443/tcp" "an upgrade does not reopen a port the admin closed"
-t_has "$(cat "$WORK/fw.log")" "--add-port=8883/tcp" "  ... but opens a new one (Meshtastic switched on)"
+t_has "$(cat "$WORK/fw.log")" "--add-port=8322/tcp" "  ... but opens a new one"
 rm -f "$WORK/fw-record" "$WORK/fw-ports"
 fw_run 0 9443/tcp
 t_hasnt "$(cat "$WORK/fw.log")" "--add-port=" "an install from before the record: nothing is reopened"

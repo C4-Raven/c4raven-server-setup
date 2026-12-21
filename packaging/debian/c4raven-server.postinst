@@ -240,21 +240,9 @@ with open(path, 'w') as f:
 PYEOF"
     echo "Web map: $MAP_ENABLE"
 
-    # -------------------------------------------------------------------
-    # Meshtastic radio integration (from debconf): off by default
-    # -------------------------------------------------------------------
-    db_get c4raven-server/meshtastic-enable
-    MESHTASTIC_ENABLE="$RET"
-    run_as_app "python3 - '$MESHTASTIC_ENABLE' << 'PYEOF'
-import sys, yaml
-path = '$DATA_DIR/config.yml'
-with open(path) as f:
-    conf = yaml.safe_load(f)
-conf['RAVEN_ENABLE_MESHTASTIC'] = sys.argv[1] == 'true'
-with open(path, 'w') as f:
-    yaml.safe_dump(conf, f)
-PYEOF"
-    echo "Meshtastic radio integration: $MESHTASTIC_ENABLE"
+    # Meshtastic was removed in 2.5.29: an upgrade that had it on switches
+    # it off.
+    ih_meshtastic_off "$DATA_DIR/config.yml" || true
 
     # -------------------------------------------------------------------
     # Unencrypted device port 8088/tcp (from debconf): off by default.
@@ -393,9 +381,9 @@ stream {
         install -m 644 "$PKGDATA/nginx_configs/$f" "$dst"
       fi
     done
-    for f in rabbitmq mediamtx; do
-      install -m 644 "$PKGDATA/nginx_configs/$f" "/etc/nginx/streams-available/$f"
-    done
+    install -m 644 "$PKGDATA/nginx_configs/mediamtx" /etc/nginx/streams-available/mediamtx
+    # The MQTTS (8883) stream of a release before 2.5.29 (Meshtastic) goes.
+    ih_nginx_drop_mqtt_stream /etc/nginx/streams-available /etc/nginx/streams-enabled
 
     # Site files left alone above (certbot-modified) still need the
     # X-Ssl-Cert fix: blocks that do not verify client certificates must not
@@ -429,7 +417,6 @@ stream {
     ln -sf /etc/nginx/sites-available/raven_http /etc/nginx/sites-enabled/raven_http
     ln -sf /etc/nginx/sites-available/raven_https /etc/nginx/sites-enabled/raven_https
     ln -sf /etc/nginx/sites-available/raven_certificate_enrollment /etc/nginx/sites-enabled/raven_certificate_enrollment
-    ln -sf /etc/nginx/streams-available/rabbitmq /etc/nginx/streams-enabled/rabbitmq
     ln -sf /etc/nginx/streams-available/mediamtx /etc/nginx/streams-enabled/mediamtx
 
     # Owned by the app user, not world-writable: any local account could
@@ -461,8 +448,7 @@ stream {
     # -------------------------------------------------------------------
     # nginx: web UI (80/443), the insecure Marti listener (8080), the
     # client-cert-verified Marti listener (8443), certificate enrollment
-    # (8446), and the TLS stream proxies (RTSPS 8322, RTMPS 1936, MQTTS
-    # 8883). Then mediamtx's own plaintext ingest and media paths (RTSP
+    # (8446), and the TLS stream proxies (RTSPS 8322, RTMPS 1936). Then mediamtx's own plaintext ingest and media paths (RTSP
     # 8554, RTMP 1935, WebRTC ICE 8189/udp, SRT 8890/udp) -- its HLS
     # (8888) and WebRTC HTTP (8889) stay shut, nginx only reaches those on
     # 127.0.0.1. Finally the EUD port: eud_handler_ssl binds 8089/tcp
@@ -473,7 +459,7 @@ stream {
     # it is left as it is (never closed: an admin's own rule stays).
     # FW_ASKED_PORTS: see firewall_select in lib/distro.sh. 8087/udp is
     # never opened.
-    RAVEN_PORTS=(80/tcp 443/tcp 8080/tcp 8443/tcp 8446/tcp 8322/tcp 1936/tcp 8883/tcp
+    RAVEN_PORTS=(80/tcp 443/tcp 8080/tcp 8443/tcp 8446/tcp 8322/tcp 1936/tcp
                  8554/tcp 1935/tcp 8189/udp 8890/udp
                  8089/tcp)
     FW_ASKED_PORTS=""
@@ -491,7 +477,7 @@ stream {
       # opens every port; later ones never reopen a port an admin closed.
       # shellcheck source=/dev/null
       if ! ( . "$PKGDATA/lib/distro.sh" && { [ -n "${2:-}" ] || firewall_record_start; } \
-             && firewall_open "${RAVEN_PORTS[@]}" ); then
+             && firewall_open "${RAVEN_PORTS[@]}" && firewall_close_retired 8883/tcp ); then
         echo "warning: opening the firewall ports failed. If this host runs ufw or" >&2
         echo "         firewalld, run: for p in ${RAVEN_PORTS[*]}; do sudo ufw allow \$p; done" >&2
       fi
@@ -619,10 +605,10 @@ stream {
     echo "Configuring RabbitMQ..."
     # RabbitMQ will not start unless the short hostname resolves.
     ih_ensure_hostname_resolves || true
-    # Plugins first: RabbitMQ refuses to start on mqtt.*/auth_http.* settings
-    # whose plugins aren't enabled yet.
-    # Find the directory holding the broker's bundled plugins (rabbitmq_mqtt and
-    # rabbitmq_auth_backend_http ship with rabbitmq-server) and hand it to
+    # Plugin first: RabbitMQ refuses to start on auth_http.* settings whose
+    # plugin isn't enabled yet.
+    # Find the directory holding the broker's bundled plugins
+    # (rabbitmq_auth_backend_http ships with rabbitmq-server) and hand it to
     # rabbitmq-plugins explicitly as RABBITMQ_PLUGINS_DIR, which wins over
     # anything in rabbitmq-env.conf. Earlier installers pinned PLUGINS_DIR there
     # to rabbitmq_server-<ver>/plugins with <ver> taken from rabbitmqadmin, which
@@ -642,7 +628,7 @@ stream {
       v=$(rabbit_pkg_version); v=${v#*:}; v=${v%%-*}; v=${v%%~*}
       for d in "/usr/lib/rabbitmq/lib/rabbitmq_server-$v/plugins" \
                $(ls -d /usr/lib/rabbitmq/lib/rabbitmq_server-*/plugins 2>/dev/null | sort -rV); do
-        if compgen -G "$d/rabbitmq_mqtt-*" >/dev/null && compgen -G "$d/rabbitmq_auth_backend_http-*" >/dev/null; then
+        if compgen -G "$d/rabbitmq_auth_backend_http-*" >/dev/null; then
           printf '%s' "$d"; return 0
         fi
       done
@@ -689,11 +675,17 @@ stream {
     RABBIT_PLUGINS_DIR=$(rabbit_plugins_dir)
     if [ -z "$RABBIT_PLUGINS_DIR" ]; then
       rabbit_diagnostics
-      echo "RabbitMQ's plugin files are missing: no /usr/lib/rabbitmq/lib/rabbitmq_server-*/plugins holds rabbitmq_mqtt. Reinstall it (sudo apt-get install --reinstall rabbitmq-server, or dnf reinstall rabbitmq-server) and re-run." >&2; exit 1
+      echo "RabbitMQ's plugin files are missing: no /usr/lib/rabbitmq/lib/rabbitmq_server-*/plugins holds rabbitmq_auth_backend_http. Reinstall it (sudo apt-get install --reinstall rabbitmq-server, or dnf reinstall rabbitmq-server) and re-run." >&2; exit 1
     fi
-    if ! env RABBITMQ_PLUGINS_DIR="$RABBIT_PLUGINS_DIR" rabbitmq-plugins enable --offline rabbitmq_mqtt rabbitmq_auth_backend_http; then
+    if ! env RABBITMQ_PLUGINS_DIR="$RABBIT_PLUGINS_DIR" rabbitmq-plugins enable --offline rabbitmq_auth_backend_http; then
       rabbit_diagnostics
-      echo "rabbitmq-plugins could not enable rabbitmq_mqtt / rabbitmq_auth_backend_http (output and diagnostics above)." >&2; exit 1
+      echo "rabbitmq-plugins could not enable rabbitmq_auth_backend_http (output and diagnostics above)." >&2; exit 1
+    fi
+    # A release before 2.5.29 enabled rabbitmq_mqtt for Meshtastic: off,
+    # before the rabbitmq.conf below (which no longer pins its listener).
+    if ! ih_rabbitmq_drop_mqtt "$RABBIT_PLUGINS_DIR"; then
+      rabbit_diagnostics
+      echo "Could not switch off RabbitMQ's MQTT plugin (above)." >&2; exit 1
     fi
     install -m 644 "$PKGDATA/rabbitmq.conf" /etc/rabbitmq/rabbitmq.conf
     # RabbitMQ 4.x (EL always gets it from rabbitmq.com; newer Debian/Ubuntu ship

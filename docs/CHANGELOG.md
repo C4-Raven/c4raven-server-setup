@@ -5,6 +5,36 @@ repo, plus the [c4raven-server](https://github.com/C4-Raven/c4raven-server)
 backend and [c4raven-ui](https://github.com/C4-Raven/c4raven-ui) frontend
 they deploy.
 
+## 2.5.29 (21 December 2026)
+
+### Removed: Meshtastic
+
+- **New installs no longer set up Meshtastic.** The installer, the `.deb`,
+  the `.rpm`, the TAK Server mode installers and the containers no longer ask
+  about it, enable RabbitMQ's MQTT plugin or open port 8883.
+- **Existing servers have it turned off on update.** c4raven-updater (and a
+  re-run of the installer or a package upgrade) sets
+  `RAVEN_ENABLE_MESHTASTIC` to false, turns off the `rabbitmq_mqtt` plugin
+  and its listener, removes the nginx MQTTS proxy on 8883, and closes 8883 in
+  the firewall if Raven opened it there.
+
+### Changed in the server
+
+- **Users page:** a dot shows who is online, and users from a Federation Hub
+  partner get a "Federated from" badge naming the partner.
+- **Dashboard redesign:** the resource charts have axes, and the server keeps
+  the last hour of history, so leaving the page no longer leaves a gap.
+- **TAKX video** gets the full `rtsp://` address, which fixes "Protocol not
+  found".
+
+### Security
+
+- **nginx no longer logs `/oauth` query strings,** which held TAKX and
+  CloudTAK passwords.
+- **The video TLS proxies (8322 and 1936) can no longer publish without a
+  password.** nginx now connects to MediaMTX from 127.0.0.2, so streams sent
+  through them are not taken for Raven's own local publishers.
+
 ## 2.5.28 (13 December 2026)
 
 ### Added in the server: the Network tab

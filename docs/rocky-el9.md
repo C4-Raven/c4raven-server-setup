@@ -229,7 +229,7 @@ out of the box and four separate things bite:
    and 8443 are `http_port_t`, and 8080 is `http_cache_port_t` — the
    stock targeted policy lets `httpd_t` bind all four, so none of them
    need relabelling. 8446 and the TLS media proxies (8322 rtsps, 1936
-   rtmps, 8883 mqtts) are *not* labelled for httpd, and nginx fails to
+   rtmps) are *not* labelled for httpd, and nginx fails to
    start on them until `semanage port` says otherwise. (Relabelling a
    port the base policy already owns, such as 8080, simply fails and is
    ignored — harmless, but it is not what makes nginx work.)
@@ -263,7 +263,7 @@ firewalld is running and default-deny for everything but ssh, so with
 `RAVEN_OPEN_FIREWALL=false` the server installs successfully and is
 unreachable from anywhere but localhost. What the setup opens:
 
-- tcp 80, 443, 8080, 8443, 8446, 8322, 1936, 8883
+- tcp 80, 443, 8080, 8443, 8446, 8322, 1936
 - tcp 8554 (rtsp), 1935 (rtmp)
 - udp 8189 (WebRTC ICE), 8890 (SRT)
 - tcp 8088 (unencrypted devices), only with
@@ -339,7 +339,7 @@ sudo ./install.sh
 
 It asks nothing. Log in at `https://<this machine's IP>` as `Admin` with the
 password `password`, which you must change straight away. Settings (domain name,
-web map, Meshtastic, the unencrypted device port 8088, firewall, SELinux) are
+web map, the unencrypted device port 8088, firewall, SELinux) are
 changed with `sudo c4raven-setup --edit`.
 
 **Updating** needs no internet either. Copy the newer `.tar` to the server and run

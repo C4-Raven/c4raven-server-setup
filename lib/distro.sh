@@ -523,6 +523,52 @@ firewall_open() {
   return 0
 }
 
+# firewall_close_retired PORT... -- close ports an earlier release opened for
+# something Raven no longer runs (8883/tcp: Meshtastic's MQTTS, gone in
+# 2.5.29). Only a port in the record (firewall_record_file) is closed, so a
+# rule an admin added for something of their own stays; it is then dropped
+# from the record. With no record nothing is touched. No-op without a running
+# firewall.
+firewall_close_retired() {
+  local f rec p left shut st
+  f=$(firewall_record_file)
+  _sudo test -f "$f" || return 0
+  rec=$(_sudo cat "$f" 2>/dev/null) || return 0
+  for p in "$@"; do
+    case $'\n'"$rec"$'\n' in *$'\n'"$p"$'\n'*) ;; *) continue ;; esac
+    shut=0
+    if command -v firewall-cmd >/dev/null 2>&1 && systemctl is-active --quiet firewalld 2>/dev/null; then
+      if ! _fw_firewalld_open "$p"; then
+        shut=1
+      elif _sudo firewall-cmd --permanent --remove-port="$p" >/dev/null; then
+        _sudo firewall-cmd --reload >/dev/null || true
+        echo "  firewall: closed $p (no longer used by Raven)"
+        shut=1
+      fi
+    elif command -v ufw >/dev/null 2>&1; then
+      st=$(_sudo ufw status 2>/dev/null) || st=""
+      case "$st" in
+        "Status: active"*)
+          _FW_UFW_STATUS=$st
+          if ! _fw_ufw_open "$p"; then
+            shut=1
+          elif _sudo ufw delete allow "$p" >/dev/null; then
+            echo "  firewall: closed $p (no longer used by Raven)"
+            shut=1
+          fi
+          ;;
+      esac
+    fi
+    # Off the record only once it is shut, so a firewall that is down now
+    # is still dealt with by a later run.
+    [ "$shut" = 1 ] || continue
+    left=$(printf '%s\n' "$rec" | grep -vxF -- "$p" || true)
+    printf '%s' "${left:+$left$'\n'}" | _sudo sh -c 'cat > "$1"' sh "$f" || true
+    rec=$left
+  done
+  return 0
+}
+
 # ---------------------------------------------------------------------------
 # SELinux
 #
@@ -533,8 +579,8 @@ firewall_open() {
 #      127.0.0.1:8081 / :8888 / :8889 and every stream proxy returns 502 while
 #      the backend itself tests perfectly healthy on localhost.
 #   2. nginx may only bind ports labelled http_port_t. 80/443/8443 already are;
-#      8080, 8446 and the TLS media proxies (8322 rtsps, 1936 rtmps,
-#      8883 mqtts) are not.
+#      8080, 8446 and the TLS media proxies (8322 rtsps, 1936 rtmps) are
+#      not.
 #   3. Files only get the right label if something sets it. A webroot created
 #      under /var/www inherits var_t from its parent at creation time rather
 #      than the httpd_sys_content_t the policy maps it to, so nginx 403s every
@@ -556,7 +602,7 @@ selinux_fixup() {
 
   if command -v semanage >/dev/null 2>&1; then
     local p
-    for p in 8080 8443 8446 8322 1936 8883; do
+    for p in 8080 8443 8446 8322 1936; do
       _sudo semanage port -a -t http_port_t -p tcp "$p" 2>/dev/null \
         || _sudo semanage port -m -t http_port_t -p tcp "$p" 2>/dev/null \
         || true

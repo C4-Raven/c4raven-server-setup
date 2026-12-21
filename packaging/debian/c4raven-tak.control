@@ -35,7 +35,7 @@ Depends: debconf (>= 0.5),
  rsync
 Description: C4 Raven web UI and extras on top of TAK Server
  Installs the C4 Raven web UI and Raven's extra functions (video streaming,
- Remote Clear, Meshtastic, supporting documents, TAK.gov link, security
+ Remote Clear, supporting documents, TAK.gov link, security
  audit) beside an existing TAK.gov TAK Server on the same machine. TAK
  Server is not modified: its users, groups, certificates, policy, missions
  and data packages stay TAK's, and Raven works through TAK's own

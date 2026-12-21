@@ -68,7 +68,7 @@ stage_tak() {
         "$1" > "$2"
     chmod 644 "$2"
   }
-  for f in raven_tak_https raven_tak_http mediamtx rabbitmq; do
+  for f in raven_tak_https raven_tak_http mediamtx; do
     subst_tak "$REPO/nginx_configs/$f" "$pkgdata/nginx_configs/$f"
   done
   subst_tak "$REPO/mediamtx.yml" "$pkgdata/mediamtx.yml"

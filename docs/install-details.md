@@ -264,7 +264,6 @@ never asked; set one to empty to answer "no":
 | --- | --- |
 | `RAVEN_TURNSTILE_ENABLE` | Turnstile on (`true`/`yes`/`1`) or off (anything else) |
 | `RAVEN_MAP_ENABLE` | Web map on (`true`) or off (`false`). Off: no Map page and browsers fetch no tiles from public map servers (OpenStreetMap, Google, Esri, CARTO). Asked by `install.sh`, the `.deb` asks through debconf, `rpm` reads it from `setup.conf` |
-| `RAVEN_ENABLE_MESHTASTIC` | Meshtastic radio integration on (`true`) or off (`false`, the default). On: a Meshtastic admin page, and Meshtastic mesh radios are linked to TAK through the server's MQTT broker. Asked by `install.sh`, the `.deb` asks through debconf, `rpm` reads it from `setup.conf` |
 | `RAVEN_ENABLE_TCP_STREAMING_PORT` | The unencrypted device port 8088/tcp on (`true`) or off (`false`, the default). On: devices send CoT over plain TCP on 8088, and 8088/tcp is opened in a running firewall. It has no encryption and no authentication (anything that can reach it can send to every map), so only for some radios and gateways that can't use certificates. Off leaves any firewall rule for 8088 alone. A server already set to `true` in `config.yml` keeps it. Asked by `install.sh`, the `.deb` asks through debconf, `rpm` reads it from `setup.conf` |
 | `RAVEN_TURNSTILE_SITE_KEY`, `RAVEN_TURNSTILE_SECRET_KEY` | the Turnstile keys (asked for if Turnstile is on and they are unset) |
 | `RAVEN_DOMAIN` | the public domain; empty for none |
@@ -429,8 +428,7 @@ network.
 The `-p` list covers the web UI (80/443), VPN onboarding (8080), the
 EUD port (8089 SSL), the Marti API (8443) and
 enrollment (8446). For video add 8322 (RTSPS), 1936 (RTMPS), 8554 (RTSP),
-1935 (RTMP), 8189/udp (WebRTC) and 8890/udp (SRT), and 8883 for MQTTS:
-the same list `install.sh` opens in the firewall. Data lives in the
+1935 (RTMP), 8189/udp (WebRTC) and 8890/udp (SRT): the same list `install.sh` opens in the firewall. Data lives in the
 container, so `docker rm` deletes it: back it up (c4raven-updater's
 `update.sh` writes a backup on each run) or keep the container.
 

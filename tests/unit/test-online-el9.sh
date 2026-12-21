@@ -72,7 +72,7 @@ t_has "$out" "Nothing on this machine was changed" "a refusal says nothing was c
 echo "== answers"
 cp "$REPO_DIR/packaging/rpm/setup.conf" "$W/setup.conf"; chmod 600 "$W/setup.conf"
 in_installer RAVEN_DOMAIN=tak.example.org RAVEN_MAP_ENABLE=false "RAVEN_TURNSTILE_SECRET_KEY=a'b \$c" -- save_answers
-t_eq "$(. "$W/setup.conf"; echo "$RAVEN_DOMAIN|$RAVEN_MAP_ENABLE|$RAVEN_ENABLE_MESHTASTIC|$RAVEN_TURNSTILE_SECRET_KEY")" \
+t_eq "$(. "$W/setup.conf"; echo "$RAVEN_DOMAIN|$RAVEN_MAP_ENABLE|$RAVEN_ENABLE_TCP_STREAMING_PORT|$RAVEN_TURNSTILE_SECRET_KEY")" \
      "tak.example.org|false|false|a'b \$c" "given answers are saved, the others keep their value"
 t_eq "$(grep -c '^#' "$W/setup.conf")" "$(grep -c '^#' "$REPO_DIR/packaging/rpm/setup.conf")" "the comments stay"
 t_eq "$(stat -c %a "$W/setup.conf")" "600" "the file stays private"
@@ -81,9 +81,9 @@ t_eq "$(. "$W/setup.conf"; echo "$RAVEN_DOMAIN")" "tak.example.org" "a re-run wi
 t_eq "$(in_installer -- 'domain_ok tak.example.org && domain_ok "" && ! domain_ok 10.0.0.1 && ! domain_ok "a b.c" && ! domain_ok localhost && echo right')" \
      "right" "domain names are checked"
 
-printf 'nonsense spaces\ntak.example.org\n\ny\n\nn\n' > "$W/tty"
-out=$(in_installer -- 'exec 8< <(cat "$0/tty"); TTY=/dev/fd/8; ask_questions >/dev/null 2>&1; echo "$RAVEN_DOMAIN|$RAVEN_MAP_ENABLE|$RAVEN_ENABLE_MESHTASTIC|$RAVEN_ENABLE_TCP_STREAMING_PORT|$RAVEN_TURNSTILE_ENABLE"')
-t_eq "$out" "tak.example.org|true|true|false|false" "questions: a wrong domain is asked again, Enter takes the default"
+printf 'nonsense spaces\ntak.example.org\n\n\nn\n' > "$W/tty"
+out=$(in_installer -- 'exec 8< <(cat "$0/tty"); TTY=/dev/fd/8; ask_questions >/dev/null 2>&1; echo "$RAVEN_DOMAIN|$RAVEN_MAP_ENABLE|$RAVEN_ENABLE_TCP_STREAMING_PORT|$RAVEN_TURNSTILE_ENABLE"')
+t_eq "$out" "tak.example.org|true|false|false" "questions: a wrong domain is asked again, Enter takes the default"
 
 # A terminal that goes away mid-question (here: input that ends) must stop it.
 out=$(printf 'tak.example.org\n' > "$W/tty"

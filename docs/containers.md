@@ -58,7 +58,6 @@ An image file saved by Podman loads in Docker and the other way round.
 | 8443 | Marti API (client certificate) |
 | 8446 | Certificate enrollment |
 | 8080 | Onboarding over a VPN |
-| 8883 | Meshtastic (MQTTS) |
 | 8554, 8322, 1935, 1936 | Video: RTSP, RTSPS, RTMP, RTMPS |
 | 8189/udp, 8890/udp | Video: WebRTC, SRT |
 | 8088 | Unencrypted devices; only with `RAVEN_ENABLE_TCP_STREAMING_PORT=True` |

@@ -102,6 +102,7 @@ for a in "$@"; do
   case "$a" in
     --query-port=*) grep -qxF "${a#--query-port=}" "$SANDBOX/fw-ports" 2>/dev/null; exit $? ;;
     --add-port=*) echo "${a#--add-port=}" >> "$SANDBOX/fw-ports" ;;
+    --remove-port=*) grep -vxF "${a#--remove-port=}" "$SANDBOX/fw-ports" > "$SANDBOX/fw-ports.new"; mv "$SANDBOX/fw-ports.new" "$SANDBOX/fw-ports" ;;
   esac
 done
 exit 0
@@ -113,6 +114,7 @@ case "${1:-}" in
   status) echo "Status: active"; echo; echo "To                         Action      From"
           sed 's/$/                    ALLOW       Anywhere/' "$SANDBOX/fw-ports" 2>/dev/null; exit 0 ;;
   allow) echo "$2" >> "$SANDBOX/fw-ports" ;;
+  delete) grep -vxF "$3" "$SANDBOX/fw-ports" > "$SANDBOX/fw-ports.new"; mv "$SANDBOX/fw-ports.new" "$SANDBOX/fw-ports" ;;
 esac
 exit 0
 EOF
@@ -240,10 +242,10 @@ t_eq "$(probe ubuntu-24.04 x86_64 'nginx_site_file raven_https')" \
      "/etc/nginx/sites-available/raven_https" "debian: site file path, no suffix"
 t_eq "$(probe rocky-9 x86_64 'nginx_site_file raven_https')" \
      "/etc/nginx/conf.d/raven_https.conf" "rhel: site file lands in conf.d WITH .conf"
-t_eq "$(probe ubuntu-24.04 x86_64 'nginx_stream_file rabbitmq')" \
-     "/etc/nginx/streams-available/rabbitmq" "debian: stream file path"
-t_eq "$(probe rocky-9 x86_64 'nginx_stream_file rabbitmq')" \
-     "/etc/nginx/stream.d/rabbitmq.conf" "rhel: stream file path"
+t_eq "$(probe ubuntu-24.04 x86_64 'nginx_stream_file mediamtx')" \
+     "/etc/nginx/streams-available/mediamtx" "debian: stream file path"
+t_eq "$(probe rocky-9 x86_64 'nginx_stream_file mediamtx')" \
+     "/etc/nginx/stream.d/mediamtx.conf" "rhel: stream file path"
 t_eq "$(probe ubuntu-24.04 x86_64 'nginx_stream_include')" \
      "/etc/nginx/streams-enabled/*" "debian: stream include globs the enabled dir"
 t_eq "$(probe rocky-9 x86_64 'nginx_stream_include')" \
@@ -715,6 +717,45 @@ probe ubuntu-24.04 x86_64 'firewall_open 443/tcp' >/dev/null 2>&1
 t_hasnt "$(sandbox_log)" "ufw delete" "ufw: 8088 turned off deletes no rule"
 unset PROBE_PATH
 
+# firewall_close_retired: 8883/tcp (Meshtastic's MQTTS, gone in 2.5.29) is
+# closed only when the record says Raven opened it.
+PROBE_PATH=firewalld:mutate
+fw_reset
+printf '443/tcp\n8883/tcp\n' > "$SANDBOX/fw-ports"
+printf '443/tcp\n8883/tcp\n' > "$RAVEN_FIREWALL_RECORD"
+out=$(probe rocky-9 x86_64 'firewall_close_retired 8883/tcp' 2>&1)
+t_has "$(sandbox_log)" "firewall-cmd --permanent --remove-port=8883/tcp" "firewalld: a retired port Raven opened is closed"
+t_has "$out" "closed 8883/tcp" "  ... and it says so"
+t_eq "$(cat "$RAVEN_FIREWALL_RECORD")" "443/tcp" "  ... and it leaves the record"
+t_true "  ... the other ports stay open" -- grep -qx 443/tcp "$SANDBOX/fw-ports"
+sandbox_log_reset
+probe rocky-9 x86_64 'firewall_close_retired 8883/tcp' >/dev/null 2>&1
+t_hasnt "$(sandbox_log)" "--remove-port" "  ... a second run does nothing"
+fw_reset
+echo 8883/tcp > "$SANDBOX/fw-ports"
+echo 443/tcp > "$RAVEN_FIREWALL_RECORD"
+probe rocky-9 x86_64 'firewall_close_retired 8883/tcp' >/dev/null 2>&1
+t_hasnt "$(sandbox_log)" "--remove-port" "firewalld: an 8883 rule Raven did not record (an admin's) stays"
+fw_reset
+echo 8883/tcp > "$SANDBOX/fw-ports"
+probe rocky-9 x86_64 'firewall_close_retired 8883/tcp' >/dev/null 2>&1
+t_hasnt "$(sandbox_log)" "--remove-port" "firewalld, no record: nothing is closed"
+unset PROBE_PATH
+PROBE_PATH=ufw-on:mutate
+fw_reset
+printf '443/tcp\n8883/tcp\n' > "$SANDBOX/fw-ports"
+printf '443/tcp\n8883/tcp\n' > "$RAVEN_FIREWALL_RECORD"
+probe ubuntu-24.04 x86_64 'firewall_close_retired 8883/tcp' >/dev/null 2>&1
+t_has "$(sandbox_log)" "ufw delete allow 8883/tcp" "ufw: a retired port Raven opened is deleted"
+t_eq "$(cat "$RAVEN_FIREWALL_RECORD")" "443/tcp" "  ... and leaves the record"
+unset PROBE_PATH
+PROBE_PATH=mutate
+fw_reset
+echo 8883/tcp > "$RAVEN_FIREWALL_RECORD"
+probe ubuntu-24.04 x86_64 'firewall_close_retired 8883/tcp' >/dev/null 2>&1
+t_eq "$(cat "$RAVEN_FIREWALL_RECORD")" "8883/tcp" "no firewall running: the port stays in the record for a later run"
+unset PROBE_PATH
+
 # packaging/rpm/configure.sh has its own firewall_open (it also writes the rules with
 # firewall-offline-cmd when firewalld is not started yet); it keeps the same
 # record through distro.sh's helpers.
@@ -788,15 +829,15 @@ t_has "$log" "setsebool -P httpd_can_network_connect 1" \
       "selinux_fixup lets nginx proxy to the backend (without it every proxy_pass 502s)"
 # The ports that genuinely need labelling, and the only ones worth asserting:
 # nginx cannot name_bind them under the stock targeted policy otherwise.
-# packaging/rpm/configure.sh labels exactly these four and explains why the other two
+# packaging/rpm/configure.sh labels exactly these three and explains why the other two
 # in lib/distro.sh's list are not needed -- 8080 is already http_cache_port_t
 # and 8443 is already http_port_t, so `semanage port -a` against them fails
 # and is swallowed by `|| true`.
 #
-# So assert the four that must be there, and do NOT assert the two no-ops:
+# So assert the three that must be there, and do NOT assert the two no-ops:
 # pinning them would turn a harmless redundancy into a requirement and make
 # removing it look like a regression.
-SELINUX_REQUIRED_PORTS="8446 8322 1936 8883"
+SELINUX_REQUIRED_PORTS="8446 8322 1936"
 for p in $SELINUX_REQUIRED_PORTS; do
   t_has "$log" "semanage port -a -t http_port_t -p tcp $p" \
         "selinux_fixup labels port $p http_port_t (nginx cannot bind it otherwise)"
@@ -807,7 +848,7 @@ done
 # by selinux_fixup, or a Rocky install done through the shim is missing it.
 if [ -f "$REPO_DIR/packaging/rpm/configure.sh" ]; then
   rpm_ports=$(sed -n 's/^ *for p in \(\([0-9]\+ *\)\+\); do$/\1/p' "$REPO_DIR/packaging/rpm/configure.sh" \
-              | tr ' ' '\n' | grep -E '^(8446|8322|1936|8883|8080|8443)$' | sort -u | tr '\n' ' ')
+              | tr ' ' '\n' | grep -E '^(8446|8322|1936|8080|8443)$' | sort -u | tr '\n' ' ')
   if [ -z "$rpm_ports" ]; then
     t_no "packaging/rpm/configure.sh's semanage port list could be read" \
          "the loop's shape changed -- re-point this drift guard at it"

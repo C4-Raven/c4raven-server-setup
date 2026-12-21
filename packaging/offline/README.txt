@@ -32,7 +32,7 @@ Leave the domain name blank on an offline network: a Let's Encrypt
 certificate needs the internet, so the server uses its own certificate
 authority instead. Answer "no" to Cloudflare Turnstile for the same reason.
 The web map loads its tiles from public servers, so offline it shows no
-base map. Meshtastic is only for Meshtastic radios. The unencrypted device
+base map. The unencrypted device
 port 8088/tcp is only for some radios and gateways that can't use
 certificates: anything that can reach it can send to every map, so answer
 "no" unless you need it. Nothing in the install uses the network.

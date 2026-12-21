@@ -11,12 +11,11 @@
 #     raven-admin.pem, the decrypted raven-admin.key and tak-ca.pem into
 #     RAVEN_DATA_DIR/tak (owner uid 990, the image's raven user)
 #   * asks the same questions as install-tak.sh: web UI port (443 if free,
-#     else 9443), the first Raven admin account, TAK logins, web map,
-#     Meshtastic
+#     else 9443), the first Raven admin account, TAK logins, web map
 #   * writes packaging/docker/.env (0600) for docker compose
 #
 # Unattended: RAVEN_NONINTERACTIVE=1 plus RAVEN_UI_PORT, RAVEN_ADMIN_CREATE,
-# RAVEN_TAK_LOGIN_ENABLE, RAVEN_MAP_ENABLE, RAVEN_ENABLE_MESHTASTIC,
+# RAVEN_TAK_LOGIN_ENABLE, RAVEN_MAP_ENABLE,
 # RAVEN_DOMAIN, RAVEN_DATA_DIR, RAVEN_TAK_CA_PASSWORD, RAVEN_TAK_CERT_PASSWORD,
 # RAVEN_TAK_ADMIN_NAME, RAVEN_TAK_FEED_GROUPS. Safe to re-run: the
 # certificate, the database password and earlier answers are kept.
@@ -38,7 +37,7 @@ command -v docker >/dev/null 2>&1 || command -v podman >/dev/null 2>&1 \
 # Earlier answers (.env) count as defaults; the environment beats them.
 env_get() { [ -f "$ENV_FILE" ] && sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1 || true; }
 for k in RAVEN_UI_PORT RAVEN_ADMIN_CREATE RAVEN_TAK_LOGIN_ENABLE RAVEN_MAP_ENABLE \
-         RAVEN_ENABLE_MESHTASTIC RAVEN_DOMAIN RAVEN_DATA_DIR RAVEN_DB_PASSWORD; do
+         RAVEN_DOMAIN RAVEN_DATA_DIR RAVEN_DB_PASSWORD; do
   if [ -z "${!k:-}" ]; then
     v=$(env_get "$k")
     [ -n "$v" ] && printf -v "$k" '%s' "$v"
@@ -93,8 +92,6 @@ if [ -n "${RAVEN_TAK_LOGIN_ENABLE:-}" ]; then RAVEN_TAK_LOGIN_ENABLE=$(as_bool "
 else RAVEN_TAK_LOGIN_ENABLE=$(yes_no "Let TAK accounts sign in to the web UI (TAK admins become Raven admins)?" y); fi
 if [ -n "${RAVEN_MAP_ENABLE:-}" ]; then RAVEN_MAP_ENABLE=$(as_bool "$RAVEN_MAP_ENABLE")
 else RAVEN_MAP_ENABLE=$(yes_no "Enable the web map (tiles from public servers)?" y); fi
-if [ -n "${RAVEN_ENABLE_MESHTASTIC:-}" ]; then RAVEN_ENABLE_MESHTASTIC=$(as_bool "$RAVEN_ENABLE_MESHTASTIC")
-else RAVEN_ENABLE_MESHTASTIC=$(yes_no "Enable Meshtastic (MQTTS on 8883)?" n); fi
 RAVEN_DOMAIN=${RAVEN_DOMAIN:-}
 RAVEN_DATA_DIR=${RAVEN_DATA_DIR:-$HERE/raven-data}
 host_ip=$(hostname -I 2>/dev/null | awk '{print $1}')
@@ -127,7 +124,6 @@ tmp=$(mktemp)
   echo "RAVEN_ADMIN_CREATE=$RAVEN_ADMIN_CREATE"
   echo "RAVEN_TAK_LOGIN_ENABLE=$RAVEN_TAK_LOGIN_ENABLE"
   echo "RAVEN_MAP_ENABLE=$RAVEN_MAP_ENABLE"
-  echo "RAVEN_ENABLE_MESHTASTIC=$RAVEN_ENABLE_MESHTASTIC"
   echo "RAVEN_TAK_STREAMING_PORT=$(tak_core_port streaming 8089)"
   echo "RAVEN_TAK_ENROLLMENT_PORT=$(tak_core_port enroll 8446)"
   echo "RAVEN_TAK_API_PORT=$(tak_core_port api 8443)"

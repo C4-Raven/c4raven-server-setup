@@ -71,7 +71,7 @@ RUN set -eu; \
 # --- runtime, common to both images --------------------------------------------
 FROM ${PYTHON_IMAGE} AS runtime
 ARG RAVEN_UID=990
-# nginx (+stream) for the web UI and the RTSPS/RTMPS/MQTTS listeners; ffmpeg
+# nginx (+stream) for the web UI and the RTSPS/RTMPS listeners; ffmpeg
 # for Raven's web copies of video streams.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \

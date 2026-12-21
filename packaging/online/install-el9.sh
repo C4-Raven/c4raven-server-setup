@@ -8,7 +8,6 @@
 #   RAVEN_DOMAIN             public domain name, empty for none
 #   RAVEN_CERTBOT_EMAIL      address for Let's Encrypt (admin@RAVEN_DOMAIN)
 #   RAVEN_MAP_ENABLE         true (default) or false
-#   RAVEN_ENABLE_MESHTASTIC  true or false (default)
 #   RAVEN_ENABLE_TCP_STREAMING_PORT  true or false (default): the unencrypted
 #                            device port 8088/tcp, opened in the firewall too
 #   RAVEN_TURNSTILE_ENABLE, RAVEN_TURNSTILE_SITE_KEY, RAVEN_TURNSTILE_SECRET_KEY
@@ -32,7 +31,7 @@ UPDATER_DIR="${RAVEN_UPDATER_DIR:-/usr/local/lib/c4raven-updater}"
 UPDATER_CMD="${RAVEN_UPDATER_CMD:-/usr/local/sbin/c4raven-update}"
 # install-fedhub.sh remembers "never ask again" here (RAVEN_FEDHUB_DECLINED=1).
 FEDHUB_ANSWERS="${RAVEN_FEDHUB_ANSWERS:-/opt/raven/.install-answers}"
-ANSWERS="RAVEN_DOMAIN RAVEN_CERTBOT_EMAIL RAVEN_MAP_ENABLE RAVEN_ENABLE_MESHTASTIC
+ANSWERS="RAVEN_DOMAIN RAVEN_CERTBOT_EMAIL RAVEN_MAP_ENABLE
          RAVEN_ENABLE_TCP_STREAMING_PORT
          RAVEN_TURNSTILE_ENABLE RAVEN_TURNSTILE_SITE_KEY RAVEN_TURNSTILE_SECRET_KEY
          RAVEN_OPEN_FIREWALL"
@@ -163,7 +162,6 @@ ask_questions() {
     export RAVEN_DOMAIN
   fi
   ask_yn RAVEN_MAP_ENABLE "Enable the web map? Browsers load its tiles from public servers." y
-  ask_yn RAVEN_ENABLE_MESHTASTIC "Enable Meshtastic radio support?" n
   ask_yn RAVEN_ENABLE_TCP_STREAMING_PORT "Turn on the unencrypted device port 8088/tcp? Only some radios and gateways that can't use certificates need it. Anything that can reach it can send to every map, so say n unless you need it." n
   ask_yn RAVEN_TURNSTILE_ENABLE "Add Cloudflare Turnstile (a human check) to the login page? You need its keys." n
   if [ "$RAVEN_TURNSTILE_ENABLE" = true ]; then

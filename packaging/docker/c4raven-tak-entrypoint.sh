@@ -8,8 +8,7 @@
 #   cot-parser Raven's CoT parser (RabbitMQ -> database)
 #   tak-feed   raven-tak-feed: TLS client of TAK's 8089 with raven-admin
 #   mediamtx   video streaming
-#   nginx      the web UI on RAVEN_UI_PORT, RTSPS 8322 / RTMPS 1936 (and
-#              MQTTS 8883 with Meshtastic)
+#   nginx      the web UI on RAVEN_UI_PORT, RTSPS 8322 / RTMPS 1936
 #   helper     raven-tak-helper: TAK's makeCert.sh / revokeCert.sh on the
 #              mounted tak/certs, socket /run/raven-tak-helper/helper.sock
 #
@@ -52,7 +51,7 @@ config_sync() {
     "RAVEN_TAK_HELPER_SOCKET=/run/raven-tak-helper/helper.sock"
     "RAVEN_UI_PORT=$UI_PORT"
     "RAVEN_MAP_ENABLE=${RAVEN_MAP_ENABLE:-True}"
-    "RAVEN_ENABLE_MESHTASTIC=${RAVEN_ENABLE_MESHTASTIC:-False}"
+    RAVEN_ENABLE_MESHTASTIC=False   # removed in 2.5.29; off for older data
     RAVEN_FEDHUB_ENABLE=False
   )
   # IH_ROOT: the lib runs its commands directly instead of through sudo.
@@ -105,9 +104,6 @@ render_nginx() {
   fill "$SHARE/nginx_configs/raven_tak_https" /etc/nginx/conf.d/raven_tak_https.conf
   fill "$SHARE/nginx_configs/mediamtx" /etc/nginx/stream.d/mediamtx.conf
   rm -f /etc/nginx/stream.d/rabbitmq.conf
-  case "${RAVEN_ENABLE_MESHTASTIC:-False}" in
-    1|true|True|yes|on) fill "$SHARE/nginx_configs/rabbitmq" /etc/nginx/stream.d/rabbitmq.conf ;;
-  esac
 }
 
 role="${1:-web}"

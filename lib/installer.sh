@@ -38,6 +38,13 @@
 #   ih_mediamtx_fill  fill mediamtx.yml's placeholders
 #   ih_rabbitmq_setup plugins + rabbitmq.conf, as install.sh does
 #
+# Meshtastic was removed in 2.5.29; these undo what earlier installs set up:
+#
+#   ih_rabbitmq_drop_mqtt  switch off the rabbitmq_mqtt plugin
+#   ih_meshtastic_off      RAVEN_ENABLE_MESHTASTIC false in config.yml
+#   ih_nginx_drop_mqtt_stream  remove the old MQTTS (8883) nginx stream
+#   ih_meshtastic_retire   all of the above for an update, plus the firewall
+#
 # Like lib/distro.sh, nothing here changes the system when sourced, every
 # function is safe under `set -euo pipefail`, and none of them prompt --
 # except that ih_fedhub_step runs install-fedhub.sh, which may.
@@ -930,9 +937,9 @@ ih_mediamtx_fill() {
 }
 
 # ih_rabbitmq_setup RABBITMQ_CONF -- RabbitMQ the way install.sh sets it up:
-# drop stale plugin-dir lines from rabbitmq-env.conf, enable rabbitmq_mqtt +
-# rabbitmq_auth_backend_http (--offline, before the config mentions them),
-# install RABBITMQ_CONF, re-permit transient non-exclusive queues on 4.x.
+# drop stale plugin-dir lines from rabbitmq-env.conf, enable
+# rabbitmq_auth_backend_http (--offline, before the config mentions it),
+# switch off rabbitmq_mqtt (ih_rabbitmq_drop_mqtt), install RABBITMQ_CONF, re-permit transient non-exclusive queues on 4.x.
 # Does not restart the broker. Returns non-zero (with diagnostics) on failure.
 # The same steps as install.sh's "Configuring RabbitMQ" section.
 ih_rabbit_pkg_version() {
@@ -948,12 +955,134 @@ ih_rabbit_plugins_dir() {
   # shellcheck disable=SC2045,SC2012
   for d in "/usr/lib/rabbitmq/lib/rabbitmq_server-$v/plugins" \
            $(ls -d /usr/lib/rabbitmq/lib/rabbitmq_server-*/plugins 2>/dev/null | sort -rV); do
-    if compgen -G "$d/rabbitmq_mqtt-*" >/dev/null && compgen -G "$d/rabbitmq_auth_backend_http-*" >/dev/null; then
+    if compgen -G "$d/rabbitmq_auth_backend_http-*" >/dev/null; then
       printf '%s' "$d"; return 0
     fi
   done
   return 0
 }
+
+# ih_rabbitmq_drop_mqtt [PLUGINS_DIR] -- switch off the rabbitmq_mqtt plugin
+# an install before 2.5.29 enabled for Meshtastic (--offline: takes effect at
+# the broker's next start). Run it before the new rabbitmq.conf goes in: that
+# no longer pins the MQTT listener to 127.0.0.1, so a plugin left on would
+# listen on every interface (1883, no TLS). Plugins that need it
+# (rabbitmq_web_mqtt) go off with it; nothing in Raven uses them. No-op when
+# it is not enabled.
+ih_rabbitmq_drop_mqtt() {
+  local dir="${1:-}"
+  _ih_priv grep -qsw rabbitmq_mqtt "${IH_ROOT:-}/etc/rabbitmq/enabled_plugins" || return 0
+  _ih_priv env ${dir:+RABBITMQ_PLUGINS_DIR="$dir"} rabbitmq-plugins disable --offline rabbitmq_mqtt || {
+    echo "rabbitmq-plugins could not switch off rabbitmq_mqtt (output above)." >&2
+    return 1
+  }
+  echo "Switched off RabbitMQ's MQTT plugin (Meshtastic is no longer part of Raven)."
+}
+
+# ih_meshtastic_off CONFIG_YML -- RAVEN_ENABLE_MESHTASTIC false in a config.yml
+# an earlier install turned it on in. A config.yml without the key, or with it
+# off, is left as it is (no rewrite).
+ih_meshtastic_off() {
+  local conf="$1"
+  _ih_priv test -f "$conf" || return 0
+  _ih_priv grep -qsiE '^RAVEN_ENABLE_MESHTASTIC:[[:space:]]*(true|yes|on|1)[[:space:]]*$' "$conf" || return 0
+  ih_config_set "$conf" RAVEN_ENABLE_MESHTASTIC=False || return 1
+  echo "Meshtastic radio integration switched off in $conf (removed in 2.5.29)."
+}
+
+# ih_nginx_drop_mqtt_stream STREAMS_DIR [STREAMS_ENABLED_DIR [BACKUP_DIR]] --
+# remove the MQTTS front end (8883 -> 127.0.0.1:1883) an install before 2.5.29
+# put in STREAMS_DIR as "rabbitmq" (Debian) or "rabbitmq.conf" (EL), and its
+# link in STREAMS_ENABLED_DIR. A file that does not proxy to 127.0.0.1:1883 is
+# not Raven's and stays. With BACKUP_DIR, the file is copied there first. The
+# caller tests and reloads nginx.
+ih_nginx_drop_mqtt_stream() {
+  local dir="$1" en="${2:-}" bdir="${3:-}" f
+  for f in "$dir/rabbitmq" "$dir/rabbitmq.conf"; do
+    _ih_priv test -f "$f" || continue
+    _ih_priv grep -qs 'proxy_pass[[:space:]]*127\.0\.0\.1:1883' "$f" || continue
+    if [ -n "$bdir" ]; then
+      _ih_priv mkdir -p "$bdir" && _ih_priv cp -a "$f" "$bdir/" || return 1
+    fi
+    if [ -n "$en" ]; then _ih_priv rm -f "$en/$(basename "$f")"; fi
+    _ih_priv rm -f "$f"
+    echo "Removed the nginx MQTTS stream $f (port 8883; Meshtastic is no longer part of Raven)."
+  done
+  # A link left pointing at nothing would stop nginx loading its config.
+  if [ -n "$en" ] && _ih_priv test -L "$en/rabbitmq" && ! _ih_priv test -e "$en/rabbitmq"; then
+    _ih_priv rm -f "$en/rabbitmq"
+  fi
+  return 0
+}
+
+# ih_meshtastic_retire CONFIG_YML -- what an update (update.sh, which does not
+# re-run the installer) does to an install from before 2.5.29:
+#   * RAVEN_ENABLE_MESHTASTIC false in CONFIG_YML (ih_meshtastic_off)
+#   * the rabbitmq_mqtt plugin off and the mqtt.* lines out of rabbitmq.conf,
+#     together: RabbitMQ will not start on mqtt.* settings without the plugin,
+#     and the plugin without them would listen on every interface. Switched
+#     off in the running broker (no restart), --offline when it is down; on
+#     failure rabbitmq.conf is put back.
+#   * the nginx MQTTS stream on 8883 removed (backup in
+#     /etc/nginx/raven-backups/<time>/), nginx -t, reload; put back if nginx
+#     rejects the result
+#   * 8883/tcp closed if Raven opened it (firewall_close_retired, when
+#     lib/distro.sh is loaded)
+# Each step does nothing when its item is already gone. Returns non-zero if a
+# step failed (after the others ran).
+ih_meshtastic_retire() {
+  local conf="$1" rc=0 rconf="${IH_ROOT:-}/etc/rabbitmq/rabbitmq.conf" bak="" dir ts bdir f had="" gone conf_ok
+  ts=$(date +%Y%m%d-%H%M%S)
+  ih_meshtastic_off "$conf" || rc=1
+  if _ih_priv grep -qsw rabbitmq_mqtt "${IH_ROOT:-}/etc/rabbitmq/enabled_plugins"; then
+    conf_ok=1
+    if _ih_priv grep -qsE '^[[:space:]]*mqtt\.' "$rconf"; then
+      bak="$rconf.bak-$ts"
+      if ! { _ih_priv cp -a "$rconf" "$bak" && _ih_priv sed -i '/^[[:space:]]*mqtt\./d' "$rconf"; }; then
+        _ih_priv cp -a "$bak" "$rconf" 2>/dev/null || true
+        echo "Could not edit $rconf; RabbitMQ's MQTT plugin left on." >&2
+        bak=""; conf_ok=0; rc=1
+      fi
+    fi
+    if [ "$conf_ok" = 1 ]; then
+      dir=$(ih_rabbit_plugins_dir)
+      if _ih_priv env ${dir:+RABBITMQ_PLUGINS_DIR="$dir"} rabbitmq-plugins disable rabbitmq_mqtt >/dev/null 2>&1 \
+         || _ih_priv env ${dir:+RABBITMQ_PLUGINS_DIR="$dir"} rabbitmq-plugins disable --offline rabbitmq_mqtt; then
+        echo "Switched off RabbitMQ's MQTT plugin (Meshtastic is no longer part of Raven)."
+      else
+        if [ -n "$bak" ]; then _ih_priv cp -a "$bak" "$rconf"; fi
+        echo "rabbitmq-plugins could not switch off rabbitmq_mqtt (above); $rconf left as it was." >&2
+        rc=1
+      fi
+    fi
+  fi
+  bdir="${IH_ROOT:-}/etc/nginx/raven-backups/$ts"
+  for f in "${IH_ROOT:-}/etc/nginx/streams-available/rabbitmq" "${IH_ROOT:-}/etc/nginx/stream.d/rabbitmq.conf"; do
+    _ih_priv test -f "$f" && had="$had $f"
+  done
+  ih_nginx_drop_mqtt_stream "${IH_ROOT:-}/etc/nginx/streams-available" "${IH_ROOT:-}/etc/nginx/streams-enabled" "$bdir" || rc=1
+  ih_nginx_drop_mqtt_stream "${IH_ROOT:-}/etc/nginx/stream.d" "" "$bdir" || rc=1
+  gone=""
+  for f in $had; do _ih_priv test -e "$f" || gone="$gone $f"; done
+  if [ -n "$gone" ]; then
+    if _ih_priv nginx -t >/dev/null 2>&1; then
+      _ih_priv systemctl reload nginx 2>/dev/null || _ih_priv nginx -s reload 2>/dev/null || true
+    else
+      _ih_priv nginx -t || true
+      for f in $gone; do
+        _ih_priv cp -a "$bdir/$(basename "$f")" "$f" || true
+        case "$f" in */streams-available/*)
+          _ih_priv ln -sf "$f" "${IH_ROOT:-}/etc/nginx/streams-enabled/$(basename "$f")" || true ;;
+        esac
+      done
+      echo "nginx rejected its configuration without the MQTTS stream (above), so it was put back (copy in $bdir)." >&2
+      rc=1
+    fi
+  fi
+  if declare -F firewall_close_retired >/dev/null; then firewall_close_retired 8883/tcp || rc=1; fi
+  return "$rc"
+}
+
 ih_rabbitmq_setup() {
   local conf="$1" envf=/etc/rabbitmq/rabbitmq-env.conf new dropped=0 line val drop p dir major
   local -a parts
@@ -986,13 +1115,14 @@ ih_rabbitmq_setup() {
   unset PLUGINS_DIR RABBITMQ_PLUGINS_DIR
   dir=$(ih_rabbit_plugins_dir)
   if [ -z "$dir" ]; then
-    echo "RabbitMQ's plugin files are missing: no /usr/lib/rabbitmq/lib/rabbitmq_server-*/plugins holds rabbitmq_mqtt. Reinstall rabbitmq-server and re-run." >&2
+    echo "RabbitMQ's plugin files are missing: no /usr/lib/rabbitmq/lib/rabbitmq_server-*/plugins holds rabbitmq_auth_backend_http. Reinstall rabbitmq-server and re-run." >&2
     return 1
   fi
-  _ih_priv env RABBITMQ_PLUGINS_DIR="$dir" rabbitmq-plugins enable --offline rabbitmq_mqtt rabbitmq_auth_backend_http || {
-    echo "rabbitmq-plugins could not enable rabbitmq_mqtt / rabbitmq_auth_backend_http (output above)." >&2
+  _ih_priv env RABBITMQ_PLUGINS_DIR="$dir" rabbitmq-plugins enable --offline rabbitmq_auth_backend_http || {
+    echo "rabbitmq-plugins could not enable rabbitmq_auth_backend_http (output above)." >&2
     return 1
   }
+  ih_rabbitmq_drop_mqtt "$dir" || return 1
   _ih_priv install -D -m 644 "$conf" /etc/rabbitmq/rabbitmq.conf || return 1
   major=$(ih_rabbit_pkg_version); major=${major#*:}; major=${major%%.*}
   case "$major" in ''|*[!0-9]*) major=0 ;; esac

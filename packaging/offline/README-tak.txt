@@ -31,8 +31,8 @@ Install:
   sudo ./install.sh
 
 The questions: the web UI port (blank: 443 if free, else 9443), a domain
-name (leave it blank on an offline network), the web map, Meshtastic,
-Cloudflare Turnstile (answer "no" offline), whether TAK accounts may sign
+name (leave it blank on an offline network), the web map, Cloudflare
+Turnstile (answer "no" offline), whether TAK accounts may sign
 in, whether to create a Raven admin account, and TAK's CA password (blank
 if it is the default, atakatak). Raven uses it to make its 'raven-admin'
 client certificate with TAK's own makeCert.sh.

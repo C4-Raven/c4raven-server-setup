@@ -126,12 +126,12 @@ fetch "$REPO_RAW/lib/poetry-requirements.txt" -o "$INSTALLER_DIR/poetry-requirem
 # absent one. Check the whole surface we rely on before touching the system.
 for _fn in detect_distro distro_supported pkg_refresh pkg_install \
            pkg_install_optional apt_noninteractive stack_packages stack_packages_optional \
-           setup_extra_repos pg_init node_install firewall_open firewall_record_start \
+           setup_extra_repos pg_init node_install firewall_open firewall_record_start firewall_close_retired \
            selinux_fixup selinux_label_like_opt selinux_fix_logs nginx_site_file nginx_disable_default_site \
            nginx_enable_site nginx_remove_site \
            ih_retry ih_require_systemd ih_ensure_hostname_resolves ih_clone_repo ih_poetry_install ih_python_check ih_uri_password ih_uri_user \
            ih_env_value ih_heads_match ih_heads_py ih_own_logs ih_print_recovery ih_create_db_sql ih_ensure_db \
-           ih_fedhub_step ih_fedhub_guide; do
+           ih_fedhub_step ih_fedhub_guide ih_meshtastic_off ih_nginx_drop_mqtt_stream ih_rabbitmq_drop_mqtt; do
   command -v "$_fn" >/dev/null 2>&1 || {
     echo "${RED}lib/distro.sh or lib/installer.sh did not load correctly ($_fn is missing) -- aborting before anything on this system is changed.${NC}"
     exit 1
@@ -578,41 +578,10 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# Meshtastic radios
+# Meshtastic (removed in 2.5.29)
 # ---------------------------------------------------------------------------
-# Meshtastic integration adds a Meshtastic admin page and links Meshtastic
-# mesh radios to TAK through the server's MQTT broker. Off by default: most
-# sites have no Meshtastic radios.
-#
-# Unattended: RAVEN_ENABLE_MESHTASTIC=true or false. The answer is remembered
-# in $APP_HOME/.install-answers like the web map, so a re-run keeps it; the
-# environment always wins. Change it later with RAVEN_ENABLE_MESHTASTIC in
-# config.yml and a restart of raven.
-MESHTASTIC_ENABLE=""
-if [ -z "${RAVEN_ENABLE_MESHTASTIC+x}" ] && sudo test -f "$ANSWERS_FILE" && sudo grep -q '^RAVEN_ENABLE_MESHTASTIC=' "$ANSWERS_FILE"; then
-  MESHTASTIC_ENABLE=$(sudo sed -n 's/^RAVEN_ENABLE_MESHTASTIC=//p' "$ANSWERS_FILE" | tail -n 1)
-  echo "${GREEN}Meshtastic from the previous run: ${MESHTASTIC_ENABLE}. Set RAVEN_ENABLE_MESHTASTIC=true or false to change it.${NC}"
-elif ask_yn "Enable Meshtastic radio integration? This adds a Meshtastic admin page and links Meshtastic mesh radios to TAK through the server's MQTT broker. Say n if you don't use Meshtastic radios." RAVEN_ENABLE_MESHTASTIC; then
-  MESHTASTIC_ENABLE=true
-else
-  MESHTASTIC_ENABLE=false
-fi
-case "$MESHTASTIC_ENABLE" in true) ;; *) MESHTASTIC_ENABLE=false ;; esac
-run_as_app "$PYTHON_BIN - '$MESHTASTIC_ENABLE' << 'PYEOF'
-import sys, yaml
-path = '$DATA_DIR/config.yml'
-with open(path) as f:
-    conf = yaml.safe_load(f)
-conf['RAVEN_ENABLE_MESHTASTIC'] = sys.argv[1] == 'true'
-with open(path, 'w') as f:
-    yaml.safe_dump(conf, f)
-PYEOF"
-ih_answers_set "$ANSWERS_FILE" RAVEN_ENABLE_MESHTASTIC "$MESHTASTIC_ENABLE"
-if [ "$MESHTASTIC_ENABLE" = true ]; then
-  echo "${GREEN}Meshtastic radio integration on.${NC}"
-else
-  echo "${GREEN}Meshtastic radio integration off.${NC}"
-fi
+# No longer asked. A re-run over an install that had it on switches it off.
+ih_meshtastic_off "$DATA_DIR/config.yml"
 
 # ---------------------------------------------------------------------------
 # Unencrypted device port 8088/tcp
@@ -624,7 +593,7 @@ fi
 # cannot do TLS client certificates. Off by default; when on, 8088/tcp is also opened in the firewall below.
 #
 # Unattended: RAVEN_ENABLE_TCP_STREAMING_PORT=true or false. The answer is
-# remembered in $ANSWERS_FILE like Meshtastic; the environment always wins.
+# remembered in $ANSWERS_FILE like the web map; the environment always wins.
 # With no remembered answer (an install from before 2.5.26), a config.yml
 # where an admin already turned it on by hand keeps it on, unasked. Change it
 # later by running this installer again with the variable set.
@@ -831,18 +800,18 @@ fi
 # (These templates are refreshed on every run -- that is how a re-run picks
 # up fixes such as the X-Ssl-Cert clearing. certbot's edits to raven_https
 # are redone by the certbot step below.)
-for f in raven_http raven_https raven_certificate_enrollment rabbitmq mediamtx; do
+for f in raven_http raven_https raven_certificate_enrollment mediamtx; do
   fetch "$REPO_RAW/nginx_configs/$f" -o "$INSTALLER_DIR/nginx_$f"
 done
 for f in raven_http raven_https raven_certificate_enrollment; do
   sudo install -m 644 "$INSTALLER_DIR/nginx_$f" "$(nginx_site_file "$f")"
 done
-for f in rabbitmq mediamtx; do
-  sudo install -m 644 "$INSTALLER_DIR/nginx_$f" "$(nginx_stream_file "$f")"
-done
+sudo install -m 644 "$INSTALLER_DIR/nginx_mediamtx" "$(nginx_stream_file mediamtx)"
+# The MQTTS (8883) stream of an install before 2.5.29 (Meshtastic) goes.
+ih_nginx_drop_mqtt_stream "$NGINX_STREAMS_DIR" "${NGINX_STREAMS_ENABLED_DIR:-}"
 
 for f in "$(nginx_site_file raven_https)" "$(nginx_site_file raven_certificate_enrollment)" \
-         "$(nginx_stream_file rabbitmq)" "$(nginx_stream_file mediamtx)"; do
+         "$(nginx_stream_file mediamtx)"; do
   sudo sed -i \
     -e "s~SERVER_CERT_FILE~$DATA_DIR/ca/certs/raven/raven.pem~g" \
     -e "s~SERVER_KEY_FILE~$DATA_DIR/ca/certs/raven/raven.nopass.key~g" \
@@ -854,7 +823,6 @@ done
 for f in raven_http raven_https raven_certificate_enrollment; do
   nginx_enable_site "$f"
 done
-nginx_enable_stream rabbitmq
 nginx_enable_stream mediamtx
 
 # Owned by the app user, not world-writable: any local account could
@@ -879,8 +847,8 @@ selinux_fix_logs "$DATA_DIR/logs"
 #
 # The list is exactly what this stack listens on from off-box. Every `listen`
 # in nginx_configs/: 80 + 8080 (raven_http), 443 + 8443 (raven_https), 8446
-# (raven_certificate_enrollment), and the three TLS stream proxies 8322 RTSPS,
-# 1936 RTMPS, 8883 MQTTS. Plus mediamtx.yml's own listeners that nothing
+# (raven_certificate_enrollment), and the two TLS stream proxies 8322 RTSPS
+# and 1936 RTMPS. Plus mediamtx.yml's own listeners that nothing
 # proxies: 8554 RTSP and 1935 RTMP ingest (it has rtspEncryption "no" /
 # rtmpEncryption "no", so it leaves 8322 and 1936 to nginx), 8189/udp WebRTC
 # ICE and 8890/udp SRT. mediamtx's HLS (8888) and WebRTC HTTP (8889) stay
@@ -902,9 +870,11 @@ selinux_fix_logs "$DATA_DIR/logs"
 FW_PLAIN=()
 if [ "$TCP_STREAMING_ENABLE" = true ]; then FW_PLAIN=(8088/tcp); fi
 FW_ASKED_PORTS="${FW_PLAIN[*]}" \
-firewall_open 80/tcp 443/tcp 8080/tcp 8443/tcp 8446/tcp 8322/tcp 1936/tcp 8883/tcp \
+firewall_open 80/tcp 443/tcp 8080/tcp 8443/tcp 8446/tcp 8322/tcp 1936/tcp \
               8554/tcp 1935/tcp 8189/udp 8890/udp \
               8089/tcp "${FW_PLAIN[@]}"
+# 8883/tcp (Meshtastic's MQTTS) was opened by releases before 2.5.29.
+firewall_close_retired 8883/tcp
 
 # Take the 8446 domain block (written below on a previous run) out of
 # nginx's sight first, and unconditionally: with a domain, it has
@@ -1017,14 +987,14 @@ selinux_fix_webroot "$WEBROOT"
 # RabbitMQ (before the Raven services start: they connect to it on boot)
 # ---------------------------------------------------------------------------
 step "Configuring RabbitMQ"
-# Enable the plugins BEFORE rabbitmq.conf mentions their settings (mqtt.*,
-# auth_http.*): RabbitMQ refuses to start on a setting it has no schema for
+# Enable the plugin BEFORE rabbitmq.conf mentions its settings
+# (auth_http.*): RabbitMQ refuses to start on a setting it has no schema for
 # ("Conf file attempted to set unknown variable"), and with `set -e` that
 # failed restart used to end the whole install right here -- before the
 # raven services below were ever created, leaving a server nobody can log
 # in to. --offline works whether or not the broker is running.
-# Find the directory holding the broker's bundled plugins (rabbitmq_mqtt and
-# rabbitmq_auth_backend_http ship with rabbitmq-server) and hand it to
+# Find the directory holding the broker's bundled plugins
+# (rabbitmq_auth_backend_http ships with rabbitmq-server) and hand it to
 # rabbitmq-plugins explicitly as RABBITMQ_PLUGINS_DIR, which wins over
 # anything in rabbitmq-env.conf. Earlier installers pinned PLUGINS_DIR there
 # to rabbitmq_server-<ver>/plugins with <ver> taken from rabbitmqadmin, which
@@ -1044,7 +1014,7 @@ rabbit_plugins_dir() {
   v=$(rabbit_pkg_version); v=${v#*:}; v=${v%%-*}; v=${v%%~*}
   for d in "/usr/lib/rabbitmq/lib/rabbitmq_server-$v/plugins" \
            $(ls -d /usr/lib/rabbitmq/lib/rabbitmq_server-*/plugins 2>/dev/null | sort -rV); do
-    if compgen -G "$d/rabbitmq_mqtt-*" >/dev/null && compgen -G "$d/rabbitmq_auth_backend_http-*" >/dev/null; then
+    if compgen -G "$d/rabbitmq_auth_backend_http-*" >/dev/null; then
       printf '%s' "$d"; return 0
     fi
   done
@@ -1099,11 +1069,17 @@ if [ -z "$RABBIT_PLUGINS_DIR" ]; then
 fi
 if [ -z "$RABBIT_PLUGINS_DIR" ]; then
   rabbit_diagnostics
-  echo "${RED}RabbitMQ's plugin files are missing: no /usr/lib/rabbitmq/lib/rabbitmq_server-*/plugins holds rabbitmq_mqtt. Reinstall it (sudo apt-get install --reinstall rabbitmq-server, or dnf reinstall rabbitmq-server) and re-run.${NC}" >&2; exit 1
+  echo "${RED}RabbitMQ's plugin files are missing: no /usr/lib/rabbitmq/lib/rabbitmq_server-*/plugins holds rabbitmq_auth_backend_http. Reinstall it (sudo apt-get install --reinstall rabbitmq-server, or dnf reinstall rabbitmq-server) and re-run.${NC}" >&2; exit 1
 fi
-if ! sudo env RABBITMQ_PLUGINS_DIR="$RABBIT_PLUGINS_DIR" rabbitmq-plugins enable --offline rabbitmq_mqtt rabbitmq_auth_backend_http; then
+if ! sudo env RABBITMQ_PLUGINS_DIR="$RABBIT_PLUGINS_DIR" rabbitmq-plugins enable --offline rabbitmq_auth_backend_http; then
   rabbit_diagnostics
-  echo "${RED}rabbitmq-plugins could not enable rabbitmq_mqtt / rabbitmq_auth_backend_http (output and diagnostics above).${NC}" >&2; exit 1
+  echo "${RED}rabbitmq-plugins could not enable rabbitmq_auth_backend_http (output and diagnostics above).${NC}" >&2; exit 1
+fi
+# An install before 2.5.29 enabled rabbitmq_mqtt for Meshtastic: off, before
+# the rabbitmq.conf below (which no longer pins its listener) goes in.
+if ! ih_rabbitmq_drop_mqtt "$RABBIT_PLUGINS_DIR"; then
+  rabbit_diagnostics
+  echo "${RED}Could not switch off RabbitMQ's MQTT plugin (above).${NC}" >&2; exit 1
 fi
 fetch "$REPO_RAW/lib/rabbitmq.conf" -o "$INSTALLER_DIR/rabbitmq.conf"
 sudo install -D -m 644 "$INSTALLER_DIR/rabbitmq.conf" /etc/rabbitmq/rabbitmq.conf

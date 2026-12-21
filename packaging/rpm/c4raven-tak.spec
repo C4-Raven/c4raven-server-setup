@@ -112,8 +112,8 @@ C4 Raven on top of an existing TAK.gov TAK Server on the same machine.
 TAK Server is not modified: its users, groups, certificates, CA, CoreConfig
 policy, missions and data packages stay where they are, and devices keep
 connecting to TAK. Raven adds its web UI (on port 443, or 9443 when 443 is
-taken) and its own functions (video streaming, Remote Clear, Meshtastic,
-Supporting Documents and more), working through TAK's own interfaces with a
+taken) and its own functions (video streaming, Remote Clear, Supporting
+Documents and more), working through TAK's own interfaces with a
 dedicated 'raven-admin' client certificate made by TAK's makeCert.sh.
 Raven does not listen on TAK's ports (8089, 8443, 8446, ...).
 
