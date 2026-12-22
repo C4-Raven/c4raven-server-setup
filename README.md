@@ -30,6 +30,14 @@
   <a href="https://discord.gg/CxwzMQChP3"><strong>Discord</strong></a>
 </p>
 
+# C4 Raven server setup
+
+**C4 Raven is a free, open-source, self-hosted TAK server** for ATAK, iTAK,
+WinTAK, TAKX and other TAK clients, managed from a web console. It installs
+with one command on Ubuntu or Rocky Linux, from a `.deb` or `.rpm` package,
+in Podman or Docker, or from an offline bundle on a network with no internet
+at all. [More about C4 Raven](#about-c4-raven)
+
 <p align="center">
   <img src="docs/images/screenshots/dashboard.png" alt="Dashboard: EUDs online and an hour of CPU, memory, disk and network history" width="400">
   <img src="docs/images/screenshots/euds.png" alt="EUDs: connected TAK devices with platform, version and last event" width="400">
@@ -55,12 +63,6 @@
 </p>
 
 ---
-
-# C4 Raven server setup
-
-**C4 Raven is a free, open-source, self-hosted TAK server** for ATAK, iTAK,
-WinTAK, TAKX and other TAK clients, managed from a web console and able to run
-with no internet at all. [More about C4 Raven](#about-c4-raven)
 
 This repo holds the installers for the C4 Raven TAK server: the
 [c4raven-server](https://github.com/C4-Raven/c4raven-server) backend and the
@@ -329,6 +331,19 @@ and PyTAK, over TCP, TLS or UDP.
 Yes. The [offline bundle](#no-internet-on-the-server) installs everything on a
 closed network.
 
+**Can I run it in Docker?**
+Yes. Raven runs in one container under Podman or Docker; see
+[Raven in containers](docs/containers.md).
+
+**Does it include WebTAK?**
+No. Raven's web console is for running the server (users, devices,
+certificates, groups, data packages, missions, video, federation), with an
+optional live map. Browser users can sign in with CloudTAK.
+
+**How does it compare with other TAK servers?**
+See the [comparison page](https://c4-raven.github.io/compare.html) on the
+documentation site.
+
 **Can it work with an existing TAK Server?**
 Yes. Raven can [run on top of an existing TAK Server](#on-top-of-an-existing-tak-server),
 and it can federate with TAK Servers through Federation Hub.
@@ -347,9 +362,9 @@ server from scratch. It is built for government, defence, emergency services
 and commercial teams, and anyone who wants situational awareness on their own
 hardware, including networks with no internet at all.
 
-- **Free and open source**: GPL-3.0-or-later, no licence fee, no telemetry
-- **One-command install** on Ubuntu 24.04, 25.10 or 26.04 or Rocky / Alma / RHEL 9, or a fully offline bundle
-- **Secure by default**: two-factor login with an authenticator app, a built-in certificate authority, certificate revocation, audit trail
+- **Free and open source**: GPL-3.0-or-later, no licence fee, no telemetry (only an [install count](#ubuntu-recommended) you can turn off)
+- **One-command install** on Ubuntu 24.04, 25.10 or 26.04 or Rocky / Alma / RHEL 9, as a `.deb` or `.rpm`, in Podman or Docker, or from a fully offline bundle
+- **Secure by default**: a built-in certificate authority, certificate revocation, login lockout, an audit trail, and optional two-factor login with an authenticator app
 - **One-scan device onboarding**: enroll ATAK and WinTAK with a QR code; iTAK imports a connection package
 - **Groups, data packages, missions, live map and video streaming** from the browser
 - **Federation**: link to other Raven servers and to TAK.gov TAK Servers through Federation Hub
