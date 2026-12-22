@@ -588,7 +588,26 @@ fi
 
 echo
 echo "C4 Raven ($PKG) @VERSION@ installed from the offline bundle."
+# The first sign-in, repeated as the very last lines: apt/dnf and the
+# Federation Hub step print a lot after the setup's own "Sign in with:".
+# seed_admin.py prints it again only while the default Admin account still
+# has its default password (a new install); otherwise this prints nothing.
+sign_in_reminder() {
+  local py=/opt/raven/venv/bin/python seed=/usr/share/c4raven-server/seed_admin.py data=/opt/raven/data out u ip
+  [ -x "$py" ] && [ -f "$seed" ] && [ -d "$data" ] || return 0
+  out=$(cd "$data" && runuser -u raven -- env FLASK_APP=raven.app RAVEN_DATA_FOLDER="$data" "$py" "$seed" 2>/dev/null) || return 0
+  u=$(printf '%s\n' "$out" | sed -n "s/^First login: username '\([^']*\)'.*/\1/p" | tail -n 1)
+  [ -n "$u" ] || return 0
+  ip=$(hostname -I 2>/dev/null | awk '{print $1}')
+  echo
+  [ -n "$ip" ] || ip="<server address>"
+  echo "Sign in at https://$ip (or its domain name) with:"
+  echo "  Username: $u"
+  echo "  Password: password   (you set your own at the first sign-in)"
+}
+
 if [ "$PKG" = c4raven-server ]; then
   fh_step
   fh_summary
+  sign_in_reminder
 fi
