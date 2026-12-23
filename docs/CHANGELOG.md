@@ -1,9 +1,9 @@
 # Changelog
 
-Releases of the C4 Raven server stack: the installer and packaging in this
-repo, plus the [c4raven-server](https://github.com/C4-Raven/c4raven-server)
-backend and [c4raven-ui](https://github.com/C4-Raven/c4raven-ui) frontend
-they deploy.
+Releases of CROW, the TAK server by C4 Raven: the installer and packaging in
+this repo, plus the
+[c4raven-server](https://github.com/C4-Raven/c4raven-server) backend and
+[c4raven-ui](https://github.com/C4-Raven/c4raven-ui) frontend they deploy.
 
 ## 2.5.29 (21 December 2026)
 

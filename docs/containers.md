@@ -1,10 +1,13 @@
-# Raven in containers (Podman or Docker)
+# CROW in containers (Podman or Docker)
+
+CROW is the free, open-source TAK server by C4 Raven. Commands, file names, services and
+some screens still say `raven` or **Raven**: that is the same software.
 
 `packaging/docker/` holds two images:
 
-- **c4raven-server**: the whole Raven server in one container. This page.
-- **c4raven-tak**: Raven next to an existing TAK Server's containers. See
-  [Raven on TAK Server](#raven-on-tak-server) below.
+- **c4raven-server**: the whole CROW server in one container. This page.
+- **c4raven-tak**: CROW next to an existing TAK Server's containers. See
+  [CROW on TAK Server](#crow-on-tak-server) below.
 
 ## Start
 
@@ -20,7 +23,7 @@ The build needs internet access and about 3 GB of memory. Then open the
 address the script prints and sign in as `Admin` with the password
 `password`; you set your own password first.
 
-With Podman, run both scripts as root (`sudo`): Raven uses ports 80 and 443,
+With Podman, run both scripts as root (`sudo`): CROW uses ports 80 and 443,
 and root's containers can start at boot. Rootless Podman is not supported.
 
 ### Ready-made image, also without internet
@@ -97,7 +100,7 @@ device again.
 
 ## Processor types
 
-Raven's images run on any 64-bit x86 processor, so a VM does **not** need its
+CROW's images run on any 64-bit x86 processor, so a VM does **not** need its
 processor type set to `host`. They are built on Debian, because Rocky, Alma
 and UBI 9 images need x86-64-v2 and stop on `kvm64` or `qemu64` with
 `Fatal glibc error: CPU does not support x86-64-v2`.
@@ -116,7 +119,7 @@ passwords and CA into the image or spread them over many folders.
 
 ## Limits
 
-- No Let's Encrypt inside the container: the web UI uses Raven's own
+- No Let's Encrypt inside the container: the web UI uses CROW's own
   certificate. For a public certificate, put a reverse proxy in front.
 - Federation Hub is not in this image.
 - The VPN onboarding page lists the container's own address; type the
@@ -133,7 +136,7 @@ sudo podman exec -it c4raven bash
 
 With Docker, replace `podman` with `docker`.
 
-## Raven on TAK Server
+## CROW on TAK Server
 
 `packaging/docker/setup-tak-docker.sh` finds TAK Server's running container on Docker
 or Podman and prints the next commands. With Podman you also need

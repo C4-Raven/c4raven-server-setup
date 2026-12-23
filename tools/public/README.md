@@ -1,14 +1,15 @@
-# Raven TAK Server: source code
+# CROW TAK Server: source code
 
-This is the published source of **Raven**, a TAK server for ATAK, iTAK, WinTAK
-and TAKX clients, by C4 Raven. The version here is **@VERSION@**.
+This is the published source of **CROW, the free, open-source TAK server by
+C4 Raven**, for ATAK, iTAK, WinTAK and TAKX. The version here is **@VERSION@**.
 
 > [!TIP]
-> **Looking for the guides and support?** The User Guide, the Technical
-> Documentation, the other supporting documents and help are all in our
+> **Looking for the guides and support?** The User Guide is on
+> the [documentation site](https://c4-raven.github.io). The Technical
+> Documentation, the other supporting documents and help are in our
 > [Discord server](https://discord.gg/CxwzMQChP3).
 
-It is published so anyone can read and audit the code Raven is built from,
+It is published so anyone can read and audit the code CROW is built from,
 and see the licence and copyright notices. Development happens elsewhere; this
 repository gets one commit per release, tagged with the release version.
 
@@ -19,13 +20,14 @@ repository gets one commit per release, tagged with the release version.
 
 `SOURCE-VERSIONS` records the exact commit each folder was taken from.
 
-This repository does not include Raven's installer, packaging or install
-bundles, and there are no downloads here. Raven is supplied by C4 Raven. To
-get it, or for support, email support@c4raven.net.
+This repository does not include CROW's installer, packaging or install
+bundles. To install CROW, use
+[c4raven-server-setup](https://github.com/C4-Raven/c4raven-server-setup). For
+support, email support@c4raven.net.
 
 ## Licence
 
-Raven is free software under the **GNU General Public License v3.0 or later**
+CROW is free software under the **GNU General Public License v3.0 or later**
 ([LICENSE](LICENSE)). It comes with no warranty.
 
 Raven began as a fork of [OpenTAKServer](https://github.com/brian7704/OpenTAKServer)
@@ -38,5 +40,5 @@ C4 Raven's own work, not part of OpenTAKServer. [NOTICE](NOTICE) and each folder
 give the full copyright details, including which parts are C4 Raven's
 original work.
 
-Every Raven install bundle includes the complete corresponding source of the
+Every CROW install bundle includes the complete corresponding source of the
 release it installs, and the licences of all third-party software inside it.

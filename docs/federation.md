@@ -1,24 +1,27 @@
-# Connecting C4 Raven servers with Federation Hub
+# Connecting CROW servers with Federation Hub
 
-This guide is for the administrator of a C4 Raven server who wants
-devices on this server and devices on another server to see each other:
-positions, chat and map data.
+CROW is the free, open-source TAK server by C4 Raven. This guide is
+for the administrator of a CROW server who wants devices on this server and
+devices on another server to see each other: positions, chat and map data.
 
-You do it on Raven's **Federation Hub** page with the **Connect a server**
+You do it on CROW's **Federation Hub** page with the **Connect a server**
 guide. The other server's admin has to do their part too. This page says
 what each of you does.
 
-Raven federates with two kinds of server:
+CROW federates with two kinds of server:
 
-- **Raven**: another C4 Raven server with its own Federation Hub
+- **Raven**: another CROW server with its own Federation Hub
   (recommended).
 - **TAK Server**: a TAK Server that runs its own TAK Federation Hub.
-  Raven links to their hub, which passes data on to their TAK Server.
-  Raven does not link to a TAK Server without a hub.
+  CROW links to their hub, which passes data on to their TAK Server.
+  CROW does not link to a TAK Server without a hub.
+
+On this page of the web console, a CROW server is still labelled **Raven**:
+**Raven** as a server type, and **This Raven** for your own server.
 
 Never federated before, and the other side runs a TAK Server? Start with
 the short step-by-step guide,
-[Connect Raven to a TAK Server](federation-tak-server.md). This page has
+[Connect CROW to a TAK Server](federation-tak-server.md). This page has
 the full detail.
 
 Contents:
@@ -26,8 +29,8 @@ Contents:
 - [Before you start](#before-you-start)
 - [How it works](#how-it-works)
 - [Only one side connects](#only-one-side-connects)
-- [Case A: two Raven servers, each with its own hub](#case-a-two-raven-servers-each-with-its-own-hub-recommended)
-- [Case B: Raven and a TAK Server with Federation Hub](#case-b-raven-and-a-tak-server-with-federation-hub)
+- [Case A: two CROW servers, each with its own hub](#case-a-two-crow-servers-each-with-its-own-hub-recommended)
+- [Case B: CROW and a TAK Server with Federation Hub](#case-b-crow-and-a-tak-server-with-federation-hub)
 - [What to share: why "Everything"](#what-to-share-why-everything)
 - [Users routing](#users-routing)
 - [Reading the page](#reading-the-page)
@@ -46,7 +49,7 @@ Contents:
    Federation Hub page says the hub is down or not answering, fix that
    first.
 2. **The federation port is open** on the server that is dialled: 9102/tcp
-   on both a Raven hub and a TAK Federation Hub. The installer opens
+   on both a CROW hub and a TAK Federation Hub. The installer opens
    9100-9102 in ufw or firewalld when they are on. A cloud firewall or a
    router port forward you have to open yourself.
 3. **Use the exact host name.** Each hub's server certificate is issued for
@@ -55,7 +58,7 @@ Contents:
    other side must connect to that exact name. A different name for the
    same machine (another DNS name, the IP instead of the name, a typo)
    fails the certificate check, and the hub retries forever.
-4. **You know which users to share.** Since 2.5.27 Raven federates only
+4. **You know which users to share.** Since 2.5.27 CROW federates only
    users you route to a partner, on the **Users routing** tab of the
    Federation Hub page (see [Users routing](#users-routing)). The old
    `Fed group` no longer federates.
@@ -71,9 +74,9 @@ The page shows the same three steps in its **How it works** tiles:
 2. **Connect.** One side dials the other. Only one side should, or the hub
    drops the duplicate connection.
 3. **Share.** Choose what flows each way. Everything is the usual choice;
-   this server's Groups page decides what leaves it.
+   the **Users routing** tab decides which users' data leaves this server.
 
-When you press **Connect** at the end of the guide, Raven adds the
+When you press **Connect** at the end of the guide, CROW adds the
 partner to the hub's active policy and activates it straight away. There
 is no separate "apply" step, and other partners stay connected.
 
@@ -122,42 +125,42 @@ to start the certificate swap before you have decided.
 
 To swap who connects later, remove the partner and connect it again.
 
-## Case A: two Raven servers, each with its own hub (recommended)
+## Case A: two CROW servers, each with its own hub (recommended)
 
-Both servers run C4 Raven with Federation Hub installed. Both admins run
-the same guide. Below, "Raven 1" dials and "Raven 2" waits. Swap the roles
-if Raven 2 is the one that can reach Raven 1.
+Both servers run CROW with Federation Hub installed. Both admins run
+the same guide. Below, "CROW 1" dials and "CROW 2" waits. Swap the roles
+if CROW 2 is the one that can reach CROW 1.
 
 **Both admins first:**
 
-1. Agree who dials. Raven 2's admin tells Raven 1's admin the address
-   under **Partners connect to** on Raven 2's Federation Hub page.
+1. Agree who dials. CROW 2's admin tells CROW 1's admin the address
+   under **Partners connect to** on CROW 2's Federation Hub page.
 2. Open **Federation Hub** and click **Connect a server**.
 3. **Server type:** choose **Raven**. Click **Next**.
 4. **Swap certificates**, part *1. Give them our certificate*: click
    **Download instructions for the other admin** and send the file to the
    other admin. It is a zip with the steps and our CA file.
 5. Part *2. Upload their certificate*: under **Their CA certificate**,
-   choose the CA file the other admin sent you. Raven shows its
+   choose the CA file the other admin sent you. CROW shows its
    **Subject** and when it expires. Set **Partner name** (for example
    "Raven North"). Click **Next**.
 
-**Raven 1's admin (dials):**
+**CROW 1's admin (dials):**
 
 6. **Who connects:** choose **We connect to them**. In **Their address**
-   type Raven 2's address exactly, without `http://`. Leave **Port** at
+   type CROW 2's address exactly, without `http://`. Leave **Port** at
    9102. Click **Test reachability**. Both lines should be green: "Name
-   found" and "Port 9102 is open". The reminder below tells you Raven 2's
+   found" and "Port 9102 is open". The reminder below tells you CROW 2's
    admin must choose **They connect to us**.
 7. **What to share:** leave **What we accept from them** on
    **Everything** (what we send them is set by Users routing). Leave the switch "Let servers under their
    certificate authority talk to each other" off. Click **Next**.
 8. **Review & connect:** read the list of changes. Click **Download
-   instructions for the other admin** and send the zip to Raven 2's
+   instructions for the other admin** and send the zip to CROW 2's
    admin: it tells them to choose **They connect to us**. Click
    **Connect**.
 
-**Raven 2's admin (waits):**
+**CROW 2's admin (waits):**
 
 6. **Who connects:** choose **They connect to us**, as agreed. Click
    **Next**.
@@ -171,23 +174,23 @@ When "Connected" turns green, you are done. If the other admin has not
 finished yet, you see "Waiting for the other side". That is normal: click
 **Done**. The partner card turns green when they connect.
 
-It does not matter who presses Connect first. If Raven 2 is already being
-dialled when its admin tries **We connect to them**, Raven refuses with
+It does not matter who presses Connect first. If CROW 2 is already being
+dialled when its admin tries **We connect to them**, CROW refuses with
 "That server is already connected to us, so we mustn't connect to it as
 well. Choose "They connect to us"." Go back to **Who connects** and change
 it.
 
-## Case B: Raven and a TAK Server with Federation Hub
+## Case B: CROW and a TAK Server with Federation Hub
 
 The other side runs a TAK Server **and** its own TAK Federation Hub, with
 the TAK Server connected to that hub. Your hub links to their hub
 (federation v2, port 9102 by default), and their hub passes the data on
 to their TAK Server. Nothing changes on their TAK Server itself.
 
-Their TAK Server must run TAK Federation Hub. Raven does not link to a
+Their TAK Server must run TAK Federation Hub. CROW does not link to a
 TAK Server without one.
 
-**On Raven (you):**
+**On CROW (you):**
 
 1. **Federation Hub** > **Connect a server**.
 2. **Server type:** choose **TAK Server**. Click **Next**.
@@ -195,7 +198,7 @@ TAK Server without one.
    admin** and send the zip to their admin. It holds the steps and our CA file.
 4. Under **Their CA certificate**, upload the CA that issued their
    Federation Hub's certificate (a `.pem` file). Their admin gets it from
-   their hub. Upload the CA, not a server certificate: Raven warns "This
+   their hub. Upload the CA, not a server certificate: CROW warns "This
    is not a certificate authority" if you pick the wrong one. Set
    **Partner name** (for example "County TAK"). Click **Next**.
 5. **Who connects:** pick what you agreed with their admin.
@@ -230,16 +233,16 @@ now. They do not add your CA or a connection on the TAK Server.
 
 The **What to share** step has two boxes:
 
-- **What we send them**: traffic from this Raven that the hub passes on
-  to them.
+- **What we send them**: traffic from this CROW server that the hub passes
+  on to them.
 - **What we accept from them**: traffic from them that the hub lets
-  through to this Raven.
+  through to this CROW server.
 
 **Everything** means the hub passes every group in that direction (on the
 hub this is an "all groups" rule). It does not mean everything on your
-server is sent. Raven only sends the traffic of users routed to that
+server is sent. CROW only sends the traffic of users routed to that
 partner, so the **Users routing** tab decides what leaves this server. On
-Raven 2.5.27 and later **What we send them** is shown read-only for that
+CROW 2.5.27 and later **What we send them** is shown read-only for that
 reason.
 
 Turning on **Only some groups** lets you limit a direction to listed
@@ -247,13 +250,13 @@ groups (**Only the groups I list**, **Everything except the groups I
 list**, or **Only listed groups, minus blocked ones**). This only works
 when the traffic carries federation group names.
 
-**Raven servers do not label their traffic with federation groups.** A
-group filter on traffic coming from a Raven matches nothing, so nothing
+**CROW servers do not label their traffic with federation groups.** A
+group filter on traffic coming from a CROW server matches nothing, so nothing
 gets through. No error is shown; data just stops. So:
 
-- For a Raven partner, keep **Everything** in both directions.
+- For a CROW partner, keep **Everything** in both directions.
 - For any partner, keep **Everything** on **What we send them** (that
-  traffic comes from Raven).
+  traffic comes from CROW).
 - A filter on **What we accept from them** only makes sense for a TAK
   Server or hub that uses federated group mapping.
 
@@ -262,7 +265,7 @@ warning and the check "Group filters will let data through" warns.
 
 ## Users routing
 
-Users routing (Raven 2.5.27 and later) decides who shares with each
+Users routing (CROW 2.5.27 and later) decides who shares with each
 partner, and it is the only way to share. Open **Federation Hub** >
 **Users routing**, tick local users on the left and click **Add selected**
 on a partner's card. Only the users routed to a partner send to it and
@@ -391,13 +394,13 @@ map.
 ### Unrecognised connections
 
 Connections to the hub that do not match a partner. Often this is this
-Raven's own bridge, or a server whose certificate was trusted outside this
+CROW's own bridge, or a server whose certificate was trusted outside this
 page (for example in the hub's own console). Disconnect them from
 **Advanced** > **Connections** if needed.
 
 A card that says "Not linked to a trusted certificate" is an outgoing
 connection made outside this page, usually in the hub's own console.
-Raven can't tell which partner it belongs to. If the other side also
+CROW can't tell which partner it belongs to. If the other side also
 connects to you, remove one of the two: only one side should connect.
 See the troubleshooting entry below.
 
@@ -413,12 +416,12 @@ applicable**. Click **Run again** after fixing something.
 | **Their CA is in the active policy** | "This partner is disabled, so the hub refuses its connections", or "The partner's certificate isn't in the active policy". Not applicable when we dial them. | Disabled: turn the partner's switch back on ("Enable the partner"). Missing from the policy: "Remove the partner and connect it again (its certificate is kept if still trusted)". (**Repair** is only for this hub's own certificate.) |
 | **We share data with them** | No rule sends our data to them. | **Edit** the partner and **Save & apply** to write the rules again. If this hub's own certificate is missing, use **Repair**. Who is shared is set on **Users routing**. |
 | **We receive data from them** | No rule delivers their data to us. | Same as above. |
-| **Group filters will let data through** (warning) | A group filter is set on traffic from Raven. | Choose **Everything**, unless both sides use federated group mapping. See [why "Everything"](#what-to-share-why-everything). |
+| **Group filters will let data through** (warning) | A group filter is set on traffic from CROW. | Choose **Everything**, unless both sides use federated group mapping. See [why "Everything"](#what-to-share-why-everything). |
 | **Only one side connects** | We dial them and they also dial us; or this hub dials another hub while a hub this partner trusts also dials in. | Keep only one direction: on the card, **Stop connecting to them** or **Remove this outgoing connection**, or ask the other admin to remove theirs. |
 | **Their address resolves** | The name we dial cannot be found. Not applicable when they dial us. | Check the spelling. It must be the exact name in their server certificate. **Edit** > **Who connects** > **Their address**. |
-| **Their port is reachable** | The port does not answer from this server. | Ask the other admin to open the port in their firewall, and check the port number (usually 9102, on a Raven hub and on a TAK Federation Hub). Use their real address, not a loopback or link-local one. |
+| **Their port is reachable** | The port does not answer from this server. | Ask the other admin to open the port in their firewall, and check the port number (usually 9102, on a CROW hub and on a TAK Federation Hub). Use their real address, not a loopback or link-local one. |
 | **Connected** | No live connection yet. | If we dial: wait a few seconds; the hub retries every 5 seconds. If they dial: send them the instructions (**More actions** > **Instructions for the other admin**) so they connect. |
-| **Data is flowing** (warning) | No messages yet. | Move a device on either side (its user must be routed to the partner on a Raven). A TAK Server partner needs its hub policy saved and activated, with rules both ways between your CA and their TAK Server. |
+| **Data is flowing** (warning) | No messages yet. | Move a device on either side (its user must be routed to the partner on a CROW server). A TAK Server partner needs its hub policy saved and activated, with rules both ways between your CA and their TAK Server. |
 | **Their CA isn't about to expire** | Their CA has expired (fails) or expires within 30 days (warning). | Ask the other admin for their new CA, then connect them again with it. |
 
 ## Troubleshooting
@@ -426,20 +429,20 @@ applicable**. Click **Run again** after fixing something.
 | Symptom | Cause | Fix |
 |---------|-------|-----|
 | Link comes up and drops over and over. Card says "Both servers are dialling each other". | Both sides dial (duplicate connection). Usually both admins chose **We connect to them**. | Card: **Stop connecting to them**. Or the other admin removes their outgoing connection. Keep only one direction. Send the instructions again from **More actions** > **Instructions for the other admin** so they match. |
-| Two cards for the same server: one partner that dials in (**They dial us**) and one card "Not linked to a trusted certificate" that **We dial**. Both show the "both sides dial" warning; the hub logs "already exists. Disallowing duplicate". | Someone added an outgoing connection in the hub's own console (or the old page), and the other hub also dials in. Raven can't link that outgoing connection to a certificate. | If the other hub keeps dialling in: on the unlinked card click **Remove this outgoing connection**. If you would rather dial them: ask the other admin to remove their outgoing connection, then remove the unlinked card's connection, **Remove** the other partner (with **Keep their certificate trusted** on) and connect it again with **We connect to them**. |
+| Two cards for the same server: one partner that dials in (**They dial us**) and one card "Not linked to a trusted certificate" that **We dial**. Both show the "both sides dial" warning; the hub logs "already exists. Disallowing duplicate". | Someone added an outgoing connection in the hub's own console (or the old page), and the other hub also dials in. CROW can't link that outgoing connection to a certificate. | If the other hub keeps dialling in: on the unlinked card click **Remove this outgoing connection**. If you would rather dial them: ask the other admin to remove their outgoing connection, then remove the unlinked card's connection, **Remove** the other partner (with **Keep their certificate trusted** on) and connect it again with **We connect to them**. |
 | **Their address resolves** fails, or **Their port is reachable** fails while the other hub is up. The hub keeps retrying. | Wrong host name. The address must be the exact name in their certificate. | **Edit** > **Who connects** > fix **Their address**. Ask the other admin for the address under their **Partners connect to**. |
 | They dial you and fail their certificate check. | They used a different name for your server than the one on your certificate. | Give them the exact address under **Partners connect to**. To change your hub's name, run `./install-fedhub.sh --host NEW_NAME` (then every partner must switch to the new name). |
-| A partner is refused, or this Raven's own devices are not federated. "This hub's own certificate is missing from the active policy". | A CA that is trusted but not in the **active** policy is refused. Uploading a CA, or saving a policy without activating it, is not enough. | **Repair** on the status strip for this hub's own CA. For a partner: turn its switch on, or remove and connect it again. In **Advanced** > **Policy editor**, always use **Save & apply**. |
+| A partner is refused, or this CROW server's own devices are not federated. "This hub's own certificate is missing from the active policy". | A CA that is trusted but not in the **active** policy is refused. Uploading a CA, or saving a policy without activating it, is not enough. | **Repair** on the status strip for this hub's own CA. For a partner: turn its switch on, or remove and connect it again. In **Advanced** > **Policy editor**, always use **Save & apply**. |
 | "The Federation Hub has no active policy". | The active policy was deleted, or never created. | No stored policies: **Repair**. Stored policies: click **Activate "*name*"** in the error box, or open the policy in **Advanced** > **Policy editor** and **Save & apply** it. |
-| **Advanced** > **Policy editor** says **This would cut off this Raven** when you apply. | The policy leaves out this server's own certificate node (or turns it off), so the hub would refuse this Raven's own bridge. | Click **Add it back and apply**. It puts the node back with rules both ways to every other server in the policy. Only use **Apply without it anyway…** if you mean to stop this Raven federating. |
+| **Advanced** > **Policy editor** says **This would cut off this Raven** when you apply. | The policy leaves out this server's own certificate node (or turns it off), so the hub would refuse this CROW server's own bridge. | Click **Add it back and apply**. It puts the node back with rules both ways to every other server in the policy. Only use **Apply without it anyway…** if you mean to stop this CROW server federating. |
 | Removing a CA in **Advanced** > **Certificates** says **This CA is still in use**. | The active policy still has nodes for that CA. Removing the CA alone leaves them pointing at an untrusted CA. | Click **Remove them from the policy first**: it removes those nodes and their rules, applies the policy, then removes the CA. For a partner, **Remove** on its card does the same. |
 | **Their CA isn't about to expire** fails. | Their CA expired. | Get their new CA. **Remove** the partner (leave "Keep their certificate trusted" off) and connect again with the new file. |
 | Federate connections drop every 15 seconds or so when nothing is moving. | The broker's `clientTimeoutTime` is 15 (the package default). It must be 3600. | Run `./install-fedhub.sh` (it sets 3600 and restarts what is needed). Do not edit it back to 15. See [terminal tasks](#tasks-that-need-a-terminal). |
 | "The Federation Hub is down" or "Can't reach the Federation Hub". The page retries every 10 seconds. | The hub service is stopped or still starting. | Wait a minute, then **Try again now**. If it stays down: `sudo systemctl restart federation-hub`. If it keeps dying: `./install-fedhub.sh --repair-unit`. |
 | **This Raven's bridge** shows **Running, not connected** or a stopped service. "This Raven's own bridge is not connected to the hub". | `fedhub_bridge` is down, or the hub refuses it (own CA missing). | **Repair** if offered. Then `sudo systemctl restart fedhub_bridge`. If it still fails, `./install-fedhub.sh --check` says why; `./install-fedhub.sh` fixes it. |
-| **This Raven's bridge** shows **Turned off in settings**. | `RAVEN_FEDHUB_FEDERATE_ENABLE` is off. | Run `./install-fedhub.sh`, which turns it on, or set it in `config.yml` and restart Raven. |
-| Connected, but no data. | Their Federation Hub policy saved but not activated, or missing a rule between your CA and their TAK Server; a group filter on Raven traffic; or the user is not routed to that partner. | Ask their hub admin to add the rules both ways and save AND activate. Set **What to share** to **Everything**. Route the user to the partner on **Users routing**. |
-| A card is labelled **TAK Server (direct link)**. | An older partner made when Raven could link straight to a TAK Server's federation port (usually 9001), without a hub. | It keeps working as it is. New direct links can't be made: to change it, the TAK Server must run TAK Federation Hub; then **Remove** the card and connect again as **TAK Server**. |
+| **This Raven's bridge** shows **Turned off in settings**. | `RAVEN_FEDHUB_FEDERATE_ENABLE` is off. | Run `./install-fedhub.sh`, which turns it on, or set it in `config.yml` and restart CROW. |
+| Connected, but no data. | Their Federation Hub policy saved but not activated, or missing a rule between your CA and their TAK Server; a group filter on CROW traffic; or the user is not routed to that partner. | Ask their hub admin to add the rules both ways and save AND activate. Set **What to share** to **Everything**. Route the user to the partner on **Users routing**. |
+| A card is labelled **TAK Server (direct link)**. | An older partner made when CROW could link straight to a TAK Server's federation port (usually 9001), without a hub. | It keeps working as it is. New direct links can't be made: to change it, the TAK Server must run TAK Federation Hub; then **Remove** the card and connect again as **TAK Server**. |
 
 ## Removing a partner
 
@@ -480,7 +483,7 @@ may restart the whole hub to recover.
 
 ## Tasks that need a terminal
 
-These cannot be done from the page. Run them on the Raven server as your
+These cannot be done from the page. Run them on the CROW server as your
 normal sudo-capable user (not root, not `raven`), from
 `~/c4raven-updater`. Full details are in
 [c4raven-updater's Federation Hub guide](https://github.com/C4-Raven/c4raven-updater/blob/master/docs/details.md#federation-hub).
@@ -499,18 +502,18 @@ cd ~/c4raven-updater && git pull --ff-only
 
 ```
 sudo systemctl restart federation-hub    # the hub (needed after a broker yml edit)
-sudo systemctl restart fedhub_bridge     # this Raven's bridge to the hub
-sudo systemctl restart raven             # Raven itself, after a config.yml change
+sudo systemctl restart fedhub_bridge     # this server's bridge to the hub
+sudo systemctl restart raven             # CROW itself, after a config.yml change
 systemctl status federation-hub fedhub_bridge
 ```
 
-On a Docker install of the hub, restart its container instead:
-`sudo docker ps` to find the `fedhub-...` container, then
+On a Docker install of the hub, restart its container instead (`podman`
+for `docker` where Podman runs it): `sudo docker ps` to find the `fedhub-...` container, then
 `sudo docker restart <name>`.
 
 **Broker settings** (`/opt/tak/federation-hub/configs/federation-hub-broker.yml`
-on a `.deb` install): ports, TLS, token servers, `clientTimeoutTime`.
-Raven never writes this file, because writing it from the hub's API can
+on a `.deb` or `.rpm` install): ports, TLS, token servers, `clientTimeoutTime`.
+CROW never writes this file, because writing it from the hub's API can
 blank the keystore passwords. Edit it on the host and restart the hub:
 
 ```

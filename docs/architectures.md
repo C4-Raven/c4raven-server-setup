@@ -1,9 +1,9 @@
 # Architectures
 
-amd64/x86_64 is the only architecture this stack has ever run on in
-anger. arm64/aarch64 is believed to work and has not been run on real
-hardware — see [the support matrix](install-details.md#supported-platforms).
-This page is the arm64 detail that doesn't belong in the README.
+amd64/x86_64 is the only architecture this stack is tested on. arm64/aarch64
+is believed to work and has not been run on real hardware: see [the support
+matrix](install-details.md#supported-platforms). This page is the arm64 detail
+that doesn't belong in the README.
 
 Three names for the same thing, and the scripts have to speak all
 three: dpkg says `amd64`/`arm64`, RPM and `uname -m` say
@@ -56,12 +56,10 @@ the build compiles — with this machine's compiler, for this machine's
 architecture. Four of the lock's sdist-only packages
 (`flask-apscheduler`, `flask-principal`, `sgmllib3k`, `simplekml`) are
 pure Python and produce an arch-independent `py3-none-any` wheel, so
-they are harmless. Two are C extensions and are not:
+they are harmless. One is a C extension and is not: **`mutf8` 1.0.6**,
+which has no cp31x wheels for any architecture.
 
-- **`mutf8` 1.0.6** — no cp31x wheels at all, for any architecture.
-- **`unishox2-py3` 1.0.0** — wheels stop at cp310.
-
-Both build a `linux_<host arch>` wheel every single time. Cross-build
+It builds a `linux_<host arch>` wheel every single time. Cross-build
 and the bundle ships x86_64 `.so` files labelled arm64; the build's own
 verify step passes, because it runs on the build host; the failure
 surfaces at install time on the customer's machine. The glibc audit has
@@ -121,9 +119,9 @@ Ubuntu can satisfy. `packaging/rpm/build-rpm.sh` refuses to build an offline
 payload anywhere but EL9 (`ALLOW_NON_EL9_BUILD=1` lifts it, with the
 same "you are on your own" caveat as `ALLOW_CROSS_BUILD`).
 
-This cuts both ways: it means there are four offline build hosts to
-maintain, not one — {amd64, arm64} x {Ubuntu, EL9} — and today only the
-amd64 Ubuntu one has ever produced a bundle.
+This cuts both ways: it means there are four offline build hosts to maintain,
+not one: {amd64, arm64} x {Ubuntu, EL9}. Releases carry the two amd64/x86_64
+ones; no arm64 bundle has been released.
 
 ## CI
 

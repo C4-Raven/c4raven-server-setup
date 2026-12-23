@@ -1,29 +1,32 @@
-# Connect Raven to a TAK Server
+# Connect CROW to a TAK Server
 
-Link your Raven to a TAK Server so devices on both sides see each other:
+CROW is the free, open-source TAK server by C4 Raven.
+Link your CROW server to a TAK Server so devices on both sides see each other:
 positions, markers and chat. Their TAK Server must run TAK Federation
-Hub. Raven links to their hub, and their hub passes the data on to their
+Hub. CROW links to their hub, and their hub passes the data on to their
 TAK Server.
 
+Some labels in the web console still say **Raven**. They mean CROW.
+
 The full reference is
-[Connecting C4 Raven servers with Federation Hub](federation.md).
+[Connecting CROW servers with Federation Hub](federation.md).
 
 ## Before you start
 
-- **Federation Hub is running on your Raven.** The **Federation Hub**
+- **Federation Hub is running on your CROW server.** The **Federation Hub**
   page shows the hub as **Reachable**. Not installed? See
   [Federation Hub in the install details](install-details.md#federation-hub).
 - **You know which users to share.** Only users routed to the partner
-  share (Raven 2.5.27 and later). You route them after connecting, in
+  share (CROW 2.5.27 and later). You route them after connecting, in
   step 3 of [Check it works](#check-it-works).
-- **Their TAK Server runs TAK Federation Hub.** Ask their admin. Raven
+- **Their TAK Server runs TAK Federation Hub.** Ask their admin. CROW
   does not link to a TAK Server without one.
 - **You agree who connects.** One side connects, the other waits. Never
   both. Pick the side that can get through the other's firewall.
 
 ## Step by step
 
-### You, in Raven
+### You, in CROW
 
 1. Open **Federation Hub** and click **Connect a server**.
 2. **Server type:** choose **TAK Server**. Click **Next**.
@@ -39,7 +42,7 @@ The full reference is
    CA of their Federation Hub. Type a **Partner name**, for example
    "County TAK". Click **Next**.
 5. **Who connects:** choose what you agreed.
-   - **They connect to us:** give them the address Raven shows, exactly
+   - **They connect to us:** give them the address CROW shows, exactly
      as shown.
    - **We connect to them:** type their hub's address. Leave **Port** at
      9102. Click **Test reachability**. Both lines should be green.
@@ -54,7 +57,7 @@ The full reference is
 
    ![Review & connect](images/federation/connect-review.jpg)
 
-Raven now waits for the other side. That is normal. Click **Done**.
+CROW now waits for the other side. That is normal. Click **Done**.
 
 ### The TAK admin, in their Federation Hub
 
@@ -77,7 +80,7 @@ Nothing changes on their TAK Server itself.
 
 ## Check it works
 
-1. In Raven, open **Federation Hub**. The partner card should say
+1. In CROW, open **Federation Hub**. The partner card should say
    **Connected**. **Waiting** means the other side has not finished yet.
 
    ![Partner cards](images/federation/partners.jpg)

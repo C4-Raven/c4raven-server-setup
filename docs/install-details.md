@@ -5,17 +5,20 @@ everything else: the support matrix, every install option in full,
 unattended installs, Docker, Federation Hub, how device enrollment works,
 updating, and what each file in this repo does.
 
+CROW is the free, open-source TAK server by C4 Raven. Commands,
+file names, services and some screens still say `raven` or **Raven**: that is
+the same software. The installers call the CROW server bundle the "Raven
+server bundle".
+
 ## Supported platforms
 
-The stack started as Ubuntu/amd64 and is being extended to Rocky/RHEL 9
-and to arm64. The table below is what each combination actually is today,
-not what we intend it to be:
+What each combination is today:
 
 | Target | `curl \| bash` | `.deb` | `.rpm` | offline bundle |
 | --- | --- | --- | --- | --- |
 | Ubuntu 24.04 / 25.10 / 26.04, amd64 | supported | supported | n/a | supported |
 | Ubuntu 24.04 / 25.10 / 26.04, arm64 | untested | untested | n/a | untested, arm64-built only |
-| Rocky / Alma / RHEL 9, x86_64 | untested | n/a | untested | untested |
+| Rocky / Alma / RHEL 9, x86_64 | supported | n/a | supported (inside the online download) | supported |
 | Rocky / Alma / RHEL 9, aarch64 | untested | n/a | untested | untested, arm64-built only |
 
 Ubuntu 22.04 and Debian 12 are not supported: the backend needs Python
@@ -23,24 +26,25 @@ Ubuntu 22.04 and Debian 12 are not supported: the backend needs Python
 `install-tak.sh` stop before changing anything there, and the `.deb`
 depends on `python3 (>= 3.11.5)`.
 
-**"Untested" means exactly that.** Everything outside the Ubuntu/amd64
-row is static analysis plus archive metadata: the package names, repo
-URLs and architectures have been checked against the live archives, and
-`tests/run-matrix.sh` runs the cells in containers, but no Rocky and no
-arm64 install has been run on real hardware. Treat the first one you do
-as a bring-up, not a deployment, and read
-[`docs/rocky-el9.md`](rocky-el9.md) and
-[`docs/architectures.md`](architectures.md) first.
+Rocky / Alma / RHEL 9 is a supported platform: every release's online and
+offline downloads are installed and checked on a clean Rocky Linux 9 virtual
+machine, with SELinux on. What differs from Ubuntu is in
+[`docs/rocky-el9.md`](rocky-el9.md).
+
+**"Untested" (arm64) means exactly that.** The package names, repo URLs and
+architectures have been checked against the live archives, but no arm64
+install has been run on real hardware. Treat the first one you do as a
+trial, and read [`docs/architectures.md`](architectures.md) first.
 
 Three limits that are structural rather than a to-do list:
 
 - **Offline bundles are best built on their own architecture.**
   `build-offline.sh` refuses a cross-build unless `ALLOW_CROSS_BUILD=1`.
-  Two locked dependencies (`mutf8` 1.0.6, `unishox2-py3` 1.0.0) publish
-  no wheel for Python 3.12–3.14 on any architecture, so every build
-  compiles them from sdist. A native build installs and imports the
-  result; a cross-build compiles them with zig for the target and checks
-  each `.so` is the right architecture, but cannot import them — see
+  One locked dependency (`mutf8` 1.0.6) publishes no wheel for Python
+  3.12 to 3.14 on any architecture, so every build compiles it from
+  source. A native build installs and imports the result; a cross-build
+  compiles it with zig for the target and checks each `.so` is the right
+  architecture, but cannot import it. See
   [`docs/architectures.md`](architectures.md).
 - **An EL9 offline payload must be compiled on EL9** for the same
   reason in the other direction: Rocky 9 is glibc 2.34, Ubuntu 24.04 is
@@ -55,13 +59,14 @@ Three limits that are structural rather than a to-do list:
 
 ## Install
 
-Pick one of four ways in:
+Pick one:
 
 | Path | Use it when | Updates with |
 | --- | --- | --- |
 | [`install.sh`](#option-2-installsh) | a box with internet; tracks `main` | [c4raven-updater](#update) |
 | [`.deb`](#option-1-deb-package) | Ubuntu with internet; pinned release | a newer `.deb` (or [c4raven-updater](#update)) |
-| [`.rpm`](#option-3-rpm-package-rocky--alma--rhel-9) | Rocky / Alma / RHEL 9 | a newer `.rpm` |
+| [`install-rocky.sh`](rocky-el9.md#install) | Rocky / Alma / RHEL 9 with internet | the same command again |
+| [`.rpm`](#option-3-rpm-package-rocky--alma--rhel-9) | Rocky / Alma / RHEL 9, package by hand | a newer `.rpm` |
 | [offline bundle](#offline-no-internet-on-the-server) | no internet on the server at all | a newer bundle |
 
 What changed in each release is in [`CHANGELOG.md`](CHANGELOG.md).
@@ -112,8 +117,8 @@ missing or altered. To check that by hand, or to see what you are about to
 install:
 
 ```
-tar -xf c4raven-server-offline_2.3.0_noble_amd64.tar
-cd c4raven-server-offline_2.3.0_noble_amd64
+tar -xf c4raven-server-offline_2.5.29_noble_amd64.tar
+cd c4raven-server-offline_2.5.29_noble_amd64
 sha256sum -c SHA256SUMS
 cat MANIFEST
 ```
@@ -126,8 +131,8 @@ trust.
 `scp` on the local network), then on the server:
 
 ```
-tar -xf c4raven-server-offline_2.3.0_noble_amd64.tar
-cd c4raven-server-offline_2.3.0_noble_amd64
+tar -xf c4raven-server-offline_2.5.29_noble_amd64.tar
+cd c4raven-server-offline_2.5.29_noble_amd64
 sudo ./install.sh
 ```
 
@@ -160,14 +165,14 @@ applies only its `config.yml` and nginx fixes to one, not new code.
 Building it (on a machine with internet):
 
 ```
-PKG_VERSION=2.3.0 ./tools/build-offline.sh
+PKG_VERSION=2.5.29 ./tools/build-offline.sh
 ```
 
 It builds for the machine it runs on. To get an arm64 bundle, run the
 same command unchanged on arm64 hardware, an arm64 cloud VM, or
 `docker run --platform linux/arm64`; or, on amd64, add
-`TARGET_ARCH=arm64 ALLOW_CROSS_BUILD=1`, which cross-compiles the two C
-extensions but can only resolve-check, not import-check, the result (see
+`TARGET_ARCH=arm64 ALLOW_CROSS_BUILD=1`, which cross-compiles the C
+extension but can only resolve-check, not import-check, the result (see
 [Supported platforms](#supported-platforms)). The apt dependencies
 come from `archive.ubuntu.com` for amd64 and from `ports.ubuntu.com` for
 everything else, which the script picks automatically;
@@ -196,14 +201,13 @@ sudo apt install ./c4raven-server_*_all.deb
 ```
 
 apt pulls in PostgreSQL, RabbitMQ, nginx, and everything else this needs as
-real dependencies, then prompts for the two questions install.sh below
-also asks (a public domain, Cloudflare Turnstile) via the standard Debian
-config-file prompt, and does the rest of the setup (backend venv,
-frontend build, certificate authority, systemd services) in its postinst
-script. `sudo apt install ./c4raven-server_*_all.deb` again on a newer
-`.deb` to upgrade — each release is pinned to a specific, reproducible
-commit of `c4raven-server`/`c4raven-ui` rather than always floating to
-`main`.
+real dependencies, then asks the same questions as install.sh below (a public
+domain, Cloudflare Turnstile, the web map, the unencrypted device port 8088)
+via the standard Debian config-file prompt, and does the rest of the setup
+(backend venv, frontend build, certificate authority, systemd services) in its
+postinst script. `sudo apt install ./c4raven-server_*_all.deb` again on a
+newer `.deb` to upgrade. Each release is pinned to a specific, reproducible
+commit of `c4raven-server`/`c4raven-ui` rather than always floating to `main`.
 
 One prerequisite apt can't satisfy for you: building the frontend needs
 Node.js 20.19 or newer, and Ubuntu 24.04's own `nodejs` package is 18.x.
@@ -242,19 +246,23 @@ One command, on a fresh Ubuntu box:
 curl -fsSL https://raw.githubusercontent.com/C4-Raven/c4raven-server-setup/master/install.sh | bash
 ```
 
-This installs everything in one pass: system packages, PostgreSQL,
-RabbitMQ, the backend and frontend, nginx, mediamtx, and the systemd
-services. It interactively asks whether to enable Cloudflare Turnstile
-(the login-page bot check — you'll need a site key and secret key from your
-Cloudflare dashboard's Turnstile section) and whether to configure a public
-domain (gets you a real Let's Encrypt certificate instead of a self-signed
-one). At the end it installs Federation Hub if you have its TAK.gov
-download (see [Federation Hub](#federation-hub)). Run as
-your own sudo-capable user, not root and not `raven` — it uses `sudo`
-itself where needed and prompts for your password on the terminal even
-when piped into `bash`. Update later with
-[c4raven-updater](#update), which always pulls the latest `main` rather
-than a pinned version.
+This installs everything in one pass: system packages, PostgreSQL, RabbitMQ,
+the backend and frontend, nginx, mediamtx, and the systemd services. It asks
+whether to:
+
+- turn on Cloudflare Turnstile, the login-page bot check (you'll need a site
+  key and secret key from your Cloudflare dashboard's Turnstile section)
+- set up a public domain, which gets you a real Let's Encrypt certificate
+  instead of a self-signed one
+- turn on the web map
+- turn on port 8088, the unencrypted device port
+
+At the end it installs Federation Hub if you have its TAK.gov download (see
+[Federation Hub](#federation-hub)). Run it as your own sudo-capable user, not
+root and not `raven`. It uses `sudo` itself where needed and prompts for your
+password on the terminal even when piped into `bash`. Update later with
+[c4raven-updater](#update), which always pulls the latest `main` rather than a
+pinned version.
 
 To run it unattended (cloud-init, Ansible, no terminal at all), answer the
 questions in the environment instead. A question whose variable is set is
@@ -267,7 +275,7 @@ never asked; set one to empty to answer "no":
 | `RAVEN_ENABLE_TCP_STREAMING_PORT` | The unencrypted device port 8088/tcp on (`true`) or off (`false`, the default). On: devices send CoT over plain TCP on 8088, and 8088/tcp is opened in a running firewall. It has no encryption and no authentication (anything that can reach it can send to every map), so only for some radios and gateways that can't use certificates. Off leaves any firewall rule for 8088 alone. A server already set to `true` in `config.yml` keeps it. Asked by `install.sh`, the `.deb` asks through debconf, `rpm` reads it from `setup.conf` |
 | `RAVEN_TURNSTILE_SITE_KEY`, `RAVEN_TURNSTILE_SECRET_KEY` | the Turnstile keys (asked for if Turnstile is on and they are unset) |
 | `RAVEN_DOMAIN` | the public domain; empty for none |
-| `RAVEN_FEDHUB_ARTIFACT` | path to the Federation Hub `.deb` or Docker `.zip`; empty to skip Federation Hub. Unset: looked for in `~/Downloads` |
+| `RAVEN_FEDHUB_ARTIFACT` | path to the Federation Hub `.deb`, `.rpm` or Docker `.zip`; empty to skip Federation Hub. Unset: looked for in `~/Downloads` |
 | `RAVEN_FEDHUB_DEB` | older name for `RAVEN_FEDHUB_ARTIFACT`; `RAVEN_FEDHUB_DEB=` (empty) still skips Federation Hub |
 | `RAVEN_FEDHUB_SKIP` | `1` skips Federation Hub without looking for it |
 | `RAVEN_DB_PASSWORD` | the existing `raven` PostgreSQL password, on a re-run that can't find it in `config.yml` or the secrets file |
@@ -282,32 +290,37 @@ curl -fsSL https://raw.githubusercontent.com/C4-Raven/c4raven-server-setup/maste
 The names match the `.rpm`'s (below). The installer still needs
 passwordless `sudo` when there is no terminal to type a password into.
 
-Everything that differs between distributions — package manager and
-package names, the nginx layout, PostgreSQL's initdb, firewalld, SELinux
-— goes through `lib/distro.sh`, so the same script is meant to run on
-Rocky/Alma/RHEL 9 as well. That path is the least exercised of the
-three: on EL the `.rpm` below is the better-trodden route, because it is
-the one `tests/run-matrix.sh` installs and verifies.
+Everything that differs between distributions (package manager and
+package names, the nginx layout, PostgreSQL's initdb, firewalld, SELinux)
+goes through `lib/distro.sh`. On Rocky / Alma / RHEL 9, `install.sh` hands
+over to [`install-rocky.sh`](rocky-el9.md#install), which installs the
+release's tested online download. `RAVEN_SOURCE_INSTALL=1` makes it do its own
+source install there instead; that path is not tested in releases.
 
 ### Option 3: `.rpm` package (Rocky / Alma / RHEL 9)
 
-EL9 needs its repositories set up first — `dnf` has to be able to
-resolve `rabbitmq-server` and `certbot` *before* the package is
-installed, so this cannot live inside the package:
+Most servers should use the one command in
+[Rocky / Alma / RHEL 9](rocky-el9.md#install), which does all of this. The
+`.rpm` is inside that release download, not a separate file on the Releases
+page.
+
+By hand, EL9 needs its repositories set up first: `dnf` has to be able to
+resolve `rabbitmq-server` and `certbot` *before* the package is installed, so
+this cannot live inside the package:
 
 ```
-sudo ./packaging/rpm/c4raven-el9-repos.sh
+sudo ./c4raven-el9-repos.sh
 sudo dnf install ./c4raven-server-*.el9.*.rpm
 ```
 
 That enables EPEL 9 and CRB, adds the RabbitMQ repository, and switches
 the `nodejs` module stream to 22 (EL9's default is 18, which cannot
-build the UI). Build the RPM itself with `PKG_VERSION=2.3.0
+build the UI). Build the RPM itself with `PKG_VERSION=2.5.29
 ./packaging/rpm/build-rpm.sh`; it is `noarch` like the `.deb`, builds nothing at
 package-build time, and does the whole setup on the target machine from
 `/usr/libexec/c4raven-server/configure.sh`.
 
-There is no debconf on RPM, so the two questions the `.deb` asks are
+There is no debconf on RPM, so the questions the `.deb` asks are
 answered in a file instead. Either set them in the environment for an
 unattended install:
 
@@ -321,20 +334,20 @@ times as you like. `setup.conf` is `%config(noreplace)` and mode 0600
 (the Turnstile secret passes through it, and is blanked out of the file
 once it has been consumed).
 
-The practical differences from Ubuntu, all of them things an operator
-will notice, are in [`docs/rocky-el9.md`](rocky-el9.md): SELinux and
-firewalld are on by default, the nginx layout has no
-`sites-available`/`sites-enabled`, PostgreSQL ships uninitialised, the
-venv is built with `python3.12` rather than `python3`, PostGIS and the
-full `ffmpeg` are not packaged for EL9, and on aarch64 RabbitMQ is
-capped at 4.3.2. Federation Hub works on EL only from its Docker release
-(see [Federation Hub](#federation-hub)).
+The practical differences from Ubuntu, all of them things an operator will
+notice, are in [`docs/rocky-el9.md`](rocky-el9.md): SELinux and firewalld are
+on by default, the nginx layout has no `sites-available`/`sites-enabled`,
+PostgreSQL ships uninitialised, the venv is built with `python3.12` rather
+than `python3`, the full `ffmpeg` is not packaged for EL9 (`ffmpeg-free` is
+used), and on aarch64 RabbitMQ is capped at 4.3.2. Federation Hub on EL uses
+the TAK.gov `.rpm` or its Docker release (see [Federation
+Hub](#federation-hub)).
 
 At the end, every option makes sure the first administrator account has
 to set a real password on first login (see [`seed_admin.py`](#files)
 below) and prints the URL to log in at, followed by the first sign-in on
 lines of their own: username `Admin`, password `password`. Sign in with
-those straight away; Raven only lets you set your own password (at least
+those straight away; CROW only lets you set your own password (at least
 9 characters) before anything else.
 
 ### If the install fails the first time
@@ -385,12 +398,12 @@ finished.
 
 ### Running in Docker
 
-To run Raven in a container, use the images in
-[Raven in containers](containers.md). The rest of this section is for running
+To run CROW in a container, use the images in
+[CROW in containers](containers.md). The rest of this section is for running
 one of the normal installers inside a container, as the tests do.
 
 The stack is a set of systemd services (PostgreSQL, RabbitMQ, nginx,
-mediamtx and the five Raven units), so the container has to run systemd
+mediamtx and the five CROW units), so the container has to run systemd
 as PID 1. Start from an image whose
 `CMD` is `/sbin/init` and give it what systemd needs. The test matrix
 uses these images, in [`tests/images/`](../tests/images):
@@ -446,9 +459,10 @@ and nginx files, skips the restarts and lists what to restart yourself.
 
 TAK Federation Hub connects this server to other TAK servers. It is
 licensed software, so no installer here can download it for you. Get it
-from your TAK.gov account in either form:
+from your TAK.gov account in one of these forms:
 
-- **`takserver-fed-hub_<version>_all.deb`** — Ubuntu/Debian only.
+- **`takserver-fed-hub_<version>_all.deb`**: Ubuntu/Debian only.
+- **`takserver-fed-hub-<version>.noarch.rpm`**: Rocky/Alma/RHEL 9 only.
 - **the Federation Hub Docker release** (a `.zip` with `fed`, `hub` and
   `docker` in its name) — Ubuntu/Debian or Rocky/Alma/RHEL 9.
 
@@ -457,7 +471,7 @@ the installer **before** running `install.sh`. Its last step finds the
 file and installs Federation Hub with
 [c4raven-updater](https://github.com/C4-Raven/c4raven-updater)'s
 `install-fedhub.sh`: MongoDB, its certificates and config,
-the systemd service, the firewall ports, and the Raven side
+the systemd service, the firewall ports, and the CROW side
 (`config.yml`, certificates and `fedhub_bridge.service`). If no file is
 found, it asks for the path. Press Enter to skip, or type `never` to stop
 being asked. Unattended runs use `RAVEN_FEDHUB_ARTIFACT=/path/to/file`, or
@@ -476,9 +490,9 @@ move it aside and clone a fresh one. If `~/c4raven-updater` is not a git
 checkout at all, it is left alone and the clone goes to
 `~/c4raven-updater.clone` instead.
 
-If you installed Raven without a domain name, the step asks one question:
+If you installed CROW without a domain name, the step asks one question:
 `Host name or IP clients and Raven will use for Federation Hub [192.168.x.x]`.
-The hub's certificate is issued for exactly that name, and Raven and every
+The hub's certificate is issued for exactly that name, and CROW and every
 partner TAK server must connect using it. If partners are only on your own
 network, press Enter to accept the LAN IP shown, and make sure that IP
 won't change (static IP or DHCP reservation). If partners connect over the
@@ -494,11 +508,11 @@ The full walk-through is in
 every question it asks, what it prints at the end, logging in to the admin
 console, and what to do when it didn't install.
 
-To connect this server to another Raven, or to a TAK Server that runs
+To connect this server to another CROW server, or to a TAK Server that runs
 its own TAK Federation Hub, see
-[Connecting C4 Raven servers with Federation Hub](federation.md).
+[Connecting CROW servers with Federation Hub](federation.md).
 New to federation and linking to a TAK Server? Start with the short guide,
-[Connect Raven to a TAK Server](federation-tak-server.md).
+[Connect CROW to a TAK Server](federation-tak-server.md).
 
 #### If the Federation Hub step failed or was skipped
 
@@ -512,8 +526,8 @@ cd ~/c4raven-updater && ./install-fedhub.sh            # finds the file in ~/Dow
 ```
 
 It is safe to run again. `./install-fedhub.sh --check` changes nothing; it
-exits 0 when Federation Hub is installed and wired into Raven, 3 when it
-is not installed and 4 when it is installed but Raven is not wired to it.
+exits 0 when Federation Hub is installed and wired into CROW, 3 when it
+is not installed and 4 when it is installed but CROW is not wired to it.
 c4raven-updater's `./update.sh` and `./finish-install.sh` also check for
 Federation Hub and offer to install it.
 
@@ -534,23 +548,24 @@ need a package mirror.
 Clients enroll for their certificate on port **8446**. That port serves two
 certificates, depending on how the client reaches the server:
 
-- **Users who can reach the public domain** (only when you gave the
-  installer a domain and certbot succeeded): in ATAK use **Quick Connect**
-  and type the domain, e.g. `tak.example.org`, plus their username and
-  password. 8446 shows them the Let's Encrypt certificate for that domain,
-  which ATAK already trusts. Quick Connect only works with the domain name.
-  It does not work with an IP address.
-- **VPN and bare-IP users** (no domain, or the server is reached by its
-  IP address over a VPN): log in to the web UI and scan the **Connect over
-  VPN** QR code with ATAK. It downloads a small connection package over
-  plain HTTP on port 8080. The package contains the server's own CA
-  certificate and enrolls with that CA as the only one ATAK trusts for this
-  server, so the IP address needs no publicly trusted certificate. On
-  iTAK, download the connection package from the same page and import it
-  with **Upload Server Package**. On WinTAK, import it as a data package.
+- **Users who can reach the public domain** (only when you gave the installer
+  a domain and certbot succeeded): in ATAK use **Quick Connect** and type the
+  domain, e.g. `tak.example.org`, plus their username and password. 8446 shows
+  them the Let's Encrypt certificate for that domain, which ATAK already
+  trusts. Quick Connect only works with the domain name. It does not work with
+  an IP address.
+- **VPN and bare-IP users** (no domain, or the server is reached by its IP
+  address over a VPN): an admin opens **Users** > **Enroll device** for the
+  user, who scans the **Connect over VPN / IP** QR code with ATAK. It
+  downloads a small connection package over plain HTTP on port 8080. The
+  package contains the server's own CA certificate and enrolls with that CA as
+  the only one ATAK trusts for this server, so the IP address needs no
+  publicly trusted certificate. On iTAK, download the connection package from
+  the same window and import it with **Upload Server Package**. On WinTAK,
+  import it as a data package.
 
 Behind the scenes, 8446's default server (`raven_certificate_enrollment`)
-always presents Raven's internal-CA certificate, and that is what any
+always presents CROW's internal-CA certificate, and that is what any
 client that doesn't ask for the domain by name gets. An IP-address TLS
 connection sends no SNI. When a Let's Encrypt certificate exists, the
 installers add a second block, `raven_certificate_enrollment_domain`
@@ -575,18 +590,19 @@ cd ~/c4raven-updater && git pull --ff-only && ./update.sh
 `install.sh` already leaves a copy in `~/c4raven-updater`, so on most
 servers you can skip the `git clone`.
 
-Before changing anything it writes a timestamped backup under
-`~/backups/` (database dump, data directory, deployed UI, `/etc/nginx`)
-and refuses to run over local changes in either checkout. It then
-fast-forwards both repos, rebuilds, runs and verifies the database
-migrations, applies the current nginx fixes to the existing site files
-(including the `X-Ssl-Cert` hardening, on the `raven_*` site files of
-either layout, restoring them if `nginx -t` fails), restarts the services
-and waits for the health check. It picks the layout itself, including the
-older single-user one (`~/.raven_venv`, `~/raven`, `raven.service`,
-`/var/www/html/raven`). Its README has the rollback steps. The same repo
-carries `finish-install.sh` and `diagnose-login.sh`; see
-[If the install fails the first time](#if-the-install-fails-the-first-time).
+Before changing anything it writes a timestamped backup under `~/backups/`
+(database dump, data directory, deployed UI, `/etc/nginx`) and refuses to run
+over local changes in either checkout. It then fast-forwards both repos,
+rebuilds, runs and verifies the database migrations, applies the current nginx
+fixes to the existing site files (including the `X-Ssl-Cert` hardening, on the
+`raven_*` site files of either layout, restoring them if `nginx -t` fails),
+restarts the services and waits for the health check. It picks the layout
+itself, including the older single-user one (`~/.raven_venv`, `~/raven`,
+`raven.service`, `/var/www/html/raven`). Its [details
+page](https://github.com/C4-Raven/c4raven-updater/blob/master/docs/details.md#rolling-back)
+has the rollback steps. The same repo carries `finish-install.sh` and
+`diagnose-login.sh`; see [If the install fails the first
+time](#if-the-install-fails-the-first-time).
 
 A `.deb` or `.rpm` install that should stay on pinned releases is upgraded
 by installing the newer package instead (`sudo apt install ./c4raven-server_<newer>_all.deb`
@@ -600,12 +616,12 @@ After `do-release-upgrade` to 26.04 (Python 3.14, PostgreSQL 18):
 
 - **Offline install:** run the `resolute` bundle's `sudo ./install.sh`.
   Over an existing install it does the rest itself: it builds a fresh
-  backend venv for Python 3.14, moves the Raven database from the old
+  backend venv for Python 3.14, moves the CROW database from the old
   PostgreSQL cluster (16 on 24.04, 17 on 25.10) to 18 with
   `pg_upgradecluster` (removing an empty `18 main` the upgrade may have
   created first), and if RabbitMQ will not start on 24.04's 3.12 data it
-  moves `/var/lib/rabbitmq/mnesia` aside and starts fresh (Raven's broker
-  state is transient). The old cluster is kept, stopped; once Raven
+  moves `/var/lib/rabbitmq/mnesia` aside and starts fresh (CROW's broker
+  state is transient). The old cluster is kept, stopped; once CROW
   checks out, free it with `sudo pg_dropcluster <old> main`. Set
   `RAVEN_SKIP_MIGRATION=1` to skip these steps.
 - **Online install:** as the `raven` account, remove the app venv and
@@ -613,7 +629,7 @@ After `do-release-upgrade` to 26.04 (Python 3.14, PostgreSQL 18):
   `c4raven-server/.venv` and `.local/share/pypoetry`, then re-run
   c4raven-updater (or `install.sh`). Move PostgreSQL by hand: if the
   upgrade created an empty `18 main`, `sudo pg_dropcluster --stop 18
-  main`, then `sudo pg_upgradecluster <old> main`, check Raven, and only
+  main`, then `sudo pg_upgradecluster <old> main`, check CROW, and only
   then `sudo pg_dropcluster <old> main`. From 24.04, also `sudo systemctl
   stop rabbitmq-server`, clear `/var/lib/rabbitmq/mnesia`, and start it
   again (3.12 to 4.0.5 is not a supported direct upgrade; 25.10 is
@@ -641,8 +657,9 @@ nginx sites that don't verify client certificates (backing each file up
 first and restoring it if `nginx -t` fails). Never touches your
 `config.yml` or data — safe to run any time.
 
-`update.sh` is distro-agnostic, so it also works on an EL box installed
-from source. Like c4raven-updater, it always pulls the latest `main`.
+On a server installed from the Rocky online download, `update.sh` hands over
+to `install-rocky.sh --update`. Like c4raven-updater, it always pulls the
+latest `main`.
 
 ## Files
 
@@ -718,7 +735,7 @@ from source. Like c4raven-updater, it always pulls the latest `main`.
   (the `.deb` keeps its copy at `/usr/share/c4raven-server/seed_admin.py`).
 
 One dependency has gone away: **`pgloader`**. It used to be declared but
-is not invoked anywhere in any C4 Raven repo — it belonged to a
+is not invoked anywhere in any CROW repo. It belonged to a
 sqlite-to-postgres migration path this server does not have. It is out
 of `packaging/debian/control` and was never carried
 into the RPM. Existing servers are unaffected; `sudo apt remove

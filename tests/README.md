@@ -1,9 +1,8 @@
 # Verification harness
 
-Built for the ARM/Rocky port: the repo used to target Ubuntu on amd64 only,
-and the port doubled the install matrix in two directions at once. These
-tests exist to say which of those cells actually work, and — just as
-importantly — to be honest about which ones are only smoke.
+These tests exist to say which {distro, arch, install method} cells actually
+work, and to be honest about which ones are only smoke. Rocky 9 releases are
+also checked on clean virtual machines outside this harness.
 
 Three tiers, cheapest first. **Run the first two before every push; they
 take about a minute between them and catch most of what breaks here.**
@@ -51,7 +50,7 @@ shellcheck-clean and install a Debian package name on Rocky.
 No containers, no root, no network, no package manager. This is the highest
 value-per-second in the harness and the tier worth extending first.
 
-### `test-distro.sh` — `lib/distro.sh` (177 assertions)
+### `test-distro.sh`: `lib/distro.sh` (271 assertions)
 
 `detect_distro` reads exactly two things: `/etc/os-release` and `uname -m`.
 So `tests/lib/sandbox.sh` stubs both and drives the real `lib/distro.sh`
@@ -75,14 +74,14 @@ branch. Invisible to shellcheck; costs 40 minutes to find on tier 2.
 that the package names exist in any real repository. `dnf install
 postgresql-server` is asserted as the right *string*, not as installable.
 
-### `test-packaging.sh` — the packaging guards (64 assertions)
+### `test-packaging.sh`: the packaging guards (128 assertions)
 
 Guards only: nothing here builds a package. Each one is a bug that has
 already happened at least once.
 
-- **`build-offline.sh` refuses to cross-build.** Two locked dependencies
-  (`mutf8`, `unishox2-py3`) publish no wheel, so pip compiles them from
-  sdist and the result is a **host**-arch `.so` whatever `--platform` says.
+- **`build-offline.sh` refuses to cross-build.** One locked dependency
+  (`mutf8`) publishes no wheel for our Python versions, so pip compiles it
+  from sdist and the result is a **host**-arch `.so` whatever `--platform` says.
   A bundle cross-built on an amd64 runner is labelled arm64 and carries
   x86-64 objects, and nothing before the customer's install notices. The
   refusal is also asserted to be *immediate* (not a 60 s hang), to name the
@@ -113,7 +112,7 @@ that works.
 **Does NOT prove:** that a *successful* build produces a correct package.
 Nothing here builds one.
 
-### `test-harness.sh` — the harness's own wiring (67 assertions)
+### `test-harness.sh`: the harness's own wiring (89 assertions)
 
 A verification harness that has quietly stopped verifying is worse than no
 harness: every cell goes green because every cell skipped. Checks that every

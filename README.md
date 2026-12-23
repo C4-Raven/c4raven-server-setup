@@ -6,7 +6,34 @@
   </picture>
 </p>
 
-<h3 align="center">Install a security-hardened TAK server in one command</h3>
+# CROW: the free, open-source TAK server
+
+**CROW is the free, open-source, self-hosted TAK (Team Awareness Kit) server by
+C4 Raven.** It connects ATAK, iTAK, WinTAK and TAKX devices on a server you run
+yourself, and includes a web console to manage it. No TAK.gov account is needed.
+
+Install it with one command on **Ubuntu** 24.04, 25.10 or 26.04:
+
+```
+curl -fsSL https://raw.githubusercontent.com/C4-Raven/c4raven-server-setup/master/install.sh | bash
+```
+
+or on **Rocky / Alma / RHEL 9**:
+
+```
+curl -fsSL https://raw.githubusercontent.com/C4-Raven/c4raven-server-setup/master/install-rocky.sh | bash
+```
+
+There is also a `.deb`, a container and an offline bundle: see [Install](#install).
+
+**Read more:** [step-by-step install guide](https://c4-raven.github.io/install.html) ·
+[what is a TAK server?](https://c4-raven.github.io/what-is-a-tak-server.html) ·
+[free TAK server options](https://c4-raven.github.io/free-tak-server.html) ·
+[how CROW compares with other TAK servers](https://c4-raven.github.io/compare.html) ·
+[FAQ](https://c4-raven.github.io/faq.html)
+
+The commands, file names, services and some screens still say `raven` or
+**Raven**. That is the same software: CROW.
 
 <p align="center">
   <a href="https://c4-raven.github.io"><img src="https://img.shields.io/badge/docs-c4--raven.github.io-0b7285?style=flat-square" alt="Documentation"></a>
@@ -16,7 +43,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue?style=flat-square" alt="License: GPL-3.0-or-later"></a>
   <img src="https://img.shields.io/badge/Ubuntu-24.04%20%7C%2025.10%20%7C%2026.04-E95420?style=flat-square&logo=ubuntu&logoColor=white" alt="Ubuntu 24.04 | 25.10 | 26.04">
   <img src="https://img.shields.io/badge/Rocky%20Linux-9-10B981?style=flat-square&logo=rockylinux&logoColor=white" alt="Rocky Linux 9">
-  <img src="https://img.shields.io/badge/install-online%20%7C%20.deb%20%7C%20.rpm%20%7C%20offline-2ea44f?style=flat-square" alt="Install: online, .deb, .rpm, offline">
+  <img src="https://img.shields.io/badge/install-online%20%7C%20.deb%20%7C%20container%20%7C%20offline-2ea44f?style=flat-square" alt="Install: online, .deb, container, offline">
   <a href="https://github.com/C4-Raven/c4raven-server-setup/releases"><img src="https://img.shields.io/github/downloads/C4-Raven/c4raven-server-setup/total?style=flat-square&label=downloads" alt="Downloads"></a>
 </p>
 
@@ -30,14 +57,6 @@
   <a href="https://discord.gg/CxwzMQChP3"><strong>Discord</strong></a>
 </p>
 
-# C4 Raven server setup
-
-**C4 Raven is a free, open-source, self-hosted TAK server** for ATAK, iTAK,
-WinTAK, TAKX and other TAK clients, managed from a web console. It installs
-with one command on Ubuntu or Rocky Linux, from a `.deb` or `.rpm` package,
-in Podman or Docker, or from an offline bundle on a network with no internet
-at all. [More about C4 Raven](#about-c4-raven)
-
 <p align="center">
   <img src="docs/images/screenshots/dashboard.png" alt="Dashboard: EUDs online and an hour of CPU, memory, disk and network history" width="400">
   <img src="docs/images/screenshots/euds.png" alt="EUDs: connected TAK devices with platform, version and last event" width="400">
@@ -49,7 +68,7 @@ at all. [More about C4 Raven](#about-c4-raven)
 </p>
 
 <p align="center">
-  <img src="docs/images/screenshots/federation.png" alt="Federation Hub connection map: this Raven linked to a Raven and two TAK Server partners" width="400">
+  <img src="docs/images/screenshots/federation.png" alt="Federation Hub connection map: this CROW server linked to another CROW server and two TAK Server partners" width="400">
   <img src="docs/images/screenshots/federation-connect.png" alt="Connect a server wizard, step 1: choose Raven or TAK Server" width="400">
 </p>
 
@@ -64,10 +83,10 @@ at all. [More about C4 Raven](#about-c4-raven)
 
 ---
 
-This repo holds the installers for the C4 Raven TAK server: the
-[c4raven-server](https://github.com/C4-Raven/c4raven-server) backend and the
-[C4 Raven UI](https://github.com/C4-Raven/c4raven-ui) web interface, with
-PostgreSQL, RabbitMQ, nginx and MediaMTX set up for you.
+This repo holds CROW's installers. They set up the
+[server](https://github.com/C4-Raven/c4raven-server) and its
+[web console](https://github.com/C4-Raven/c4raven-ui), with
+PostgreSQL, RabbitMQ, nginx and MediaMTX. [More about CROW](#about-crow)
 
 Raven began as a fork of [OpenTAKServer](https://github.com/brian7704/OpenTAKServer)
 by Brian Wallen and contributors, and like it is free software under the
@@ -108,7 +127,7 @@ GPL-3.0. C4 Raven has since rewritten and extended almost all of the code. See [
 > | --- | --- |
 > | `Admin` | `password` |
 >
-> Raven makes you set your own password straight away.
+> CROW makes you set your own password straight away.
 
 > [!WARNING]
 > **New users must change their password in the web UI.** When an admin
@@ -171,50 +190,47 @@ cd c4raven-server-*/
 sudo ./install.sh
 ```
 
-More in the [Rocky / RHEL 9 notes](docs/rocky-el9.md). To run Raven in Podman or
-Docker instead, see [Raven in containers](docs/containers.md).
+More in the [Rocky / RHEL 9 notes](docs/rocky-el9.md). To run CROW in Podman or
+Docker instead, see [CROW in containers](docs/containers.md).
 
 ### On top of an existing TAK Server
 
-Already running a TAK.gov TAK Server (5.x)? Raven can install beside it on
+Already running a TAK.gov TAK Server (5.x)? CROW can install beside it on
 the same machine and add its web UI and extras (video, Remote Clear,
 documents and more). TAK Server keeps its users, groups,
-certificates and policy; Raven works through TAK's own interfaces, never
+certificates and policy; CROW works through TAK's own interfaces, never
 restarts or reconfigures it, and uses none of its ports.
 
 ```
 curl -fsSL https://raw.githubusercontent.com/C4-Raven/c4raven-server-setup/master/install-tak.sh | bash
 ```
 
-or, as a package (it replaces `c4raven-server` if that is installed):
-
-```
-sudo apt install ./c4raven-tak_*_all.deb
-```
+There is also a `c4raven-tak` package, which replaces `c4raven-server` if that
+is installed. It is not on the Releases page: build it with
+`tools/build-deb.sh` (`PKG_NAME=c4raven-tak`), or as an offline bundle with
+`tools/build-offline.sh` (`PACKAGES=c4raven-tak`).
 
 The installer stops if there is no TAK Server, and offers to convert an
-existing Raven server in place (its database and data are kept). It asks the
+existing CROW server in place (its database and data are kept). It asks the
 usual questions plus the web UI port (443 if free, else 9443), whether TAK
-accounts may sign in, whether to create a Raven admin account, and TAK's CA
+accounts may sign in, whether to create a CROW admin account, and TAK's CA
 password if it is not the default. It makes a `raven-admin` client
 certificate with TAK's own `makeCert.sh`. This build is only the web UI and
-Raven's extras: none of Raven's own TAK server parts (device ports, Marti API,
+CROW's extras: none of CROW's own TAK server parts (device ports, Marti API,
 certificate authority, device enrollment and onboarding) are installed, since
-TAK Server does all of that. Offline, use the
-`c4raven-tak-offline_<version>_<release>_amd64.tar` bundle the same way as
-below. To remove Raven again (TAK Server is left as it is), run
+TAK Server does all of that. To remove CROW again (TAK Server is left as it is), run
 `uninstall-tak.sh` or `sudo apt remove c4raven-tak`. Details:
-[Raven on TAK Server](https://github.com/C4-Raven/c4raven-server/blob/main/docs/tak-server-mode.md).
+[CROW on TAK Server](https://github.com/C4-Raven/c4raven-server/blob/main/docs/tak-server-mode.md).
 
 ### No internet on the server
 
-Use **the Raven server bundle**
+Use **the CROW server bundle**
 (`c4raven-server-offline_<version>_<system>.tar`) from
 [Releases](https://github.com/C4-Raven/c4raven-server-setup/releases). The
 name says which system it is for: `noble` = Ubuntu 24.04, `questing` = 25.10,
 `resolute` = 26.04, `el9` = Rocky / Alma / RHEL 9.
 
-1. Copy the Raven server bundle into `~/Downloads` on the server. Want
+1. Copy the CROW server bundle into `~/Downloads` on the server. Want
    Federation Hub too? Copy its two files there as well
    ([Federation Hub](#federation-hub)).
 2. Run (this is Ubuntu 24.04; use your system's name in place of `noble_amd64`,
@@ -230,7 +246,7 @@ name says which system it is for: `noble` = Ubuntu 24.04, `questing` = 25.10,
 ### Podman or Docker
 
 `packaging/docker/build-server-image.sh` and `packaging/docker/run-server.sh` run the whole server
-in one container. See [Raven in containers](docs/containers.md).
+in one container. See [CROW in containers](docs/containers.md).
 
 ## Federation Hub
 
@@ -242,7 +258,7 @@ running the installer. The installer finds it and sets Federation Hub up as its
 last step. On Rocky it asks first. Already installed? On Rocky run
 `bash /usr/local/lib/c4raven-updater/install-fedhub.sh`.
 
-**No internet?** You need two more files besides the Raven server bundle:
+**No internet?** You need two more files besides the CROW server bundle:
 
 - **the Federation Hub bundle** (`federation-hub-offline_<version>_<system>.tar`,
   from the same release page)
@@ -251,8 +267,8 @@ last step. On Rocky it asks first. Already installed? On Rocky run
 
 The Federation Hub bundle is **not** Federation Hub. It only installs what the
 hub needs; the hub itself is the TAK.gov file. Put both in `~/Downloads` (or
-next to the Raven server bundle) and the offline installer asks about
-Federation Hub and sets it up. Raven already installed? Add it any time (Ubuntu
+next to the CROW server bundle) and the offline installer asks about
+Federation Hub and sets it up. CROW already installed? Add it any time (Ubuntu
 24.04 shown; on Rocky use `el9_x86_64` and `./install-el9.sh`):
 
 ```
@@ -261,16 +277,17 @@ cd federation-hub-offline_*_noble_amd64 && sudo ./install.sh
 ```
 
 Then see
-[Connect Raven to a TAK Server](docs/federation-tak-server.md) or
-[Connecting Raven servers](docs/federation.md).
+[Connect CROW to a TAK Server](docs/federation-tak-server.md) or
+[Connecting CROW servers](docs/federation.md).
 
 ## Connect devices
 
 - **With a domain name:** in ATAK use **Quick Connect** with the domain,
   username and password.
-- **Over a VPN or by IP address:** log in to the web UI and scan the
-  **Connect over VPN** QR code with ATAK. iTAK and WinTAK import the
-  connection package from the same page.
+- **Over a VPN or by IP address:** an admin opens **Users** >
+  **Enroll device** for that user, and the user scans the **Connect over VPN /
+  IP** QR code with ATAK. iTAK and WinTAK import the connection package from
+  the same window.
 
 TAKX and CloudTAK users must first sign in to the web UI and change the
 password an admin gave them (see the warning under [Install](#install)).
@@ -314,38 +331,39 @@ this repo does. What changed in each release is in
 ## FAQ
 
 **Is there a free TAK server I can host myself?**
-Yes. C4 Raven is free, open-source (GPL-3.0) TAK server software you install
+Yes. CROW is free, open-source (GPL-3.0) TAK server software you install
 on your own Ubuntu or Rocky Linux server, virtual machine or mini PC. [Install it](#install)
 with one command.
 
-**Do I need TAK.gov to use it?**
-No. Raven installs from this repo. A TAK.gov account is only needed for
+**Do I need a TAK.gov account?**
+No. CROW installs from this repo. A TAK.gov account is only needed for
 optional extras that TAK.gov licenses, such as Federation Hub and ATAK
 plugin downloads.
 
 **Which apps can connect?**
 ATAK (Android), iTAK (iPhone/iPad), WinTAK (Windows), TAKX, TAKAware, CloudTAK
-and PyTAK, over TCP, TLS or UDP.
+and PyTAK. Devices connect over TLS on port 8089. Plain TCP (8088), for radios
+that can't use certificates, is off by default.
 
 **Can it run with no internet?**
 Yes. The [offline bundle](#no-internet-on-the-server) installs everything on a
 closed network.
 
 **Can I run it in Docker?**
-Yes. Raven runs in one container under Podman or Docker; see
-[Raven in containers](docs/containers.md).
+Yes. CROW runs in one container under Podman or Docker; see
+[CROW in containers](docs/containers.md).
 
 **Does it include WebTAK?**
-No. Raven's web console is for running the server (users, devices,
+No. CROW's web console is for running the server (users, devices,
 certificates, groups, data packages, missions, video, federation), with an
 optional live map. Browser users can sign in with CloudTAK.
 
 **How does it compare with other TAK servers?**
-See the [comparison page](https://c4-raven.github.io/compare.html) on the
-documentation site.
+See the [TAK server comparison](https://c4-raven.github.io/compare.html) and the
+[free TAK server options](https://c4-raven.github.io/free-tak-server.html).
 
 **Can it work with an existing TAK Server?**
-Yes. Raven can [run on top of an existing TAK Server](#on-top-of-an-existing-tak-server),
+Yes. CROW can [run on top of an existing TAK Server](#on-top-of-an-existing-tak-server),
 and it can federate with TAK Servers through Federation Hub.
 
 **How do I get help?**
@@ -353,21 +371,21 @@ Read the [online user guide](https://c4-raven.github.io/guide/), join the [Disco
 [support@c4raven.net](mailto:support@c4raven.net). Hosting, setup and training
 services are available from [c4raven.net](https://c4raven.net).
 
-## About C4 Raven
+## About CROW
 
-**C4 Raven is a free, open-source, self-hosted TAK server.** It lets a team
-run its own Team Awareness Kit (TAK) server for ATAK, iTAK, WinTAK, TAKX and
-other TAK clients, managed from a web console, without buying or building a
-server from scratch. It is built for government, defence, emergency services
-and commercial teams, and anyone who wants situational awareness on their own
-hardware, including networks with no internet at all.
+CROW lets a team run its own Team Awareness Kit (TAK) server for ATAK, iTAK,
+WinTAK, TAKX and other TAK clients, managed from a web console, without buying
+or building one. C4 Raven, an Australian company, makes it. It is built for
+government, defence, emergency services and commercial teams, and anyone who
+wants situational awareness on their own hardware, including networks with no
+internet at all.
 
 - **Free and open source**: GPL-3.0-or-later, no licence fee, no telemetry (only an [install count](#ubuntu-recommended) you can turn off)
-- **One-command install** on Ubuntu 24.04, 25.10 or 26.04 or Rocky / Alma / RHEL 9, as a `.deb` or `.rpm`, in Podman or Docker, or from a fully offline bundle
+- **One-command install** on Ubuntu 24.04, 25.10 or 26.04 or Rocky / Alma / RHEL 9, as a `.deb` (Ubuntu), in Podman or Docker, or from a fully offline bundle
 - **Secure by default**: a built-in certificate authority, certificate revocation, login lockout, an audit trail, and optional two-factor login with an authenticator app
 - **One-scan device onboarding**: enroll ATAK and WinTAK with a QR code; iTAK imports a connection package
 - **Groups, data packages, missions, live map and video streaming** from the browser
-- **Federation**: link to other Raven servers and to TAK.gov TAK Servers through Federation Hub
+- **Federation**: link to other CROW servers and to TAK.gov TAK Servers through Federation Hub
 - **Remote Clear**: wipe ATAK on a lost device from the web console, with the free [CROW Remote Clear plugin](https://c4-raven.github.io/plugins.html)
 
 ## Community and support

@@ -1,11 +1,14 @@
 # Rocky / Alma / RHEL 9
 
-The EL9 port of the C4 Raven server, and what an operator who knows the
-Ubuntu install will find different. Read
-[the support matrix](install-details.md#supported-platforms) first: **none of
-this has been run on real hardware yet.** It is static analysis plus
-archive metadata plus container runs, and the first machine you build
-should be treated as a bring-up.
+How to install CROW, the free, open-source TAK server by C4 Raven, on Rocky
+Linux, AlmaLinux or RHEL 9 (x86_64), and what an operator who knows the
+Ubuntu install will find different. Each release's online and offline
+downloads are installed and checked on a clean Rocky Linux 9 virtual machine.
+aarch64 is untested: see
+[the support matrix](install-details.md#supported-platforms).
+
+Commands, file names, services and
+some screens still say `raven` or **Raven**: that is the same software.
 
 ## Install
 
@@ -53,7 +56,7 @@ The server downloads the backend and UI source from the public C4-Raven
 repositories on GitHub during setup. No GitHub account or token is needed.
 
 The Ubuntu [one-command installer](../README.md) (`curl ... install.sh | bash`)
-hands over to `install-rocky.sh` on Rocky 9, unless it installed C4 Raven on
+hands over to `install-rocky.sh` on Rocky 9, unless it installed CROW on
 this machine before. `RAVEN_SOURCE_INSTALL=1` makes it do its own source install
 in `/crw/raven` instead of `/opt/raven`; that path is not tested in releases.
 Use one or the other, not both.
@@ -73,7 +76,7 @@ bash /usr/local/lib/c4raven-updater/install-fedhub.sh
 ```
 
 Without internet, the offline installer asks the same question. It needs two
-more files in `~/Downloads` (or next to the Raven server bundle): the
+more files in `~/Downloads` (or next to the CROW server bundle): the
 Federation Hub bundle (`federation-hub-offline_<version>_el9_x86_64.tar`, from
 the same release) and the TAK.gov Federation Hub file (the `.rpm` or Docker
 `.zip`). The Federation Hub bundle is not Federation Hub: it only installs what
@@ -130,8 +133,8 @@ PostGIS suggests and nothing here uses.
 ### Building the download
 
 ```
-PKG_VERSION=2.5.24 tools/build-online-el9.sh      # build/c4raven-server-online_2.5.24_el9.tar.gz
-PKG_VERSION=2.5.24 packaging/rpm/build-rpm.sh               # only the RPM
+PKG_VERSION=2.5.29 tools/build-online-el9.sh      # build/c4raven-server-online_2.5.29_el9.tar.gz
+PKG_VERSION=2.5.29 packaging/rpm/build-rpm.sh               # only the RPM
 ```
 
 `UPDATER_SRC=/path/to/c4raven-updater` packs that checkout's commit instead of
@@ -154,7 +157,7 @@ architecture-specific.
 
 RPM has no debconf and no equivalent: `%post` runs unattended, often
 with no controlling terminal at all (dnf under Ansible, kickstart, a
-container build). So the two questions the `.deb` asks interactively are
+container build). So the questions the `.deb` asks interactively are
 read from `/etc/c4raven-server/setup.conf` instead, with the
 environment taking precedence over the file:
 
@@ -175,8 +178,8 @@ answers) and mode 0600, because `RAVEN_TURNSTILE_SECRET_KEY` passes
 through it — it is consumed on the first successful run and blanked out
 of the file afterwards, living only in `config.yml` from then on.
 
-Beyond the domain and Turnstile answers, `setup.conf` carries three
-EL-only knobs with no Debian counterpart:
+Beyond the domain, Turnstile, web map and port 8088 answers, `setup.conf`
+carries three EL-only knobs with no Debian counterpart:
 
 - `RAVEN_PYTHON` (default `python3.12`) — the interpreter the venv is
   built with.
@@ -239,7 +242,7 @@ out of the box and four separate things bite:
    rsync of a new UI build. The CA's cert and key live under `/opt`,
    which `httpd_t` cannot read either; they are labelled `cert_t`.
 4. **The log folder.** systemd opens the services' log file itself and may
-   not write files labelled like the rest of `/opt`, so every Raven service
+   not write files labelled like the rest of `/opt`, so every CROW service
    would stop with `status=209/STDOUT`. The folder is labelled `var_log_t`.
 
 The setup script does all four (`setsebool -P`, `semanage port`,
@@ -263,7 +266,7 @@ firewalld is running and default-deny for everything but ssh, so with
 `RAVEN_OPEN_FIREWALL=false` the server installs successfully and is
 unreachable from anywhere but localhost. What the setup opens:
 
-- tcp 80, 443, 8080, 8443, 8446, 8322, 1936
+- tcp 80, 443, 8080, 8089 (devices), 8443, 8446, 8322, 1936
 - tcp 8554 (rtsp), 1935 (rtmp)
 - udp 8189 (WebRTC ICE), 8890 (SRT)
 - tcp 8088 (unencrypted devices), only with
@@ -287,24 +290,20 @@ c4raven-setup`.
 
 Neither is a hard dependency on EL, for different reasons.
 
-**PostGIS** is in EL9 AppStream (`postgis` 3.5.3, x86_64 and aarch64,
-checked against Rocky 9 repodata on 2026-10-26). Nothing in the current
-schema actually uses it — the one migration that mentions PostGIS
-(`8a43097881d7`) was written without geoalchemy2 — so the RPM only
-Recommends it and the setup script creates the extension if it can and
-carries on if it can't. PGDG's PostgreSQL (`postgresql-16.service`) is
-not supported by the setup script.
+**PostGIS** is in EL9 AppStream (`postgis` 3.5.3, x86_64 and aarch64, checked
+against Rocky 9 repodata on 2026-10-26). Nothing in the current schema uses
+it, so the RPM only Recommends it and the setup script creates the extension
+if it can and carries on if it can't. PGDG's PostgreSQL
+(`postgresql-16.service`) is not supported by the setup script.
 
-**ffmpeg** is used only by the YouTube-restream path in
-`mediamtx_api.py`, where all three call sites sit inside
-`try/except BaseException` that logs and continues. Missing it costs
-stream thumbnails and recording metadata; the webhook still returns 200.
-EPEL 9 ships `ffmpeg-free` 7.1.5 for x86_64 and aarch64, which covers
-the remux this needs (`-c:v copy -f rtsp`, no encoders), so that is what
-the package `Recommends:`. RPM Fusion's full `ffmpeg` is an alternative
-if you want the patent-encumbered codecs; it is not configured by
-default, because degrading one feature beats making the whole install
-depend on a third-party multimedia repository.
+**ffmpeg** is used in `mediamtx_api.py` for stream and recording thumbnails,
+YouTube sources, and a browser copy of streams that some Android video apps
+send. Missing it costs those features; other video still works. EPEL 9 ships
+`ffmpeg-free` 7.1.5 for x86_64 and aarch64, which covers the remux this needs
+(`-c:v copy -f rtsp`, no encoders), so that is what the package `Recommends:`.
+RPM Fusion's full `ffmpeg` is an alternative if you want the patent-encumbered
+codecs; it is not configured by default, because degrading one feature beats
+making the whole install depend on a third-party multimedia repository.
 
 ## aarch64
 
@@ -337,10 +336,11 @@ cd c4raven-server-offline_<version>_el9_x86_64
 sudo ./install.sh
 ```
 
-It asks nothing. Log in at `https://<this machine's IP>` as `Admin` with the
-password `password`, which you must change straight away. Settings (domain name,
-web map, the unencrypted device port 8088, firewall, SELinux) are
-changed with `sudo c4raven-setup --edit`.
+It asks one thing: whether to install [Federation Hub](#federation-hub) too
+(`--yes` skips the question). Log in at `https://<this machine's IP>` as
+`Admin` with the password `password`, which you must change straight away.
+Settings (domain name, web map, the unencrypted device port 8088, firewall,
+SELinux) are changed with `sudo c4raven-setup --edit`.
 
 **Updating** needs no internet either. Copy the newer `.tar` to the server and run
 
@@ -372,17 +372,17 @@ folder and on USB drives. Running the same version again repairs an install.
 ### Building the bundle
 
 ```
-PKG_VERSION=2.5.24 ./tools/build-offline-el9.sh
+PKG_VERSION=2.5.29 ./tools/build-offline-el9.sh
 ```
 
-The wheels must be compiled **on EL9**: it has glibc 2.34, and two locked
-dependencies (`mutf8`, `unishox2-py3`) have no wheel on PyPI, so one compiled on
-Ubuntu fails at import on the target. The script therefore works in a Rocky 9 root
-filesystem under `bwrap`, as a normal user, on any Linux machine; as root on an EL9
-machine or container it builds there directly. The payload comes from
-`build-offline.sh`, the same as Ubuntu's. `tests/offline-el9.sh BUNDLE.tar` installs
-the result into minimal systems of the same, an older and a newer 9.x with the
-network cut off.
+The wheels must be compiled **on EL9**: it has glibc 2.34, and one locked
+dependency (`mutf8`) has no wheel on PyPI for Python 3.12, so one compiled on
+Ubuntu fails at import on the target. The script therefore works in a Rocky 9
+root filesystem under `bwrap`, as a normal user, on any Linux machine; as root
+on an EL9 machine or container it builds there directly. The payload comes
+from `build-offline.sh`, the same as Ubuntu's. `tests/offline-el9.sh
+BUNDLE.tar` installs the result into minimal systems of the same, an older and
+a newer 9.x with the network cut off.
 
 ## Uninstall
 
