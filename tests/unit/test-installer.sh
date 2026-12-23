@@ -685,7 +685,7 @@ t_false "  ... and refuses a missing file" -- ih_poetry_install as_fake_app "$TM
 t_false "  ... running no pip" -- test -e "$TMP/pip.log"
 
 PR="$REPO_DIR/lib/poetry-requirements.txt"
-t_true "lib/poetry-requirements.txt pins poetry 2.2.1" -- grep -q '^poetry==2\.2\.1 ' "$PR"
+t_true "lib/poetry-requirements.txt pins poetry 2.3.4" -- grep -q '^poetry==2\.3\.4 ' "$PR"
 t_eq "$(grep -cE '^[A-Za-z0-9_.-]+==' "$PR")" "$(grep -cE '^[A-Za-z0-9_.-]+==[^ ]+( ; [^\\]+)? \\$' "$PR")" \
   "  ... every requirement is name==version (one version, no ranges)"
 t_eq "$(awk '/^[A-Za-z0-9_.-]+==/ {if (p && !h) bad++; p=1; h=0} /--hash=sha256:[0-9a-f]{64}/ {h=1} END {if (p && !h) bad++; print bad+0}' "$PR")" 0 \

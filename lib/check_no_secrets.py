@@ -26,7 +26,7 @@ import zipfile
 
 PEM_KEY = re.compile(
     rb"-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----\r?\n"
-    rb"(?:[A-Za-z0-9-]+: [^\n]*\r?\n)*\r?\n?[A-Za-z0-9+/=]{40,}"
+    rb"(?:[A-Za-z0-9-]+: [^\r\n]*\r?\n)*\r?\n?[A-Za-z0-9+/=]{40,}"
 )
 BAD_NAME = re.compile(
     r"(\.(key|p12|pfx|jks|keystore|bks)$)|(^|/)(config\.yml|\.env|id_rsa|id_ecdsa|id_ed25519)$",

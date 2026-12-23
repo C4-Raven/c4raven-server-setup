@@ -31,7 +31,7 @@ FROM ${PYTHON_IMAGE} AS backend
 RUN apt-get update \
  && apt-get install -y --no-install-recommends build-essential libpq-dev libffi-dev libssl-dev git \
  && rm -rf /var/lib/apt/lists/*
-# Poetry 2.2.1 and its dependencies, each wheel pinned by SHA-256, as the
+# Poetry 2.3.4 and its dependencies, each wheel pinned by SHA-256, as the
 # installers and build-offline.sh install it.
 COPY setup/lib/poetry-requirements.txt /tmp/poetry-requirements.txt
 RUN pip install --no-cache-dir --disable-pip-version-check --require-hashes --only-binary=:all: --no-deps \

@@ -207,7 +207,7 @@ fi
 B="$REPO_DIR/tools/build-offline.sh"
 t_true "build-offline.sh installs Poetry from lib/poetry-requirements.txt with --require-hashes" \
   bash -c 'grep -q -- "--require-hashes --only-binary=:all: --no-deps" "$1" && grep -q "lib/poetry-requirements.txt" "$1"' _ "$B"
-t_false "build-offline.sh no longer pip-installs poetry==2.2.1 unhashed" -- grep -qE 'install .*poetry==2\.2\.1' "$B"
+t_false "build-offline.sh no longer pip-installs poetry by version alone" -- grep -qE 'install .*poetry==[0-9]' "$B"
 t_false "build-offline.sh no longer exports without hashes" -- grep -q -- "--without-hashes" "$B"
 t_true "build-offline.sh downloads with --require-hashes from the hashed list" \
   grep -q -- '--require-hashes \\$' "$B"

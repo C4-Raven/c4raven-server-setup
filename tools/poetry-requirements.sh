@@ -6,7 +6,7 @@
 # `pip install --require-hashes --only-binary=:all: --no-deps`.
 #
 #   tools/poetry-requirements.sh            # writes lib/poetry-requirements.txt
-#   POETRY_VERSION=2.2.1 tools/poetry-requirements.sh
+#   POETRY_VERSION=2.3.4 tools/poetry-requirements.sh
 #
 # Needs network (PyPI) and uv (to provide each Python version: pip evaluates
 # environment markers against the interpreter it runs under, so each version
@@ -15,7 +15,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-POETRY_VERSION="${POETRY_VERSION:-2.2.1}"
+POETRY_VERSION="${POETRY_VERSION:-2.3.4}"
 PYTHONS="${PYTHONS:-3.11 3.12 3.13 3.14}"
 ARCHES="x86_64 aarch64"
 OUT="${1:-$HERE/lib/poetry-requirements.txt}"
