@@ -12,19 +12,8 @@
 C4 Raven.** It connects ATAK, iTAK, WinTAK and TAKX devices on a server you run
 yourself, and includes a web console to manage it. No TAK.gov account is needed.
 
-Install it with one command on **Ubuntu** 24.04, 25.10 or 26.04:
-
-```
-curl -fsSL https://raw.githubusercontent.com/C4-Raven/c4raven-server-setup/master/install.sh | bash
-```
-
-or on **Rocky / Alma / RHEL 9**:
-
-```
-curl -fsSL https://raw.githubusercontent.com/C4-Raven/c4raven-server-setup/master/install-rocky.sh | bash
-```
-
-There is also a `.deb`, a container and an offline bundle: see [Install](#install).
+It installs with one command on Ubuntu or Rocky Linux, or from a `.deb`, a
+container or an offline bundle: see [Install](#install).
 
 **Read more:** [step-by-step install guide](https://c4-raven.github.io/install.html) ·
 [what is a TAK server?](https://c4-raven.github.io/what-is-a-tak-server.html) ·
@@ -88,7 +77,7 @@ This repo holds CROW's installers. They set up the
 [web console](https://github.com/C4-Raven/c4raven-ui), with
 PostgreSQL, RabbitMQ, nginx and MediaMTX. [More about CROW](#about-crow)
 
-Raven began as a fork of [OpenTAKServer](https://github.com/brian7704/OpenTAKServer)
+CROW began as a fork of [OpenTAKServer](https://github.com/brian7704/OpenTAKServer)
 by Brian Wallen and contributors, and like it is free software under the
 GPL-3.0. C4 Raven has since rewritten and extended almost all of the code. See [License](#license).
 
@@ -402,7 +391,7 @@ internet at all.
 
 GPL-3.0-or-later (see [LICENSE](LICENSE)).
 
-Raven began as a fork of [OpenTAKServer](https://github.com/brian7704/OpenTAKServer)
+CROW began as a fork of [OpenTAKServer](https://github.com/brian7704/OpenTAKServer)
 and [OpenTAKServer-UI](https://github.com/brian7704/OpenTAKServer-UI)
 by Brian Wallen and contributors (GPL-3.0), and we thank them for the
 foundation. Since August 2026, C4 Raven has rewritten and extended almost all
