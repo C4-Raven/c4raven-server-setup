@@ -28,10 +28,13 @@ get it, or for support, email support@c4raven.net.
 Raven is free software under the **GNU General Public License v3.0 or later**
 ([LICENSE](LICENSE)). It comes with no warranty.
 
-Raven is built on [OpenTAKServer](https://github.com/brian7704/OpenTAKServer)
+Raven began as a fork of [OpenTAKServer](https://github.com/brian7704/OpenTAKServer)
 and [OpenTAKServer-UI](https://github.com/brian7704/OpenTAKServer-UI)
-(© Brian Wallen and contributors, GPL-3.0), with our thanks, and has been
-substantially extended by C4 Raven since August 2026. [NOTICE](NOTICE) and each folder's own `NOTICE`
+by Brian Wallen and contributors (GPL-3.0), and we thank them for the
+foundation. Since August 2026, C4 Raven has rewritten and extended almost all
+of the code, and added its own Federation Hub support, security features,
+onboarding and a redesigned web interface. The Federation Hub integration is
+C4 Raven's own work, not part of OpenTAKServer. [NOTICE](NOTICE) and each folder's own `NOTICE`
 give the full copyright details, including which parts are C4 Raven's
 original work.
 

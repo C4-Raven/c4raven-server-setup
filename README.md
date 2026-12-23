@@ -69,9 +69,9 @@ This repo holds the installers for the C4 Raven TAK server: the
 [C4 Raven UI](https://github.com/C4-Raven/c4raven-ui) web interface, with
 PostgreSQL, RabbitMQ, nginx and MediaMTX set up for you.
 
-Raven is built on [OpenTAKServer](https://github.com/brian7704/OpenTAKServer)
+Raven began as a fork of [OpenTAKServer](https://github.com/brian7704/OpenTAKServer)
 by Brian Wallen and contributors, and like it is free software under the
-GPL-3.0. See [License](#license).
+GPL-3.0. C4 Raven has since rewritten and extended almost all of the code. See [License](#license).
 
 > [!TIP]
 > **Looking for the guides?** The [User Guide](https://c4-raven.github.io/guide/)
@@ -384,12 +384,14 @@ hardware, including networks with no internet at all.
 
 GPL-3.0-or-later (see [LICENSE](LICENSE)).
 
-The Raven server and web UI are built on
-[OpenTAKServer](https://github.com/brian7704/OpenTAKServer) and
-[OpenTAKServer-UI](https://github.com/brian7704/OpenTAKServer-UI)
-(© Brian Wallen and contributors, GPL-3.0), with our thanks, and have been
-substantially extended by C4 Raven since August 2026; see each repo's
-NOTICE for details.
+Raven began as a fork of [OpenTAKServer](https://github.com/brian7704/OpenTAKServer)
+and [OpenTAKServer-UI](https://github.com/brian7704/OpenTAKServer-UI)
+by Brian Wallen and contributors (GPL-3.0), and we thank them for the
+foundation. Since August 2026, C4 Raven has rewritten and extended almost all
+of the code, and added its own Federation Hub support, security features,
+onboarding and a redesigned web interface. The Federation Hub integration is
+C4 Raven's own work, not part of OpenTAKServer. See each
+repo's NOTICE for details.
 
 The nginx, mediamtx and RabbitMQ configuration templates are derived from
 [OpenTAKServer-Installer](https://github.com/brian7704/OpenTAKServer-Installer)
