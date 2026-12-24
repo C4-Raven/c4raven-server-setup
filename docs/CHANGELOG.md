@@ -5,6 +5,14 @@ this repo, plus the
 [c4raven-server](https://github.com/C4-Raven/c4raven-server) backend and
 [c4raven-ui](https://github.com/C4-Raven/c4raven-ui) frontend they deploy.
 
+## Unreleased
+
+### Fixed in the installers
+
+- **`install-rocky.sh` works on a Minimal Rocky, Alma or RHEL 9 install.** Those
+  have no `tar`, so it stopped with "tar: command not found" after
+  downloading. It now installs `tar` first.
+
 ## 2.5.29 (21 December 2026)
 
 ### Removed: Meshtastic

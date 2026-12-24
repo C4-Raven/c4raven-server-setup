@@ -261,11 +261,23 @@ expected_sha() {
   [[ "${sum:-}" =~ ^[0-9a-fA-F]{64}$ ]] && echo "$sum"
 }
 
+# ensure_tar: Rocky's and Alma's Minimal installs have no tar, and the download
+# is a .tar.gz. Checked before downloading, so a failure costs nothing.
+ensure_tar() {
+  ! command -v tar >/dev/null 2>&1 || return 0
+  say "Installing tar, which this system does not have yet"
+  run_attached as_root dnf install -y tar && hash -r && command -v tar >/dev/null 2>&1 \
+    || refuse "Could not install tar, which unpacks the download. Install it with
+    sudo dnf install -y tar
+and run this again."
+}
+
 # download VERSION: fetch, check and unpack the online download into $WORK.
 # Sets DL to the unpacked folder (the one with install.sh).
 DL=""
 download() {
   local ver=$1 name src want got
+  ensure_tar
   name="c4raven-server-online_${ver}_el9.tar.gz"
   src=${RAVEN_ONLINE_TARBALL:-${RAVEN_RELEASE_BASE:-$REPO_URL/releases/download}/v$ver/$name}
   case "$src" in /*|http://*|https://*|file://*) ;; *) src="$PWD/$src" ;; esac

@@ -132,6 +132,30 @@ t_has "$out" "rc=7" "  ... then given up"
 out=$(in_rocky T_CURL_FAIL=22 -- 'fetch https://example.invalid/x "$0/none" || echo "rc=$?"')
 t_eq "$(grep -c CURL-TRY <<< "$out")" "1" "not found (HTTP error) is not tried again"
 
+echo "== a Minimal install: no tar"
+# Every system program except tar and dnf, then the stand-ins. dnf "installs" tar.
+no_tar() {
+  rm -rf "$W/notar"; mkdir "$W/notar"
+  local f
+  for f in /usr/bin/* "$W"/bin/*; do
+    case "${f##*/}" in tar|dnf) ;; *) ln -sf "$f" "$W/notar/${f##*/}" ;; esac
+  done
+  printf '#!/bin/bash\necho "DNF $*"\n%s\n' "$1" > "$W/notar/dnf"; chmod +x "$W/notar/dnf"
+}
+no_tar "ln -s '$(command -v tar)' '$W/notar/tar'"
+out=$(rocky PATH="$W/notar" RAVEN_ONLINE_TARBALL="$TARBALL" --)
+t_has "$out" "DNF install -y tar" "no tar: it is installed"
+t_has "$out" "SUDO" "  ... through sudo"
+t_has "$out" "INSTALL args=[]" "  ... and the install goes on"
+no_tar "ln -s '$(command -v tar)' '$W/notar/tar'"
+t_has "$(rocky PATH="$W/notar" RAVEN_ONLINE_TARBALL="$TARBALL" RAVEN_TTY=/nonexistent -- --yes)" "INSTALL args=[--yes]" "  ... also with --yes and no terminal"
+no_tar "exit 1"
+out=$(rocky PATH="$W/notar" RAVEN_ONLINE_TARBALL="$TARBALL" --)
+t_has "$out" "Could not install tar" "tar can't be installed: says so"
+t_hasnt "$out" "Downloading" "  ... before downloading anything"
+t_hasnt "$out" "INSTALL" "  ... and runs nothing"
+t_hasnt "$(rocky RAVEN_ONLINE_TARBALL="$TARBALL" --)" "Installing tar" "with tar there already: left alone"
+
 echo "== the one-liner: install"
 rm -rf "$W"/c4raven-online.*   # left by download above, which has no EXIT trap
 out=$(rocky RAVEN_ONLINE_TARBALL="$TARBALL" RAVEN_DOMAIN= RAVEN_FEDHUB_ARTIFACT=/d/hub.rpm --)

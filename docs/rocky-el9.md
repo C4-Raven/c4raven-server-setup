@@ -22,7 +22,8 @@ curl -fsSL https://raw.githubusercontent.com/C4-Raven/c4raven-server-setup/maste
 `releases/latest`, not the GitHub API), downloads
 `c4raven-server-online_<version>_el9.tar.gz`, checks its sha256 against the
 release's `SHA256SUMS`, unpacks it in a fresh temporary folder and runs its
-`install.sh` with sudo. Without questions:
+`install.sh` with sudo. A Minimal install has no `tar`; it installs that first.
+Without questions:
 
 ```
 curl -fsSL https://raw.githubusercontent.com/C4-Raven/c4raven-server-setup/master/install-rocky.sh | RAVEN_DOMAIN=tak.example.org bash -s -- --yes
