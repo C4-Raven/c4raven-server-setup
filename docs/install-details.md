@@ -5,6 +5,10 @@ everything else: the support matrix, every install option in full,
 unattended installs, Docker, Federation Hub, how device enrollment works,
 updating, and what each file in this repo does.
 
+Setting up a server for the first time? Follow
+[How to self-host a TAK server](https://c4-raven.github.io/self-host-tak-server.html),
+which shows every screen on Ubuntu, from an empty computer to ATAK connected.
+
 CROW is the free, open-source TAK server by C4 Raven. Commands,
 file names, services and some screens still say `raven` or **Raven**: that is
 the same software. The installers call the CROW server bundle the "Raven

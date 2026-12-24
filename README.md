@@ -15,7 +15,12 @@ yourself, and includes a web console to manage it. No TAK.gov account is needed.
 It installs with one command on Ubuntu or Rocky Linux, or from a `.deb`, a
 container or an offline bundle: see [Install](#install).
 
-**Read more:** [step-by-step install guide](https://c4-raven.github.io/install.html) ·
+**New to this? Start here:**
+[How to self-host a TAK server](https://c4-raven.github.io/self-host-tak-server.html),
+the full guide with a picture of every screen, from an empty computer or a
+Proxmox VM to ATAK connected.
+
+**Read more:** [install guide](https://c4-raven.github.io/install.html) ·
 [what is a TAK server?](https://c4-raven.github.io/what-is-a-tak-server.html) ·
 [free TAK server options](https://c4-raven.github.io/free-tak-server.html) ·
 [how CROW compares with other TAK servers](https://c4-raven.github.io/compare.html) ·
@@ -39,6 +44,7 @@ The commands, file names, services and some screens still say `raven` or
 <p align="center">
   <a href="#requirements"><strong>Requirements</strong></a> ·
   <a href="#install"><strong>Install</strong></a> ·
+  <a href="https://c4-raven.github.io/self-host-tak-server.html"><strong>Full setup guide</strong></a> ·
   <a href="#connect-devices"><strong>Connect devices</strong></a> ·
   <a href="#update"><strong>Update</strong></a> ·
   <a href="https://c4-raven.github.io/guide/"><strong>User guide</strong></a> ·
@@ -126,6 +132,10 @@ GPL-3.0. C4 Raven has since rewritten and extended almost all of the code. See [
 > ATAK, iTAK and WinTAK still enroll and work as normal.
 
 ### Ubuntu (recommended)
+
+First time? [The full guide with pictures](https://c4-raven.github.io/self-host-tak-server.html)
+starts from an empty computer or Proxmox and explains every question the
+installer asks.
 
 ```
 curl -fsSL https://raw.githubusercontent.com/C4-Raven/c4raven-server-setup/master/install.sh | bash
